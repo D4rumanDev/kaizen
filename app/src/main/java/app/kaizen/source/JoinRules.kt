@@ -17,11 +17,12 @@ internal object JoinRules {
     const val CONFIRMED_FROM = 0.85
 
     /** Dos slugs de una misma fuente dicen la misma temporada y el mismo formato («x» y «x-tv» sí; «x» y «x-ova», o «x» y «x-2», no). */
-    fun sameShape(slugA: String, slugB: String): Boolean {
-        fun parts(slug: String) = AnilistMatcher.split(AnilistMatcher.normalize(slug.replace('-', ' ')))
-        val a = parts(slugA)
-        val b = parts(slugB)
-        return a.season == b.season && a.format == b.format
+    fun sameShape(slugA: String, slugB: String): Boolean = shapeOf(slugA) == shapeOf(slugB)
+
+    /** La temporada y el formato que dice un slug; dos slugs de una misma fuente son compatibles si dicen lo mismo. */
+    fun shapeOf(slug: String): Pair<Int, String?> {
+        val parts = AnilistMatcher.split(AnilistMatcher.normalize(slug.replace('-', ' ')))
+        return parts.season to parts.format
     }
 
     /** Las fichas de [members] que son de una fuente que [group] ya tiene dicen la misma temporada y el mismo formato que las de [group] de esa fuente. */
