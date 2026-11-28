@@ -381,8 +381,13 @@ object SeriesLedger {
 
     /** Aplica y borra el mapa de progreso que quedó pendiente (id antiguo → id vigente); sigue pendiente si falla. Devuelve cuántos ids tenía. */
     internal fun resumePendingProgress(): Int {
-        val pending = runCatching { pendingProgress.read() }.getOrDefault(emptyMap())
-        if (pending.isEmpty()) return 0
+        val stored = runCatching { pendingProgress.read() }.getOrDefault(emptyMap())
+        if (stored.isEmpty()) return 0
+        // Solo vale lo que la tabla ya refleja: si el proceso murió entre guardar el mapa y confirmar la transacción, su destino no existe en la tabla
+        // y el progreso no debe moverse a un id que nadie tiene (el siguiente apply volverá a calcular y guardar lo que toque).
+        val known = runCatching { dao().allMap().mapTo(HashSet()) { it.seriesId } }.onFailure { runCatching { app.kaizen.commons.logError(it) } }.getOrNull() ?: return 0
+        val pending = stored.filterValues { it in known }
+        if (pending.isEmpty()) { runCatching { pendingProgress.clear() }; return 0 }
         val done = runCatching { progressFollow { id -> pending[id] ?: id } }.onFailure { runCatching { app.kaizen.commons.logError(it) } }.isSuccess
         if (done) runCatching { pendingProgress.clear() }.onFailure { runCatching { app.kaizen.commons.logError(it) } }
         return pending.size

@@ -189,11 +189,33 @@ class SeriesLedgerApplyTest {
     fun `si la transaccion falla no queda pendiente un mapa que no se aplico a la tabla`() {
         val a = f("a", "uno")
         dao.map[key(a)] = 100L
-        pending.stored = mapOf(5L to 6L) // de un intento anterior, que aun no se puede aplicar
+        dao.map[key(f("z", "otra"))] = 6L
+        pending.stored = mapOf(5L to 6L) // de un intento anterior que la tabla ya refleja, y que aun no se puede aplicar
         SeriesLedger.progressFollow = { error("sin acceso al progreso") }
         SeriesLedger.userRows = { object : UserRows { override fun followLedger() = error("fallo") } }
         assertTrue(runCatching { SeriesLedger.apply(listOf(listOf(a))) }.isFailure)
         assertEquals(mapOf(5L to 6L), pending.stored)
+    }
+
+    @Test
+    fun `un mapa pendiente cuyo destino no esta en la tabla (el proceso murio antes del commit) se descarta sin tocar el progreso`() {
+        val a = f("a", "uno")
+        dao.map[key(a)] = 100L
+        pending.stored = mapOf(100L to 999L)
+        assertEquals(0, SeriesLedger.resumePendingProgress())
+        assertTrue("progress" !in events)
+        assertTrue(pending.stored.isEmpty())
+    }
+
+    @Test
+    fun `de un mapa pendiente solo se aplican las entradas cuyo destino ya esta en la tabla`() {
+        val a = f("a", "uno")
+        dao.map[key(a)] = 555L
+        pending.stored = mapOf(100L to 555L, 200L to 999L)
+        SeriesLedger.resumePendingProgress()
+        assertEquals(555L, resolver!!(100L))
+        assertEquals(200L, resolver!!(200L))
+        assertTrue(pending.stored.isEmpty())
     }
 
     @Test
