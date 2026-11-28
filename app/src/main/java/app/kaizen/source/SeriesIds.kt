@@ -165,6 +165,9 @@ object SeriesLedger {
     internal var userRows: () -> UserRows = { app.kaizen.database.UserDB.INSTANCE.userRowsDao() }
     internal var transaction: (() -> Unit) -> Unit = { app.kaizen.database.UserDB.INSTANCE.runInTransaction(it) }
 
+    /** Cómo sigue el progreso por serie a un cambio de ids ([app.kaizen.commons.KaizenProgress.rekey]); las pruebas lo sustituyen. */
+    internal var progressFollow: ((Long) -> Long) -> Unit = { resolve -> app.kaizen.commons.KaizenProgress.rekey(resolve) }
+
     /** Dónde está la copia del libro; las pruebas la sustituyen. */
     internal var backups: LedgerBackups = LedgerBackupFile
 
@@ -322,6 +325,42 @@ object SeriesLedger {
         }
         load()
         followMoves(moves)
+    }
+
+    /**
+     * Escribe en la tabla de fichas el id de serie de cada grupo de [groups] (lo que decide [Partition]): el menor id de ficha de sus
+     * miembros ([FichaId]). Solo toca las fichas cuyo id cambia (las que la tabla no conoce se dan de alta). Dentro de la misma
+     * transacción de `user-db` las filas del usuario (favoritos y vistos) siguen a su ficha ([UserRows.followLedger]); después el progreso por
+     * serie pasa del id antiguo al nuevo: si un id se parte en varios, va a la parte con más de sus fichas (a igualdad, la de id menor).
+     * Devuelve, por ficha que cambió, su id de antes (0 si no estaba) y el de ahora. Llamar desde un hilo de fondo.
+     */
+    fun apply(groups: List<List<FichaInput>>): Map<Pair<String, String>, Pair<Long, Long>> {
+        val store = dao()
+        val before = store.allMap().associate { (it.sourceId to it.slug) to it.seriesId }
+        val moved = LinkedHashMap<Pair<String, String>, Pair<Long, Long>>()
+        for (group in groups) {
+            val id = group.minOf { FichaId.of(it.fuente, it.slug) }
+            for (ficha in group) {
+                val key = ficha.fuente to ficha.slug
+                val old = before[key] ?: 0L
+                if (old != id) moved[key] = old to id
+            }
+        }
+        if (moved.isEmpty()) return moved
+        transaction {
+            store.putMap(moved.map { (key, change) -> SeriesMap(key.first, key.second, change.second) })
+            userRows().followLedger()
+        }
+        load()
+        // El progreso: por cada id antiguo que se deja, adonde van sus fichas (las que no cambian de id cuentan como que se quedan).
+        val leaving = moved.values.map { it.first }.filter { it != 0L }.toSet()
+        val destination = before.entries.filter { it.value in leaving }.groupBy({ it.value }, { moved[it.key]?.second ?: it.value })
+            .mapValues { (_, targets) ->
+                val counts = targets.groupingBy { it }.eachCount()
+                counts.entries.sortedWith(compareByDescending<Map.Entry<Long, Int>> { it.value }.thenBy { it.key }).first().key
+            }
+        runCatching { progressFollow { id -> destination[id] ?: id } }.onFailure { runCatching { app.kaizen.commons.logError(it) } }
+        return moved
     }
 
     /** Deshace todas las uniones (ver [SeriesIdDao.splitAllSeries]) y recarga la memoria. Llamar desde un hilo de fondo. */
