@@ -15,8 +15,6 @@ object FichaId {
     const val VERSION = 1
     const val HEX_LENGTH = 16
 
-    /** Carácter que se añade al slug para desempatar una colisión (muy improbable: ~2e-11 con 28 000 fichas). */
-
     fun of(fuente: String, slug: String): Long {
         val digest = MessageDigest.getInstance("SHA-256")
         digest.update(fuente.toByteArray(Charsets.UTF_8))

@@ -34,14 +34,14 @@ Catálogo (CatalogBuilder, cada 14 días / CatalogSeed portable) ── fichas (
         ▼                                                                                 ▲
 WebFicha (lo que dice cada web) ──► AnilistMatcher / AnilistSync ─────────────────────────┘ (por nombre, año, episodios, formato e idMal)
         ▼
-AnimeFicha (lo de AniList, catalog-db) + TitleRules (uniones y portadas del usuario)
+AnimeFicha (lo de AniList, catalog-db) + decisiones del usuario (UserRules → rules.json: unir, separar y portada por ficha)
         ▼
 Series unidas → catálogo, búsqueda, recomendaciones, ficha, «Continuar viendo»
         ▼
 Reproducción: servidores (videoservers) → KaizenProxy (cabeceras) → ExoPlayer (PlaybackController + AFR + AniSkip)
 ```
 
-Las uniones de series salen de que dos fichas compartan anime de AniList (más lo que el usuario une o separa a mano en `titles.json`); no se une por parecido de nombre.
+Las uniones de series salen de que dos fichas compartan anime de AniList (más lo que el usuario une o separa a mano, guardado como decisiones sobre fichas en `rules.json`); no se une por parecido de nombre. El agrupado (`Partition`) es una función pura de las fichas, los enlaces con AniList y esas decisiones: sin memoria, igual en todos los equipos.
 
 ---
 
@@ -58,8 +58,8 @@ Las uniones de series salen de que dos fichas compartan anime de AniList (más l
 
 - **Catálogo interno** (`CatalogBuilder` escribe, `Catalog` lee): recorre cada fuente como mucho una vez cada 14 días (o al activar una nueva) y guarda nombres y datos básicos; el directorio y la búsqueda salen de la base de datos, sin pedir páginas a los servidores. Una fuente caída no borra lo que había.
 - **Catálogo unificado portable (`CatalogSeed`)**: descarga, verificación criptográfica e importación de catálogos generados con `tools/make-catalog-seed.py` (`catalogo-unificado.json.gz`). Neutral, agrupado por id de AniList y sin IDs locales.
-- **Series**: cada ficha `(fuente, slug)` es una fila de la tabla `Ficha` (user-db, `FichaTable`) con el ID de su serie y su enlace con AniList; `SeriesIds`/`SeriesLedger` reparten los IDs. `SeriesResolver` une las fichas en una serie y `MergeProposals` propone uniones.
-- **Reglas del usuario** (`UserTitles`, `TitleRules`, fichero `titles.json`): uniones («Series repetidas»), separaciones («No son la misma») y portadas elegidas.
+- **Series**: cada ficha `(fuente, slug)` es una fila de la tabla `Ficha` (user-db, `FichaTable`) con el ID de su serie y su enlace con AniList; `SeriesLedger` guarda en memoria esos IDs y `SeriesLedger.apply` los escribe. El ID de una ficha es un hash de su fuente y su slug (`FichaId`, 63 bits, igual en todos los equipos) y el de una serie es el menor ID de ficha de sus miembros. `Partition` une las fichas en series (`SeriesResolver.entryOf` resume cada una) y `MergeProposals` propone uniones.
+- **Decisiones del usuario** (`UserRules`, `UserDecisions`, `RuleStore`, fichero `rules.json`): uniones («Series repetidas»), separaciones («No son la misma») y portadas elegidas, como decisiones sobre fichas con marca de tiempo (Lamport) y lápidas; la fusión entre equipos es conmutativa e idempotente y una separación gana siempre a una unión. `AppMigration`/`MigrationRun` pasan una sola vez el `titles.json` antiguo (se conserva como `titles.json.v1`) a decisiones y escriben un informe en `backups/`. La sincronización (copias versión 3, `RulesSync`) lleva `rules`; las copias de versiones anteriores no aportan reglas ni grupos.
 
 ### C. Emparejado con AniList (`source`)
 

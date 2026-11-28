@@ -25,6 +25,7 @@ Cómo está ordenada: la **guía** dice cómo es Kaizen y qué reglas sigue; la 
 - **[Mapa del código](../CODEBASE-MAP.md)**: dónde está cada cosa. Puntos de entrada, paquetes, ficheros clave, actividades, intents de ADB y receptores, herramientas y cómo comprobar un cambio.
 - **[Stack tecnológico](stack.md)**: versiones de Kotlin (`2.4.21`), Java (JDK 17 Adoptium), AGP (`9.4.1`) y KSP; variantes de compilación (tipo `tv` con ABI `arm64-v8a`); entorno de prueba en hardware real (tvbox).
 - **[Constitución de ingeniería](sdd/constitution.md)**: las reglas no negociables.
+- **[Uniones de series portables: propuesta](propuesta-uniones-portables.md) · [plan de actuación](plan-uniones-portables.md) · [especificación](sdd/specs/uniones-portables.md) · [plan técnico](sdd/plans/uniones-portables.md) · [análisis de consistencia](sdd/analysis/uniones-portables.md)**: por qué las uniones separadas vuelven y cómo evitarlo del todo (28-nov; especificación aprobada; análisis APROBADO (segunda pasada); implementado y auditado en el PC (28-nov, 6.3.0, sin instalar)).
   - Estándares obligatorios de plataforma (Android TV / Leanback).
   - Canons de navegación por D-pad, rendimiento de arranque y ciclo de catálogo.
   - Guardas contra ANRs en volúmenes ampliados / disco lento (instalación obligatoria con `-f`).
