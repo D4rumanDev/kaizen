@@ -231,7 +231,7 @@ object KaizenBackup {
         val records = db.recordAV1DAO().all.toList()
         // Los ids de serie son locales: no salen. Las uniones y separaciones viajan como decisiones sobre fichas (`rules`), iguales en todos los equipos.
         val rules = UserRules.store.load()
-        if (rules.size > RuleStore.MAX_DECISIONS) app.kaizen.commons.DebugLog.error("Copias", "Las decisiones del usuario (${rules.size}) superan el tope de lo que otro equipo acepta (${RuleStore.MAX_DECISIONS})")
+        if (rules.size > RuleStore.MAX_DECISIONS) DebugLog.error("Copias", "Las decisiones del usuario (${rules.size}) superan el tope de lo que otro equipo acepta (${RuleStore.MAX_DECISIONS})")
         val data = Data(VERSION, System.currentTimeMillis(), favorites.map { it.copy(seriesId = 0L) }, records.map { it.copy(seriesId = 0L) },
             KaizenProgress.exportPortable { id -> SeriesLedger.fichaKeysOf(id).minOrNull()?.let { it.substringBefore(':') to it.substringAfter(':') } },
             statuses = SeriesStatuses.export(), rules = if (rules.all().isEmpty()) "" else RuleStore.toJson(rules, SyncManager.deviceId))
@@ -272,7 +272,7 @@ object KaizenBackup {
         val store = UserRules.store
         val before = store.load()
         val outcome = RulesSync.apply(data, store)
-        outcome.message(data.version)?.let { app.kaizen.commons.DebugLog.info("Copias", it) }
+        outcome.message(data.version)?.let { DebugLog.info("Copias", it) }
         return store.load() != before
     }
 

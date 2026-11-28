@@ -5,7 +5,7 @@ Uso:  python tools/audit/audit.py unions CARPETA_DE_COPIAS [--backup kaizen-back
 CARPETA_DE_COPIAS es la de `backups/` de la app en la TV (adb pull /sdcard/Android/data/app.kaizen/files/backups/.), con
 `series-ledger.json.gz` y las `kaizen-backup-*.json`. Sin --backup se usa la más reciente.
 
-Qué es cada cosa (ver SeriesIds.kt y UserTitles.kt):
+Qué es cada cosa (en la app hasta 6.2.x; ver el libro de ids y las reglas por id de serie, ya retirados):
   - redirects del libro: «el id A ya no es una serie, es B». Cada componente conexo = una serie unida (con sus fichas).
   - titles.merges: grupos de ids (casi siempre pares) que el usuario unió a mano; groups: grupos de fichas (fuente:slug) que el usuario unió a mano.
   - titles.splits: pares de ids que el usuario separó a mano.
@@ -101,7 +101,7 @@ def main():
     sin_redirects = redirects is None
     redirects = redirects or []
     if sin_redirects:
-        print('AVISO: el libro de series no trae «redirects»; «series_unidas» y los cruces con merges/splits salen vacíos. '
+        print('AVISO: el libro de series no trae «redirects»; «series_unidas», «manuales», «automaticas» y los cruces con merges/splits salen como null. '
               'Las reglas del usuario (merges, splits, grupos) sí se cuentan.')
     uf = UF()
     for r in redirects:
@@ -136,9 +136,11 @@ def main():
     resumen = {
         'copia': backup_file.name, 'libro_fichas': len(ledger['map']), 'redirecciones': None if sin_redirects else len(redirects),
         'merges_distintos': len(set(merges)), 'merges_repetidos': len(merges) - len(set(merges)),
-        'series_unidas': len(rows), 'manuales': sum(r['origen'] == 'manual' for r in rows), 'automaticas': sum(r['origen'] == 'auto' for r in rows),
-        'fichas_en_uniones_manuales': sum(r['fichas'] for r in rows if r['origen'] == 'manual'),
-        'fichas_en_uniones_automaticas': sum(r['fichas'] for r in rows if r['origen'] == 'auto'),
+        # Sin `redirects` no se sabe qué series estaban unidas: esas cifras son desconocidas (None), no ceros que parezcan ciertos.
+        'series_unidas': None if sin_redirects else len(rows), 'manuales': None if sin_redirects else sum(r['origen'] == 'manual' for r in rows),
+        'automaticas': None if sin_redirects else sum(r['origen'] == 'auto' for r in rows),
+        'fichas_en_uniones_manuales': None if sin_redirects else sum(r['fichas'] for r in rows if r['origen'] == 'manual'),
+        'fichas_en_uniones_automaticas': None if sin_redirects else sum(r['fichas'] for r in rows if r['origen'] == 'auto'),
         'merges_del_usuario': len(merges), 'merges_que_ya_no_estan_unidos': None if sin_redirects else len(merges_huerfanos),
         'splits_del_usuario': len(splits), 'splits_que_chocan_con_una_union': None if sin_redirects else len(split_vs_union), 'grupos_de_fichas_del_usuario': len(groups),
     }

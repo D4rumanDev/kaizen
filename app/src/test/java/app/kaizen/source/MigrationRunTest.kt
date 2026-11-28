@@ -204,4 +204,23 @@ class MigrationRunTest {
         assertTrue(MigrationRun.runIfNeeded(e) is MigrationRun.Outcome.Migrated)
         assertEquals(2, e.markerValue)
     }
+
+    @Test
+    fun `con reglas antiguas y la tabla de fichas vacia no se marca ni se archiva y el siguiente arranque lo reintenta con las fichas`() {
+        val e = env(series = emptyMap())
+        assertTrue(MigrationRun.runIfNeeded(e) is MigrationRun.Outcome.Failed)
+        assertEquals(0, e.markerValue)
+        assertEquals(0, e.applied)
+        assertFalse(e.archived)
+        e.series = old
+        assertTrue(MigrationRun.runIfNeeded(e) is MigrationRun.Outcome.Migrated)
+        assertEquals(2, e.markerValue)
+    }
+
+    @Test
+    fun `sin reglas antiguas y con la tabla vacia (instalacion limpia) se marca igual`() {
+        val e = env(titlesText = null, series = emptyMap())
+        assertTrue(MigrationRun.runIfNeeded(e) is MigrationRun.Outcome.Migrated)
+        assertEquals(2, e.markerValue)
+    }
 }

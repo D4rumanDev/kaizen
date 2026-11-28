@@ -2,6 +2,7 @@ package app.kaizen.source
 
 import app.kaizen.commons.DebugLog
 import kotlinx.coroutines.flow.update
+import java.util.concurrent.ConcurrentHashMap
 
 /** Qué serie es cada ficha de cada fuente: la vista `(fuente, slug) → seriesId` de la tabla [FichaRow]. */
 data class SeriesMap(
@@ -50,14 +51,17 @@ interface SeriesIdDao {
  */
 object SeriesLedger {
     private class State(
-        val ids: java.util.concurrent.ConcurrentHashMap<Pair<String, String>, Long> = java.util.concurrent.ConcurrentHashMap(),
+        val ids: ConcurrentHashMap<Pair<String, String>, Long> = ConcurrentHashMap(),
         // Una ficha cualquiera de cada slug, para cuando se pide por slug sin saber de qué fuente viene (solo lectura).
-        val bySlug: java.util.concurrent.ConcurrentHashMap<String, Long> = java.util.concurrent.ConcurrentHashMap(),
+        val bySlug: ConcurrentHashMap<String, Long> = ConcurrentHashMap(),
         // Las fichas de cada serie (por id ya resuelto), para pedir las de una serie sin recorrer todas.
-        val bySeries: java.util.concurrent.ConcurrentHashMap<Long, MutableSet<Pair<String, String>>> = java.util.concurrent.ConcurrentHashMap()
+        val bySeries: ConcurrentHashMap<Long, MutableSet<Pair<String, String>>> = ConcurrentHashMap()
     ) {
-        fun index(ficha: Pair<String, String>, id: Long) {
-            bySeries.computeIfAbsent(id) { java.util.concurrent.ConcurrentHashMap.newKeySet() }.add(ficha)
+        /** Anota que la ficha pertenece a la serie [id] en los tres índices. */
+        fun put(ficha: Pair<String, String>, id: Long) {
+            ids[ficha] = id
+            bySlug.putIfAbsent(ficha.second, id)
+            bySeries.computeIfAbsent(id) { ConcurrentHashMap.newKeySet() }.add(ficha)
         }
     }
 
@@ -96,12 +100,7 @@ object SeriesLedger {
         val readStart = System.nanoTime()
         val rows = store.allMap()
         val buildStart = System.nanoTime()
-        for (row in rows) {
-            val ficha = row.sourceId to row.slug
-            next.ids[ficha] = row.seriesId
-            next.bySlug.putIfAbsent(row.slug, row.seriesId)
-            next.index(ficha, row.seriesId)
-        }
+        for (row in rows) next.put(row.sourceId to row.slug, row.seriesId)
         DebugLog.info("Medición", "Libro de series: ${rows.size} fichas, lectura de la base de datos ${(buildStart - readStart) / 1_000_000} ms, mapas ${(System.nanoTime() - buildStart) / 1_000_000} ms")
         state = next
         loaded = true
@@ -114,10 +113,10 @@ object SeriesLedger {
     }
 
     /** El id de la serie de la ficha, si ya lo tiene. Solo mira la memoria: null si aún no se cargó o la ficha no tiene id. */
-    fun peek(source: String, slug: String): Long? = state.let { s -> s.ids[source to slug] }
+    fun peek(source: String, slug: String): Long? = state.ids[source to slug]
 
     /** El id de la serie de alguna ficha con ese slug, de la fuente que sea. */
-    fun peekBySlug(slug: String): Long? = state.let { s -> s.bySlug[slug] }
+    fun peekBySlug(slug: String): Long? = state.bySlug[slug]
 
     /** [peek] como texto: la clave de la serie en el catálogo. */
     fun peekKey(source: String, slug: String): String? = peek(source, slug)?.toString()
@@ -133,12 +132,15 @@ object SeriesLedger {
         keys.mapNotNull { it.toLongOrNull() }.toSet().flatMapTo(HashSet()) { s.bySeries[it].orEmpty() }
     }
 
+    /** Las fichas (fuente, slug) de la serie [seriesId]; vacío si no se conoce. */
+    fun fichasOf(seriesId: Long): Set<Pair<String, String>> = state.bySeries[seriesId]?.toSet().orEmpty()
+
     /**
      * Las fichas «fuente:slug» que hoy forman la serie [seriesId] (la propia ficha incluida), resolviendo uniones; vacío con 0 o un id
      * desconocido. Es como se resuelve al leer qué guardado del usuario es de una serie: las filas llevan solo su ficha, no el grupo.
      */
     fun fichaKeysOf(seriesId: Long): List<String> =
-        if (seriesId == 0L) emptyList() else fichasOfKeys(listOf(seriesId.toString())).map { "${it.first}:${it.second}" }
+        if (seriesId == 0L) emptyList() else fichasOf(seriesId).map { "${it.first}:${it.second}" }
 
     /** El id de la serie de la ficha; se lo da si no lo tiene. Llamar desde un hilo de fondo. */
     fun idOf(source: String, slug: String): Long {
@@ -149,9 +151,7 @@ object SeriesLedger {
         store.putMapIfAbsent(listOf(SeriesMap(source, slug, FichaId.of(source, slug))))
         val s = state
         val id = checkNotNull(store.idOf(source, slug)) { "sin id para $source/$slug" }
-        s.ids[source to slug] = id
-        s.bySlug.putIfAbsent(slug, id)
-        s.index(source to slug, id)
+        s.put(source to slug, id)
         return id
     }
 
@@ -170,7 +170,7 @@ object SeriesLedger {
         val before = store.allMap().associate { (it.sourceId to it.slug) to it.seriesId }
         val moved = LinkedHashMap<Pair<String, String>, Pair<Long, Long>>()
         for (group in groups) {
-            val id = group.minOf { FichaId.of(it.fuente, it.slug) }
+            val id = group.minOf(FichaId::of)
             for (ficha in group) {
                 val key = ficha.fuente to ficha.slug
                 val old = before[key] ?: 0L
@@ -179,12 +179,7 @@ object SeriesLedger {
         }
         if (moved.isEmpty()) return moved
         // El progreso: por cada id antiguo que se deja, adonde van sus fichas (las que no cambian de id cuentan como que se quedan).
-        val leaving = moved.values.map { it.first }.filter { it != 0L }.toSet()
-        val destination = before.entries.filter { it.value in leaving }.groupBy({ it.value }, { moved[it.key]?.second ?: it.value })
-            .mapValues { (_, targets) ->
-                val counts = targets.groupingBy { it }.eachCount()
-                counts.entries.sortedWith(compareByDescending<Map.Entry<Long, Int>> { it.value }.thenBy { it.key }).first().key
-            }
+        val destination = progressDestination(before, moved)
         // El mapa se guarda ANTES de tocar la tabla y se borra al terminar: si el proceso muere entre la base y el progreso, el siguiente arranque lo termina
         // (sin esto el reintento ve la tabla ya migrada y el progreso por serie se quedaba en ids que ya no existen).
         val previous = pendingProgress.read()
@@ -205,17 +200,30 @@ object SeriesLedger {
         return moved
     }
 
+    /** Adónde va el progreso de cada id de serie que se deja ([moved]: ficha → id de antes y de ahora; [before]: el libro de antes): a la parte que se queda con más de sus fichas, y a igualdad a la de id menor. */
+    private fun progressDestination(before: Map<Pair<String, String>, Long>, moved: Map<Pair<String, String>, Pair<Long, Long>>): Map<Long, Long> {
+        val leaving = moved.values.mapTo(HashSet()) { it.first }.apply { remove(0L) }
+        return before.entries.filter { it.value in leaving }.groupBy({ it.value }, { moved[it.key]?.second ?: it.value })
+            .mapValues { (_, targets) ->
+                val counts = targets.groupingBy { it }.eachCount()
+                counts.entries.sortedWith(compareByDescending<Map.Entry<Long, Int>> { it.value }.thenBy { it.key }).first().key
+            }
+    }
+
+    /** Anota un fallo sin que anotarlo pueda fallar a su vez (este código corre al arrancar y en las pruebas, sin el registro de la app). */
+    private fun logQuietly(error: Throwable) { runCatching { app.kaizen.commons.logError(error) } }
+
     /** Aplica y borra el mapa de progreso que quedó pendiente (id antiguo → id vigente); sigue pendiente si falla. Devuelve cuántos ids tenía. */
     internal fun resumePendingProgress(): Int {
         val stored = runCatching { pendingProgress.read() }.getOrDefault(emptyMap())
         if (stored.isEmpty()) return 0
         // Solo vale lo que la tabla ya refleja: si el proceso murió entre guardar el mapa y confirmar la transacción, su destino no existe en la tabla
         // y el progreso no debe moverse a un id que nadie tiene (el siguiente apply volverá a calcular y guardar lo que toque).
-        val known = runCatching { dao().allMap().mapTo(HashSet()) { it.seriesId } }.onFailure { runCatching { app.kaizen.commons.logError(it) } }.getOrNull() ?: return 0
+        val known = runCatching { dao().allMap().mapTo(HashSet()) { it.seriesId } }.onFailure(::logQuietly).getOrNull() ?: return 0
         val pending = stored.filterValues { it in known }
         if (pending.isEmpty()) { runCatching { pendingProgress.clear() }; return 0 }
-        val done = runCatching { progressFollow { id -> pending[id] ?: id } }.onFailure { runCatching { app.kaizen.commons.logError(it) } }.isSuccess
-        if (done) runCatching { pendingProgress.clear() }.onFailure { runCatching { app.kaizen.commons.logError(it) } }
+        val done = runCatching { progressFollow { id -> pending[id] ?: id } }.onFailure(::logQuietly).isSuccess
+        if (done) runCatching { pendingProgress.clear() }.onFailure(::logQuietly)
         return pending.size
     }
 
@@ -226,7 +234,6 @@ object SeriesLedger {
         for ((from, to) in next) out.putIfAbsent(from, to)
         return out.filter { it.key != it.value }
     }
-
 }
 
 /** El mapa «id de serie antiguo → id vigente» del progreso por serie que aún no se aplicó tras cambiar los ids ([SeriesLedger.apply]). */

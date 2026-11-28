@@ -217,7 +217,7 @@ internal class CatalogBuildCore(
     private val applyGroups: (List<List<FichaInput>>) -> Unit = { groups ->
         idsTransaction {
             val known = ids.allMap().associate { (it.sourceId to it.slug) to it.seriesId }
-            val changes = groups.flatMap { g -> val id = g.minOf { FichaId.of(it.fuente, it.slug) }; g.filter { known[it.fuente to it.slug] != id }.map { SeriesMap(it.fuente, it.slug, id) } }
+            val changes = groups.flatMap { g -> val id = g.minOf(FichaId::of); g.filter { known[it.fuente to it.slug] != id }.map { SeriesMap(it.fuente, it.slug, id) } }
             if (changes.isNotEmpty()) { ids.putMap(changes); userRows.followLedger() }
         }
     },
@@ -564,14 +564,13 @@ internal class CatalogBuildCore(
         // escribe el catálogo (nunca queda un enlace con un id que el libro no conozca).
         val groups = Partition.of(byKey.values.map { (source, item) -> FichaInput(source.id, item.slug, item.year) }, { source, slug -> linked[source to slug] }, rules())
         applyGroups(groups)
-        val seriesIds = groups.map { group -> group.minOf { FichaId.of(it.fuente, it.slug) } }
+        val seriesIds = groups.map { group -> group.minOf(FichaId::of) }
         var series: List<List<Pair<AnimeSource, SeriesSummary>>> = groups.map { group -> group.map { byKey.getValue(it.fuente to it.slug) } }
-        val linkedAnilist = linked
         // La nota que traen los listados de las webs se descarta: cada ficha lleva la de AniList (con un voto, para que pese igual) o ninguna.
         val stars = runCatchingCoop { anilistStars() }.onFailure(onError).getOrDefault(emptyMap())
         series = series.map { members ->
             members.map { (source, item) ->
-                val own = linkedAnilist[source.id to item.slug]?.let(stars::get)
+                val own = linked[source.id to item.slug]?.let(stars::get)
                 source to item.copy(score = own, votes = if (own != null) 1 else 0)
             }
         }

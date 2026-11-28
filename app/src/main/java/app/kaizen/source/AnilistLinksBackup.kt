@@ -12,7 +12,7 @@ import java.util.zip.GZIPOutputStream
 /**
  * Copia de los enlaces de cada ficha con AniList ([AnimeFuente]): lo que decidió el sistema y, sobre todo, lo que decidió el usuario, que solo
  * vive en `user-db` y no sale en la copia JSON de favoritos y vistos. Es la red de seguridad para cambiar el esquema de esas tablas: se pueden
- * volver a poner con [AnilistLinksBackups.restoreMissing]. Mismos cuidados que [LedgerBackup]: campos con nombre propio y `@Keep` (lo escribe
+ * volver a poner con [AnilistLinksBackups.restoreMissing]. Mismos cuidados que las demás copias en JSON: campos con nombre propio y `@Keep` (lo escribe
  * una compilación y lo lee otra).
  */
 @Keep

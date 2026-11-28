@@ -3,6 +3,11 @@ package app.kaizen.source
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -39,8 +44,7 @@ class RuleSet private constructor(private val byKey: Map<Decision.Key, Decision>
         for (raw in decisions) {
             val d = raw.normalized()
             if (d.kind != Decision.Kind.PORTADA && d.a == d.b) continue
-            val current = out[d.key]
-            if (current == null || beats(d, current)) out[d.key] = d
+            offer(out, d)
         }
         return RuleSet(out)
     }
@@ -48,15 +52,25 @@ class RuleSet private constructor(private val byKey: Map<Decision.Key, Decision>
     fun merge(other: RuleSet): RuleSet {
         if (other.byKey.isEmpty()) return this
         val out = HashMap(byKey)
-        for ((key, incoming) in other.byKey) {
-            val current = out[key]
-            if (current == null || beats(incoming, current)) out[key] = incoming
-        }
+        for (incoming in other.byKey.values) offer(out, incoming)
         return RuleSet(out)
     }
 
     /** Las decisiones vigentes, en orden fijo: marca, tipo (separar antes que unir), y fichas. */
     fun active(): List<Decision> = all().filter { it.state == Decision.State.SET }
+
+    /** Las parejas de fichas (`a < b`) con una decisión vigente de [kind] (unir o separar), en el orden de [active]. */
+    fun pairs(kind: Decision.Kind): List<Pair<Long, Long>> = active().mapNotNull { d -> d.b?.takeIf { d.kind == kind }?.let { d.a to it } }
+
+    /** Con qué fichas tiene cada una una decisión *separar* vigente (en los dos sentidos). */
+    fun separations(): Map<Long, Set<Long>> {
+        val apart = HashMap<Long, MutableSet<Long>>()
+        for ((x, y) in pairs(Decision.Kind.SEPARAR)) {
+            apart.getOrPut(x) { HashSet() } += y
+            apart.getOrPut(y) { HashSet() } += x
+        }
+        return apart
+    }
 
     /** Vigentes y lápidas, en orden fijo (el de escribir el fichero). */
     internal fun all(): List<Decision> =
@@ -76,6 +90,12 @@ class RuleSet private constructor(private val byKey: Map<Decision.Key, Decision>
     override fun hashCode() = byKey.hashCode()
 
     override fun toString() = "RuleSet(${all().size})"
+
+    /** Deja [d] en [out] si no había decisión con su clave o si le gana a la que había. */
+    private fun offer(out: MutableMap<Decision.Key, Decision>, d: Decision) {
+        val current = out[d.key]
+        if (current == null || beats(d, current)) out[d.key] = d
+    }
 
     private fun beats(x: Decision, y: Decision): Boolean {
         if (x.at != y.at) return x.at > y.at
@@ -138,28 +158,31 @@ class RuleStore(private val file: () -> File, private val clock: () -> Long, pri
     private fun write(text: String, keepBackup: Boolean): Boolean = runCatching {
         val target = file()
         val temp = File(target.parentFile, "${target.name}.tmp")
-        java.io.FileOutputStream(temp).use { out ->
+        FileOutputStream(temp).use { out ->
             out.write(text.toByteArray(Charsets.UTF_8))
             out.fd.sync() // sin esto, una TV que se desenchufa deja un fichero vacío tras el renombrado
         }
         // La versión anterior (que se leyó bien) queda como copia: si el principal se estropea, se recupera de ella.
-        if (keepBackup && target.isFile) runCatching { java.nio.file.Files.copy(target.toPath(), backup(target).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
-        // Un lector externo (antivirus, indexador) puede tener el destino abierto un instante y hacer fallar el renombrado: se reintenta unas veces antes de rendirse.
-        var attempt = 0
-        while (true) {
+        if (keepBackup && target.isFile) runCatching { Files.copy(target.toPath(), backup(target).toPath(), StandardCopyOption.REPLACE_EXISTING) }
+        moveWithRetries(temp, target)
+    }.isSuccess
+
+    /** Renombra [temp] sobre [target] de una vez si el sistema lo permite. Un lector externo (antivirus, indexador) puede tener el destino abierto un instante y hacer fallar el renombrado: se reintenta unas veces antes de rendirse. */
+    private fun moveWithRetries(temp: File, target: File) {
+        for (attempt in 1..MOVE_ATTEMPTS) {
             try {
                 try {
-                    java.nio.file.Files.move(temp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-                } catch (e: java.nio.file.AtomicMoveNotSupportedException) {
-                    java.nio.file.Files.move(temp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                    Files.move(temp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                } catch (e: AtomicMoveNotSupportedException) {
+                    Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
                 }
-                break
-            } catch (e: java.io.IOException) {
-                if (++attempt >= MOVE_ATTEMPTS) throw e
+                return
+            } catch (e: IOException) {
+                if (attempt == MOVE_ATTEMPTS) throw e
                 Thread.sleep(MOVE_WAIT.inWholeMilliseconds)
             }
         }
-    }.isSuccess
+    }
 
     companion object {
         const val VERSION = 2

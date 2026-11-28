@@ -20,7 +20,7 @@ object Partition {
         fichas: List<FichaInput>,
         anilistOf: (fuente: String, slug: String) -> Long?,
         rules: RuleSet,
-        idOf: (FichaInput) -> Long = { FichaId.of(it.fuente, it.slug) }
+        idOf: (FichaInput) -> Long = FichaId::of
     ): List<List<FichaInput>> {
         // Una ficha repetida se queda una vez, y la que se queda no depende del orden de entrada.
         val items = fichas.sortedWith(compareBy<FichaInput>({ it.fuente }, { it.slug }, { it.year == null }, { it.year })).distinctBy { it.fuente to it.slug }
@@ -30,15 +30,10 @@ object Partition {
         val indexOf = HashMap<Long, Int>(n * 2).also { map -> items.forEachIndexed { i, (_, id) -> map[id] = i } }
         val shape = Array(n) { JoinRules.shapeOf(ficha[it].slug) }
 
-        val active = rules.active()
-        val forbidden = HashMap<Int, MutableSet<Int>>()
-        for (d in active) if (d.kind == Decision.Kind.SEPARAR) {
-            val a = indexOf[d.a] ?: continue
-            val b = indexOf[d.b ?: continue] ?: continue
-            if (a == b) continue
-            forbidden.getOrPut(a) { HashSet() }.add(b)
-            forbidden.getOrPut(b) { HashSet() }.add(a)
-        }
+        // Con qué fichas (por posición) no puede juntarse cada una: las que el usuario separó, que ninguna unión puede deshacer.
+        val forbidden: Map<Int, Set<Int>> = rules.separations().entries.mapNotNull { (id, others) ->
+            indexOf[id]?.let { i -> i to others.mapNotNullTo(HashSet()) { indexOf[it] } }
+        }.toMap()
 
         val parent = IntArray(n) { it }
         val members = Array(n) { mutableListOf(it) }
@@ -66,7 +61,7 @@ object Partition {
         }
 
         // 1. Uniones del usuario.
-        for (d in active) if (d.kind == Decision.Kind.UNIR) fuse(indexOf[d.a] ?: continue, indexOf[d.b ?: continue] ?: continue)
+        for ((x, y) in rules.pairs(Decision.Kind.UNIR)) fuse(indexOf[x] ?: continue, indexOf[y] ?: continue)
 
         // 2. Misma fuente y misma base de slug.
         val baseKey = Array(n) { ficha[it].fuente to SeriesMatch.slugBase(ficha[it].slug) }
@@ -78,7 +73,7 @@ object Partition {
         }
 
         // 3. Mismo anime de AniList.
-        val anilist = arrayOfNulls<Long>(n).also { for (i in 0 until n) it[i] = anilistOf(ficha[i].fuente, ficha[i].slug) }
+        val anilist = Array(n) { anilistOf(ficha[it].fuente, ficha[it].slug) }
         for ((i, j) in pairsByKey(n, skipNull = true) { anilist[it] }) fuse(i, j) { x, y ->
             y.all { v -> x.all { u -> ficha[u].fuente != ficha[v].fuente || shape[u] == shape[v] } } &&
                 LinkEvidence.compatible(x.map { ficha[it].year } + y.map { ficha[it].year })

@@ -40,10 +40,8 @@ object UserRules {
 
     private fun build(): Cache {
         val rules = store.loadOrNull() ?: RuleSet.EMPTY
-        val active = rules.active()
-        val apart = HashMap<Long, MutableSet<Long>>()
-        for (d in active) if (d.kind == Decision.Kind.SEPARAR && d.b != null) { apart.getOrPut(d.a) { HashSet() } += d.b; apart.getOrPut(d.b) { HashSet() } += d.a }
-        return Cache(rules, active.filter { it.kind == Decision.Kind.PORTADA && it.value != null }.associate { it.a to (it.value!! to it.at) }, apart)
+        val covers = rules.active().filter { it.kind == Decision.Kind.PORTADA && it.value != null }.associate { it.a to (it.value!! to it.at) }
+        return Cache(rules, covers, rules.separations())
     }
 
     /** Las decisiones vigentes (de la memoria si nada cambió). */
@@ -60,7 +58,7 @@ object UserRules {
 
     private fun seriesOfFicha(ficha: Pair<String, String>): List<Pair<String, String>> {
         val id = SeriesLedger.peek(ficha.first, ficha.second) ?: return listOf(ficha)
-        return SeriesLedger.seriesFichas()[id].orEmpty().ifEmpty { listOf(ficha) }
+        return SeriesLedger.fichasOf(id).toList().ifEmpty { listOf(ficha) }
     }
 
     /** Anuncia un cambio de decisiones ya guardado (también el que llega por la sincronización) y reagrupa el catálogo. */
@@ -97,7 +95,7 @@ object UserRules {
      * sus fichas ([otherFuente], [otherSlug]).
      */
     fun mergeWith(a: Pair<String, String>, otherKey: String, otherFuente: String?, otherSlug: String?) = edit("No se pudo guardar la unión") { decisions ->
-        val fromKey = otherKey.takeIf { it.isNotEmpty() }?.let { key -> SeriesLedger.fichasOfKeys(listOf(key)).minWithOrNull(compareBy({ it.first }, { it.second })) }
+        val fromKey = otherKey.toLongOrNull()?.let { key -> SeriesLedger.fichasOf(key).minWithOrNull(compareBy({ it.first }, { it.second })) }
         val other = fromKey ?: if (!otherFuente.isNullOrEmpty() && !otherSlug.isNullOrEmpty()) otherFuente to otherSlug else null
         other != null && decisions.merge(a, other)
     }
@@ -128,17 +126,18 @@ object UserRules {
         if (seriesId == null) return null
         val covers = cached().covers
         if (covers.isEmpty()) return null
-        val members = SeriesLedger.fichasOfKeys(listOf(seriesId.toString())).map { FichaId.of(it.first, it.second) }.toSet() + seriesId
-        return CoverPick.of(members, covers)
+        return CoverPick.of(fichaIdsOf(seriesId) + seriesId, covers)
     }
+
+    /** Los ids de ficha de las fichas de la serie [seriesId]. */
+    private fun fichaIdsOf(seriesId: Long): Set<Long> = SeriesLedger.fichasOf(seriesId).mapTo(HashSet(), FichaId::of)
 
     /** ¿Alguna decisión *separar* une una ficha de la serie [a] con una de la serie [b] (ids de serie)? Solo lee la memoria. */
     fun separated(a: Long, b: Long): Boolean {
         val apart = cached().separated
         if (apart.isEmpty() || a == b) return false
-        fun fichaIds(series: Long) = SeriesLedger.fichasOfKeys(listOf(series.toString())).map { FichaId.of(it.first, it.second) }
-        val other = fichaIds(b).toHashSet()
-        return fichaIds(a).any { x -> apart[x]?.any { it in other } == true }
+        val other = fichaIdsOf(b)
+        return fichaIdsOf(a).any { x -> apart[x]?.any { it in other } == true }
     }
 
     /** Cuántas uniones y separaciones hizo el usuario (para el menú del catálogo). */

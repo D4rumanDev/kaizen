@@ -69,7 +69,10 @@ internal object MigrationRun {
         val stamp = env.titlesStamp()
         val (favorites, records) = env.counts()
         val series = env.fichasBySeries()
-        val plan = Migration.plan(LegacyState(env.titlesText().orEmpty(), series, favorites, records), env::link, stamp, env::year)
+        val titles = env.titlesText()
+        // Con reglas antiguas y sin fichas (libro o tabla aún sin cargar) todas las reglas parecerían huérfanas: poner la marca las perdería. Se reintenta con las fichas.
+        check(titles == null || series.isNotEmpty()) { "hay reglas antiguas pero la tabla de fichas está vacía" }
+        val plan = Migration.plan(LegacyState(titles.orEmpty(), series, favorites, records), env::link, stamp, env::year)
 
         val name = reportName(stamp, env)
         check(env.writeReport(name, report(plan, name))) { "no se pudo escribir el informe $name" }

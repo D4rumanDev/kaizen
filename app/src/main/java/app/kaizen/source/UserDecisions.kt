@@ -9,7 +9,7 @@ package app.kaizen.source
  * sobre un id de serie, porque lo que viaja entre equipos son fichas.
  */
 class UserDecisions(private val store: RuleStore, private val by: String, private val seriesOf: (Pair<String, String>) -> List<Pair<String, String>>) {
-    private fun id(f: Pair<String, String>) = FichaId.of(f.first, f.second)
+    private fun id(f: Pair<String, String>) = FichaId.of(f)
 
     private fun fichas(f: Pair<String, String>) = (seriesOf(f) + f).distinct()
 
@@ -18,8 +18,7 @@ class UserDecisions(private val store: RuleStore, private val by: String, privat
     private fun pair(a: Long, b: Long) = minOf(a, b) to maxOf(a, b)
 
     /** Las parejas de fichas con una decisión vigente de [kind]. */
-    private fun activePairs(rules: RuleSet, kind: Decision.Kind): Set<Pair<Long, Long>> =
-        rules.active().filter { it.kind == kind }.mapNotNullTo(HashSet()) { d -> d.b?.let { pair(d.a, it) } }
+    private fun activePairs(rules: RuleSet, kind: Decision.Kind): Set<Pair<Long, Long>> = rules.pairs(kind).toHashSet()
 
     private fun decide(kind: Decision.Kind, a: Long, b: Long?, at: Long, state: Decision.State = Decision.State.SET, value: String? = null) =
         Decision(kind, a, b, value, at, by, state)

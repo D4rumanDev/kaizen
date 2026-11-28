@@ -62,7 +62,7 @@ object Migration {
         val rules = parseLegacy(legacy.titles)
         val alive = legacy.fichasBySeries.filterValues { it.isNotEmpty() }
         fun fichasOf(key: String): List<Pair<String, String>> = key.toLongOrNull()?.let { alive[it] }.orEmpty()
-        fun smallest(fichas: Collection<Pair<String, String>>) = fichas.minBy { FichaId.of(it.first, it.second) }
+        fun smallest(fichas: Collection<Pair<String, String>>) = fichas.minBy(FichaId::of)
 
         // Grupos de unión: los que comparten una clave se funden (como hacía el formato antiguo).
         val parent = HashMap<String, String>()
@@ -84,7 +84,7 @@ object Migration {
         // Las decisiones se acumulan y se funden de una vez (de una en una el conjunto se copiaría cada vez).
         val buffer = ArrayList<Decision>()
         fun add(kind: Decision.Kind, a: Pair<String, String>, b: Pair<String, String>?, value: String? = null) {
-            buffer += Decision(kind, FichaId.of(a.first, a.second), b?.let { FichaId.of(it.first, it.second) }, value, now, BY, Decision.State.SET)
+            buffer += Decision(kind, FichaId.of(a), b?.let(FichaId::of), value, now, BY, Decision.State.SET)
         }
         fun flush() { result = result.withAll(buffer); buffer.clear() }
 
@@ -112,7 +112,7 @@ object Migration {
         val baseGroup = HashMap<Pair<String, String>, Int>(all.size * 2).also { map -> base.forEachIndexed { i, g -> g.forEach { map[it.fuente to it.slug] = i } } }
         fun dominant(fichas: List<Pair<String, String>>): Pair<String, String> {
             val counts = fichas.groupingBy { baseGroup.getValue(it) }.eachCount()
-            val best = counts.entries.sortedWith(compareByDescending<Map.Entry<Int, Int>> { it.value }.thenBy { base[it.key].first().let { f -> FichaId.of(f.fuente, f.slug) } }).first().key
+            val best = counts.entries.sortedWith(compareByDescending<Map.Entry<Int, Int>> { it.value }.thenBy { FichaId.of(base[it.key].first()) }).first().key
             return base[best].first().let { it.fuente to it.slug }
         }
         for (members in components.values) {
@@ -132,7 +132,7 @@ object Migration {
         val newId = HashMap<Pair<String, String>, Long>(all.size * 2)
         val groupOf = HashMap<Pair<String, String>, Int>(all.size * 2)
         groups.forEachIndexed { index, group ->
-            val id = FichaId.of(group.first().fuente, group.first().slug)
+            val id = FichaId.of(group.first())
             for (f in group) {
                 newId[f.fuente to f.slug] = id
                 groupOf[f.fuente to f.slug] = index
@@ -142,7 +142,7 @@ object Migration {
         val dropped = alive.entries.sortedBy { it.key }.mapNotNull { (id, fichas) ->
             val byGroup = fichas.distinct().groupBy { groupOf.getValue(it) }
             if (byGroup.size < 2) null
-            else DroppedUnion(id, byGroup.entries.sortedBy { it.key }.map { (_, members) -> members.sortedBy { FichaId.of(it.first, it.second) } })
+            else DroppedUnion(id, byGroup.entries.sortedBy { it.key }.map { (_, members) -> members.sortedBy(FichaId::of) })
         }
 
         val active = result.active()

@@ -225,6 +225,20 @@ class RuleStoreTest {
 
     // ---- endurecimiento tras la auditoria -----------------------------------------------------------------------------------------
 
+    @Test
+    fun `pairs y separations solo cuentan las parejas vigentes del tipo pedido y van normalizadas`() {
+        val rules = RuleSet.EMPTY.withAll(listOf(
+            d(Decision.Kind.SEPARAR, 9L, 3L, 1), // llega con a > b: se guarda como (3, 9)
+            d(Decision.Kind.SEPARAR, 5L, 6L, 1, state = Decision.State.CLEARED), // lápida: no cuenta
+            d(Decision.Kind.UNIR, 1L, 2L, 2),
+            d(Decision.Kind.PORTADA, 7L, null, 3, value = "https://x/y.jpg")
+        ))
+        assertEquals(listOf(3L to 9L), rules.pairs(Decision.Kind.SEPARAR))
+        assertEquals(listOf(1L to 2L), rules.pairs(Decision.Kind.UNIR))
+        assertTrue(rules.pairs(Decision.Kind.PORTADA).isEmpty())
+        assertEquals(mapOf(3L to setOf(9L), 9L to setOf(3L)), rules.separations())
+    }
+
     private fun many(n: Int, at: Long = now) = RuleSet.EMPTY.withAll((0 until n).map { Decision(Decision.Kind.SEPARAR, 1L + it, 1_000_000L + it, null, at, "x", Decision.State.SET) })
 
     @Test

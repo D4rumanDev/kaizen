@@ -26,6 +26,10 @@ object FichaId {
         return id and Long.MAX_VALUE
     }
 
+    fun of(ficha: Pair<String, String>): Long = of(ficha.first, ficha.second)
+
+    fun of(ficha: FichaInput): Long = of(ficha.fuente, ficha.slug)
+
     fun hex(id: Long): String = String.format("%016x", id)
 
     /** El id que dice [hex], o null si no son exactamente 16 hexadecimales en minúscula de un id válido (`> 0`). */
@@ -37,7 +41,7 @@ object FichaId {
     /** Pares de fichas distintas que reciben el mismo id con [idOf]; cada par va ordenado por (fuente, slug). Vacío en datos reales. */
     fun collisions(
         fichas: Collection<Pair<String, String>>,
-        idOf: (String, String) -> Long = ::of
+        idOf: (String, String) -> Long = { fuente, slug -> of(fuente, slug) }
     ): List<Pair<Pair<String, String>, Pair<String, String>>> {
         val result = ArrayList<Pair<Pair<String, String>, Pair<String, String>>>()
         for (group in fichas.distinct().sortedWith(ORDER).groupBy { idOf(it.first, it.second) }.values.filter { it.size > 1 })
