@@ -58,7 +58,7 @@ class UserDecisions(private val store: RuleStore, private val by: String, privat
             val out = ArrayList<Decision>()
             for (o in rest) out += separateFrom(joined, o, fromFirst, at)
             for (i in rest.indices) for (j in i + 1 until rest.size) out += separateFrom(joined, rest[i], listOf(rest[j]), at)
-            rules.withAll(out)
+            if (overflows(rules, out)) rules else rules.withAll(out)
         }
     }
 
@@ -69,14 +69,15 @@ class UserDecisions(private val store: RuleStore, private val by: String, privat
     fun splitGroups(groups: List<List<Pair<String, String>>>): Int {
         val parts = groups.map { it.distinct() }.filter { it.isNotEmpty() }
         if (parts.size < 2) return 0
+        var refused = false
         val saved = store.update { rules ->
             val at = store.stampOf(rules)
             val joined = activePairs(rules, Decision.Kind.UNIR)
             val out = ArrayList<Decision>()
             for (i in parts.indices) for (j in i + 1 until parts.size) for (x in parts[i]) out += separateFrom(joined, x, parts[j], at)
-            rules.withAll(out)
+            if (overflows(rules, out)) { refused = true; rules } else rules.withAll(out)
         }
-        return if (saved) parts.size else 0
+        return if (saved && !refused) parts.size else 0
     }
 
     /** La portada de la serie de [f]: se guarda en su ficha menor; null la quita. Una URL que no sea https o sea larga no se acepta (false). */
@@ -103,6 +104,12 @@ class UserDecisions(private val store: RuleStore, private val by: String, privat
         val at = store.stampOf(rules)
         rules.withAll(joins.map { decide(Decision.Kind.UNIR, it.a, it.b, at, Decision.State.CLEARED) })
     }
+
+    /**
+     * ¿Pasaría el conjunto del tope de decisiones que otro equipo acepta en un fichero ([RuleStore.MAX_DECISIONS])? Separar dos grupos grandes escribe un par por ficha:
+     * si no cabe, el gesto no se guarda (el fichero que subiríamos lo rechazarían entero y las decisiones dejarían de sincronizar sin avisar).
+     */
+    private fun overflows(rules: RuleSet, out: List<Decision>) = rules.size + out.size > RuleStore.MAX_DECISIONS
 
     /** *Separar* [x] de cada ficha de [others] (menos él) y *quitar unir* en los pares de [joined] (los que el usuario tenía unidos). */
     private fun separateFrom(joined: Set<Pair<Long, Long>>, x: Pair<String, String>, others: List<Pair<String, String>>, at: Long): List<Decision> {

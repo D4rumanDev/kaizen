@@ -92,4 +92,19 @@ class AnilistShareTest {
         val removedAt = mapOf("f/animeflv:a" to 99L, Removals.linkKey("jkanime:a") to 99L)
         assertEquals(listOf("a"), AnilistShare.linksToTake(remote, emptyMap(), removedAt).map { it.slug })
     }
-}
+
+    // ---- lapidas ajenas que quitan el enlace local (auditoria de T017) ----
+
+    @Test
+    fun `una lapida ajena igual o mas nueva que un enlace automatico local lo quita`() {
+        val mine = mapOf(
+            ("animeflv" to "viejo") to row("viejo", 7L, fecha = 100L),
+            ("animeflv" to "rehecho") to row("rehecho", 8L, fecha = 300L),
+            ("animeflv" to "usuario") to row("usuario", 9L, origen = AnimeFuente.USUARIO, fecha = 100L),
+            ("animeflv" to "pendiente") to row("pendiente", null, estado = AnimeFuente.PENDIENTE, fecha = 100L)
+        )
+        val removed = listOf("viejo", "rehecho", "usuario", "pendiente", "ajeno").associate { Removals.linkKey("animeflv:$it") to 200L }
+        val drop = AnilistShare.linksToDrop(mine, removed)
+        // Se quita el automatico anterior a la lapida; el rehecho despues, el del usuario y lo que no esta aplicado se respetan.
+        assertEquals(listOf("animeflv" to "viejo"), drop.map { it.fuente to it.slug })
+    }}

@@ -135,7 +135,7 @@ object SyncManager {
             val share = AnilistShare.run(store(), UserDB.INSTANCE.animeFuenteDao(), CatalogDB.INSTANCE.animeFichaDao(), CatalogDB.INSTANCE.fichaExportDao(), removedAt = linkRemovals)
             DebugLog.info("Datos", share.toString())
             // Con enlaces nuevos, las series de distintas webs que son el mismo anime se unen.
-            if (share.linksIn > 0) runCatchingCoop { CatalogBuilder.regroup() }.onFailure(::logError)
+            if (share.linksIn > 0 || share.linksDropped > 0) runCatchingCoop { CatalogBuilder.regroup() }.onFailure(::logError)
         }.onFailure(::logError)
         KaizenSettings.syncLastAt = System.currentTimeMillis()
         full

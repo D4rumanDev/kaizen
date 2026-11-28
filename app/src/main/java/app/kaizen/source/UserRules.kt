@@ -31,18 +31,19 @@ object UserRules {
     val changes: StateFlow<Int> = _changes.asStateFlow()
 
     /** Lo leído del fichero y lo que se deriva de ello (portadas); se rehace cuando alguien llama a [changed]. Las pantallas lo piden en cada tarjeta. */
-    private class Cache(val rules: RuleSet, val covers: Map<Long, String>, val separated: Map<Long, Set<Long>>)
+    private class Cache(val rules: RuleSet, val covers: Map<Long, Pair<String, Long>>, val separated: Map<Long, Set<Long>>)
 
     @Volatile
     private var cache: Cache? = null
 
-    private fun cached(): Cache = cache ?: synchronized(this) {
-        cache ?: (store.loadOrNull() ?: RuleSet.EMPTY).let { rules ->
-            val active = rules.active()
-            val apart = HashMap<Long, MutableSet<Long>>()
-            for (d in active) if (d.kind == Decision.Kind.SEPARAR && d.b != null) { apart.getOrPut(d.a) { HashSet() } += d.b; apart.getOrPut(d.b) { HashSet() } += d.a }
-            Cache(rules, active.filter { it.kind == Decision.Kind.PORTADA && it.value != null }.associate { it.a to it.value!! }, apart)
-        }.also { cache = it }
+    private fun cached(): Cache = cache ?: synchronized(this) { cache ?: build().also { cache = it } }
+
+    private fun build(): Cache {
+        val rules = store.loadOrNull() ?: RuleSet.EMPTY
+        val active = rules.active()
+        val apart = HashMap<Long, MutableSet<Long>>()
+        for (d in active) if (d.kind == Decision.Kind.SEPARAR && d.b != null) { apart.getOrPut(d.a) { HashSet() } += d.b; apart.getOrPut(d.b) { HashSet() } += d.a }
+        return Cache(rules, active.filter { it.kind == Decision.Kind.PORTADA && it.value != null }.associate { it.a to (it.value!! to it.at) }, apart)
     }
 
     /** Las decisiones vigentes (de la memoria si nada cambió). */
@@ -52,11 +53,7 @@ object UserRules {
      * Las decisiones leídas del fichero ahora mismo, para agrupar el catálogo. Si `rules.json` existe y no se puede leer (ni su copia) lanza: agrupar sin las
      * separaciones del usuario las desharía, así que no se reagrupa hasta poder leerlas.
      */
-    fun fresh(): RuleSet {
-        val rules = checkNotNull(store.loadOrNull()) { "rules.json ilegible: no se reagrupa sin las decisiones del usuario" }
-        cache = null
-        return rules
-    }
+    fun fresh(): RuleSet = checkNotNull(store.loadOrNull()) { "rules.json ilegible: no se reagrupa sin las decisiones del usuario" }
 
     /** El texto guardado (null sin fichero): basta para saber si cambiaron desde el último reagrupado. */
     internal fun rawText(): String? = runCatching { File(App.context.filesDir, FILE).takeIf { it.isFile }?.readText() }.getOrElse { "<ilegible>" }
@@ -68,10 +65,20 @@ object UserRules {
 
     /** Anuncia un cambio de decisiones ya guardado (también el que llega por la sincronización) y reagrupa el catálogo. */
     fun changed(regroup: Boolean = true) {
-        cache = null
-        _changes.value = _changes.value + 1
-        if (regroup) AppScope.launch(Dispatchers.IO) { runCatchingCoop { CatalogBuilder.regroup() }.onFailure(::logError) }
+        // La memoria vieja sigue sirviendo hasta que la nueva está leída y construida (en segundo plano): ninguna tarjeta espera al fichero ni al cerrojo.
+        AppScope.launch(Dispatchers.IO) {
+            runCatchingCoop { build() }.onSuccess { cache = it }.onFailure(::logError)
+            _changes.value = _changes.value + 1
+            if (regroup) {
+                runCatchingCoop { CatalogBuilder.regroup() }.onFailure(::logError)
+                // Reagrupar cambia los ids de serie y con ellos las claves de la sincronización: que lo movido no se tome por «quitado» y viaje como lápida a otro equipo.
+                runCatchingCoop { SyncManager.rebase() }.onFailure(::logError)
+            }
+        }
     }
+
+    /** Lee las decisiones y construye la memoria de las pantallas; se llama al arrancar para que la primera tarjeta no lea el fichero. */
+    fun warm() { runCatchingCoop { cached() }.onFailure(::logError) }
 
     /** Hace [gesture] en segundo plano; si no guarda (false) o falla, avisa con [failMessage]. */
     fun edit(failMessage: String, gesture: (UserDecisions) -> Boolean) {
@@ -113,8 +120,17 @@ object UserRules {
         return coverOfSeries(SeriesLedger.peek(source, slug) ?: FichaId.of(source, slug))
     }
 
-    /** La portada elegida para la serie con el id [seriesId] (el de su ficha menor), si la hay. */
-    fun coverOfSeries(seriesId: Long?): String? = seriesId?.let { cached().covers[it] }
+    /**
+     * La portada elegida para la serie con el id [seriesId], si la hay. Se busca en todas las fichas de la serie (la decisión se guardó en la ficha menor de
+     * entonces; si luego entra una con id menor, la serie cambia de id y la portada sigue siendo suya).
+     */
+    fun coverOfSeries(seriesId: Long?): String? {
+        if (seriesId == null) return null
+        val covers = cached().covers
+        if (covers.isEmpty()) return null
+        val members = SeriesLedger.fichasOfKeys(listOf(seriesId.toString())).map { FichaId.of(it.first, it.second) }.toSet() + seriesId
+        return CoverPick.of(members, covers)
+    }
 
     /** ¿Alguna decisión *separar* une una ficha de la serie [a] con una de la serie [b] (ids de serie)? Solo lee la memoria. */
     fun separated(a: Long, b: Long): Boolean {
@@ -144,4 +160,10 @@ object UserRules {
             onDone(done)
         }
     }
+}
+
+/** Qué portada vale para una serie: la decisión *portada* más reciente entre sus fichas. */
+internal object CoverPick {
+    fun of(members: Collection<Long>, covers: Map<Long, Pair<String, Long>>): String? =
+        members.mapNotNull { covers[it] }.maxWithOrNull(compareBy({ it.second }, { it.first }))?.first
 }

@@ -166,4 +166,31 @@ class UserDecisionsTest {
         assertFalse(ud.merge(a1, b1))
         assertEquals("basura", File(dir, "rules.json").readText())
     }
-}
+
+    // ---- tope de decisiones y portadas (auditoria de T017) ----
+
+    @Test
+    fun `un gesto que haria pasar el tope de decisiones que otro equipo acepta no se guarda`() {
+        val s = store()
+        val big = (1..150).map { "a" to "izq-$it" }
+        val other = (1..150).map { "b" to "der-$it" }
+        val d = decisions(s, emptyMap())
+        // 150 x 150 = 22 500 separaciones: pasan de RuleStore.MAX_DECISIONS y los demas equipos rechazarian el fichero entero.
+        assertEquals(0, d.splitGroups(listOf(big, other)))
+        assertEquals(0, s.load().size)
+        // Un gesto pequeño sigue valiendo.
+        assertEquals(2, d.splitGroups(listOf(big.take(3), other.take(3))))
+        assertEquals(9, s.load().size)
+    }
+
+    @Test
+    fun `la portada elegida se sigue viendo cuando entra a la serie una ficha con menor id`() {
+        val low = if (id(a1) < id(b1)) a1 to b1 else b1 to a1
+        val covers = mapOf(id(low.second) to ("https://x/c.jpg" to 5L))
+        val members = setOf(id(low.first), id(low.second))
+        assertEquals("https://x/c.jpg", CoverPick.of(members, covers))
+        assertEquals(null, CoverPick.of(setOf(id(low.first)), covers))
+        // Si varias fichas de la serie traen portada, la mas reciente.
+        val two = covers + (id(low.first) to ("https://x/nueva.jpg" to 9L))
+        assertEquals("https://x/nueva.jpg", CoverPick.of(members, two))
+    }}

@@ -26,8 +26,8 @@ internal object AnilistShare {
     private val FICHAS = Regex("kaizen-anilist-fichas-(\\d{1,6})-(\\d{1,6})[.]jsonl[.]gz")
 
     /** Qué se hizo: enlaces nuevos aquí, fichas nuevas aquí y lo subido para los demás. */
-    class Result(val linksIn: Int, val fichasIn: Int, val linksOut: Int, val fichasOut: Int) {
-        override fun toString() = "Enlaces y fichas de AniList compartidos por la carpeta de red: $linksIn enlaces y $fichasIn fichas recibidos de otros dispositivos, $linksOut enlaces y $fichasOut fichas enviados"
+    class Result(val linksIn: Int, val fichasIn: Int, val linksOut: Int, val fichasOut: Int, val linksDropped: Int = 0) {
+        override fun toString() = "Enlaces y fichas de AniList compartidos por la carpeta de red: $linksIn enlaces y $fichasIn fichas recibidos de otros dispositivos ($linksDropped enlaces quitados por una lápida), $linksOut enlaces y $fichasOut fichas enviados"
     }
 
     fun bucketName(bucket: Long, count: Int) = "$PREFIX$bucket-$count.jsonl.gz"
@@ -62,15 +62,30 @@ internal object AnilistShare {
         mine == null || (mine.origen == AnimeFuente.AUTO && (mine.estado != AnimeFuente.APLICADO || (mine.fecha == 0L && r.fecha > 0L)))
     }.distinctBy { it.fuente to it.slug }
 
+    /**
+     * Los enlaces de aquí que una lápida (propia o de otro equipo, con fecha igual o más nueva que su decisión) dice que se quitaron: solo los automáticos y aplicados;
+     * uno del usuario o rehecho después de la lápida se respeta.
+     */
+    internal fun linksToDrop(local: Map<Pair<String, String>, AnimeFuente>, removedAt: Map<String, Long>): List<AnimeFuente> =
+        if (removedAt.isEmpty()) emptyList() else local.values.filter { row ->
+            row.estado == AnimeFuente.APLICADO && row.anilistId != null && row.origen == AnimeFuente.AUTO &&
+                (removedAt[Removals.linkKey("${row.fuente}:${row.slug}")] ?: Long.MIN_VALUE) >= row.fecha
+        }
+
     /** Sincroniza enlaces y fichas con [store]; las dos partes son independientes (si una falla, la otra se hace). */
     suspend fun run(store: RemoteStore, links: AnimeFuenteDao, fichas: AnimeFichaDao, export: FichaExportDao, now: Long = System.currentTimeMillis(), removedAt: Map<String, Long> = emptyMap()): Result {
         val names = store.list()
         var linksIn = 0
         var linksOut = 0
+        var linksDropped = 0
         runCatchingCoop {
             val local = links.all()
             val remote = if (names.any { it.substringAfterLast('/') == LINKS }) store.read(LINKS)?.let(::decodeLinks).orEmpty() else emptyList()
-            val take = linksToTake(remote, local.associateBy { it.fuente to it.slug }, removedAt)
+            val byFicha = local.associateBy { it.fuente to it.slug }
+            val drop = linksToDrop(byFicha, removedAt)
+            drop.forEach { links.deleteAuto(it.fuente, it.slug) }
+            linksDropped = drop.size
+            val take = linksToTake(remote, byFicha - drop.map { it.fuente to it.slug }.toSet(), removedAt)
             if (take.isNotEmpty()) { links.put(take.map { it.copy(fecha = now) }); linksIn = take.size }
             // Los caducados (fecha 0) no se suben: no son una decisión vigente y no deben pisar la de otro equipo.
             val mine = links.all().filter { it.estado == AnimeFuente.APLICADO && it.anilistId != null && it.fecha > 0L }
@@ -103,6 +118,6 @@ internal object AnilistShare {
                 }
             }
         }.onFailure { DebugLog.error("Datos", "AniList compartido (fichas): ${it.message}") }
-        return Result(linksIn, fichasIn, linksOut, fichasOut)
+        return Result(linksIn, fichasIn, linksOut, fichasOut, linksDropped)
     }
 }

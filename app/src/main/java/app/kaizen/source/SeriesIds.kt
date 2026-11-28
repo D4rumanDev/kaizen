@@ -328,6 +328,7 @@ object SeriesLedger {
      * serie pasa del id antiguo al nuevo: si un id se parte en varios, va a la parte con más de sus fichas (a igualdad, la de id menor).
      * Devuelve, por ficha que cambió, su id de antes (0 si no estaba) y el de ahora. Llamar desde un hilo de fondo.
      */
+    @Synchronized
     fun apply(groups: List<List<FichaInput>>): Map<Pair<String, String>, Pair<Long, Long>> {
         // Lo que un arranque anterior dejó sin terminar (el progreso de unos ids que ya cambiaron en la tabla) se termina antes de nada.
         resumePendingProgress()

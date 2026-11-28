@@ -36,7 +36,8 @@ internal object AppMigration {
         // `commit`, no `apply`: la marca tiene que estar en disco antes de seguir.
         override fun setMarker(version: Int) { check(prefs.edit().putInt(MARKER, version).commit()) { "no se pudo guardar la marca" } }
 
-        override fun titlesText(): String? = runCatching { titles.takeIf { it.isFile }?.readText() }.onFailure(::logError).getOrNull()
+        // Sin fichero es «sin reglas antiguas»; un fichero que existe y no se lee lanza: migrar sin sus reglas y poner la marca las perdería.
+        override fun titlesText(): String? = titles.takeIf { it.isFile }?.readText()
 
         override fun titlesStamp(): Long = titles.takeIf { it.isFile }?.lastModified()?.takeIf { it > 0 } ?: System.currentTimeMillis()
 

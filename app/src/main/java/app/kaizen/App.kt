@@ -105,6 +105,8 @@ class App : Application(), Configuration.Provider {
                     // Lo que un arranque anterior dejó a medias (el progreso de unos ids que ya cambiaron) se termina, y las uniones pasan una sola vez al formato por ficha.
                     runCatchingCoop { app.kaizen.source.SeriesLedger.resumePendingProgress() }.onFailure(::logError)
                     runCatchingCoop { app.kaizen.commons.DebugLog.timed("Arranque", "Uniones de series migradas al formato por ficha (solo la primera vez)") { app.kaizen.source.AppMigration.run() } }.onFailure(::logError)
+                    // Las decisiones del usuario (portadas, separaciones) en memoria antes de pintar las primeras tarjetas.
+                    app.kaizen.source.UserRules.warm()
                     // El progreso guardado por ficha pasa a la clave de su serie, ya con el libro cargado.
                     app.kaizen.commons.KaizenProgress.migrateFichaKeys { source, slug -> app.kaizen.source.seriesIdOf(source, slug) }
                     // El catálogo (de él dependen unir series y el selector) solo se recorre desde Configuración › Catálogo: a mano, o solo

@@ -21,6 +21,7 @@ class MigrationRunTest {
         var markerValue = 0
         var failApply = false
         var failMarker = false
+        var titlesError: Throwable? = null
         var archiveOk = true
         var applied = 0
         var archived = false
@@ -32,7 +33,7 @@ class MigrationRunTest {
 
         override fun marker() = markerValue
         override fun setMarker(version: Int) { check(!failMarker) { "no se pudo guardar la marca" }; markerValue = version }
-        override fun titlesText() = titlesText
+        override fun titlesText() = titlesError?.let { throw it } ?: titlesText
         override fun titlesStamp() = stamp
         override fun fichasBySeries() = series
         override fun counts() = 303 to 6765
@@ -190,5 +191,17 @@ class MigrationRunTest {
         assertEquals(1, e.rebased)
         assertTrue(e.logs.any { it.contains("titles.json.v1") })
         assertEquals(MigrationRun.Outcome.Skipped, MigrationRun.runIfNeeded(e))
+    }
+
+    @Test
+    fun `un titles json que existe y no se puede leer no se toma por sin reglas ni marca ni base y el siguiente arranque lo reintenta`() {
+        val e = env()
+        e.titlesError = java.io.IOException("ilegible")
+        assertTrue(MigrationRun.runIfNeeded(e) is MigrationRun.Outcome.Failed)
+        assertEquals(0, e.markerValue)
+        assertEquals(0, e.applied)
+        e.titlesError = null
+        assertTrue(MigrationRun.runIfNeeded(e) is MigrationRun.Outcome.Migrated)
+        assertEquals(2, e.markerValue)
     }
 }
