@@ -1,5 +1,6 @@
 package app.kaizen.source
 
+import app.kaizen.commons.sync.Removals
 import app.kaizen.commons.sync.RemoteStore
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -71,5 +72,24 @@ class AnilistShareTest {
             override suspend fun write(name: String, bytes: ByteArray) {}
         }
         assertTrue(store.list().isEmpty())
+    }
+    @Test
+    fun `un enlace quitado aqui no vuelve cuando el otro equipo lo sube otra vez`() {
+        val remote = listOf(row("a", 10, fecha = 5L), row("b", 20, fecha = 5L), row("c", 30, fecha = 9L), row("d", 40, fecha = 5L))
+        // Aqui no hay fila de ninguna (se quitaron): sin lapida volverian todas.
+        assertEquals(setOf("a", "b", "c", "d"), AnilistShare.linksToTake(remote, emptyMap()).map { it.slug }.toSet())
+        val removedAt = mapOf(
+            Removals.linkKey("animeflv:a") to 7L, // quitado despues de que el otro lo decidiera: no vuelve
+            Removals.linkKey("animeflv:b") to 5L, // a la vez: gana el quitar
+            Removals.linkKey("animeflv:c") to 7L // el otro lo decidio de nuevo despues (fecha 9): se toma
+        )
+        assertEquals(setOf("c", "d"), AnilistShare.linksToTake(remote, emptyMap(), removedAt).map { it.slug }.toSet())
+    }
+
+    @Test
+    fun `una lapida de otra ficha o de otra clase no impide tomar un enlace`() {
+        val remote = listOf(row("a", 10, fecha = 5L))
+        val removedAt = mapOf("f/animeflv:a" to 99L, Removals.linkKey("jkanime:a") to 99L)
+        assertEquals(listOf("a"), AnilistShare.linksToTake(remote, emptyMap(), removedAt).map { it.slug })
     }
 }

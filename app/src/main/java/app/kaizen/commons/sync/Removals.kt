@@ -29,21 +29,24 @@ object Removals {
     fun progressKey(ficha: String, number: Double) = "c/$ficha#$number"
     fun statusKey(ficha: String) = "e/$ficha"
 
+    /** La lápida de un enlace con AniList («l/fuente:slug»): quitar un enlace dudoso o malo no se deshace desde otro equipo que aún lo tenga. */
+    fun linkKey(ficha: String) = "l/$ficha"
+
     /** Una clave leída: favorito (`number` null), capítulo visto o capítulo en curso ([progress]), con su ficha. */
-    class Parsed(val favorite: Boolean, val source: String, val slug: String, val number: Double?, val progress: Boolean = false, val status: Boolean = false)
+    class Parsed(val favorite: Boolean, val source: String, val slug: String, val number: Double?, val progress: Boolean = false, val status: Boolean = false, val link: Boolean = false)
 
     fun parse(key: String): Parsed? {
         if (key.length > MAX_KEY) return null
         val kind = key.take(2)
-        if (kind != "f/" && kind != "r/" && kind != "c/" && kind != "e/") return null
-        // Favoritos («f/») y estados de serie («e/») no llevan número de capítulo.
+        if (kind != "f/" && kind != "r/" && kind != "c/" && kind != "e/" && kind != "l/") return null
+        // Favoritos («f/»), estados de serie («e/») y enlaces («l/») no llevan número de capítulo.
         val withNumber = kind == "r/" || kind == "c/"
         val body = key.substring(2)
         val number = if (!withNumber) null else body.substringAfterLast('#', "").toDoubleOrNull()?.takeIf { it.isFinite() } ?: return null
         val ficha = if (withNumber) body.substringBeforeLast('#') else body
         val source = ficha.substringBefore(':', "")
         val slug = ficha.substringAfter(':', "")
-        return if (source.isEmpty() || slug.isEmpty()) null else Parsed(kind == "f/", source, slug, number, kind == "c/", kind == "e/")
+        return if (source.isEmpty() || slug.isEmpty()) null else Parsed(kind == "f/", source, slug, number, kind == "c/", kind == "e/", kind == "l/")
     }
 
     /** Las claves de [base] que ya no están; [present] es null si no se sabe (la ficha no es conocida): entonces no cuenta como quitada. */
@@ -58,7 +61,7 @@ object Removals {
 
     /** Como [massive] pero por tipo (favoritos, capítulos vistos y capítulos en curso por separado): quitar todos los favoritos no se esconde tras miles de capítulos. */
     fun massiveAny(removing: Collection<String>, total: Collection<String>): Boolean =
-        listOf("f/", "r/", "c/", "e/").any { kind -> massive(removing.count { it.startsWith(kind) }, total.count { it.startsWith(kind) }) }
+        listOf("f/", "r/", "c/", "e/", "l/").any { kind -> massive(removing.count { it.startsWith(kind) }, total.count { it.startsWith(kind) }) }
 
     /** Las lápidas de las copias ajenas, por clave canónica ([canon] iguala la misma serie aunque la ficha sea otra) y con la fecha más reciente de cada una. */
     fun blocked(files: List<Map<String, Long>>, canon: (String) -> String?): Map<String, Long> {
@@ -73,6 +76,15 @@ object Removals {
     /** Una clave limpia de una copia ajena: solo claves bien formadas, con fecha, y con tope. */
     fun sanitize(raw: Map<String, Long?>?, now: Long = System.currentTimeMillis()): Map<String, Long> =
         raw.orEmpty().entries.asSequence().filter { (key, at) -> at != null && at > 0 && at <= now + 1.days.inWholeMilliseconds && parse(key) != null }.take(MAX_ENTRIES).associate { it.key to it.value!! }
+
+    /** El estado con la lápida del enlace de [ficha] («fuente:slug») anotada a las [at]; una fecha más antigua que la que ya hay no la baja. */
+    internal fun withLinkRemoved(state: State, ficha: String, at: Long): State {
+        val key = linkKey(ficha)
+        return State(state.base, state.removed + (key to maxOf(at, state.removed[key] ?: 0L)), state.seen)
+    }
+
+    /** Anota que el enlace de [ficha] se quitó aquí a las [at] (se sube con las demás lápidas en la siguiente sincronización). Hay que llamarlo con el candado de la sincronización. */
+    fun noteLinkRemoved(ficha: String, at: Long = System.currentTimeMillis()) = save(withLinkRemoved(load(), ficha, at))
 
     /** Identifica una lápida ya aplicada (clave y fecha). */
     fun seenId(key: String, at: Long) = "$key@$at"

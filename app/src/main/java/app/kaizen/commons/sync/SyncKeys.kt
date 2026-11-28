@@ -18,6 +18,8 @@ internal object SyncKeys {
         /** ¿Sigue [key]? null si no se sabe (la ficha no es conocida). */
         override fun isPresent(key: String): Boolean? {
             val parsed = Removals.parse(key) ?: return null
+            // Los enlaces de AniList no se guardan por serie: aquí no se sabe si siguen (los juzga quien los quita).
+            if (parsed.link) return null
             val id = idOf(parsed.source, parsed.slug)
             if (parsed.progress) {
                 val byFicha = ("${parsed.source}:${parsed.slug}" to parsed.number!!) in progressByFicha
@@ -54,6 +56,8 @@ internal object SyncKeys {
     /** La clave que iguala la misma serie en dos dispositivos aunque la ficha sea otra: su id local. null si la ficha no es conocida. */
     fun canon(key: String, idOf: (source: String, slug: String) -> Long?): String? {
         val parsed = Removals.parse(key) ?: return null
+        // Un enlace es de una ficha, igual en todos los equipos: su clave ya es portable.
+        if (parsed.link) return key
         val id = idOf(parsed.source, parsed.slug) ?: return null
         return when {
             parsed.favorite -> "f/$id"
@@ -85,6 +89,7 @@ internal object SyncKeys {
     fun remove(keys: Collection<String>, target: Target): Int = keys.count { key ->
         val parsed = Removals.parse(key) ?: return@count false
         when {
+            parsed.link -> false // aún sin sitio donde quitarlo: lo hará quien conecte las lápidas de enlaces
             parsed.favorite -> target.removeFavorite(parsed.source, parsed.slug)
             parsed.status -> target.removeStatus(parsed.source, parsed.slug)
             parsed.progress -> target.removeProgress(parsed.source, parsed.slug, parsed.number!!)

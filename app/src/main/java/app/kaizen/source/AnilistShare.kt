@@ -3,6 +3,7 @@ package app.kaizen.source
 import app.kaizen.commons.DebugLog
 import app.kaizen.commons.runCatchingCoop
 import app.kaizen.commons.sync.RemoteStore
+import app.kaizen.commons.sync.Removals
 import com.google.gson.Gson
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -51,10 +52,12 @@ internal object AnilistShare {
     /**
      * Los enlaces ajenos que valen aquí: aplicados y con anime, y solo de fichas sin enlace, con uno automático que no estaba aplicado o con uno automático **caducado** (fecha 0, lo deja
      * así un criterio de emparejado nuevo) cuando el ajeno está vigente (fecha mayor que 0): sin esto, tras subir el criterio cada equipo repetía por su cuenta todo el emparejado con AniList
-     * aunque otro ya lo hubiera rehecho. Nunca sustituye un enlace vigente ni uno del usuario.
+     * aunque otro ya lo hubiera rehecho. Nunca sustituye un enlace vigente ni uno del usuario, ni devuelve uno que aquí se quitó después de decidirse ([removedAt]: las lápidas «l/…» con su fecha).
      */
-    internal fun linksToTake(remote: List<AnimeFuente>, local: Map<Pair<String, String>, AnimeFuente>): List<AnimeFuente> = remote.filter { r ->
+    internal fun linksToTake(remote: List<AnimeFuente>, local: Map<Pair<String, String>, AnimeFuente>, removedAt: Map<String, Long> = emptyMap()): List<AnimeFuente> = remote.filter { r ->
         if (r.estado != AnimeFuente.APLICADO || r.anilistId == null) return@filter false
+        // Un enlace que aquí se quitó (lápida con fecha igual o más nueva que su decisión) no vuelve: quitar gana al empate.
+        if ((removedAt[Removals.linkKey("${r.fuente}:${r.slug}")] ?: Long.MIN_VALUE) >= r.fecha) return@filter false
         val mine = local[r.fuente to r.slug]
         mine == null || (mine.origen == AnimeFuente.AUTO && (mine.estado != AnimeFuente.APLICADO || (mine.fecha == 0L && r.fecha > 0L)))
     }.distinctBy { it.fuente to it.slug }
