@@ -102,6 +102,9 @@ class App : Application(), Configuration.Provider {
             runCatchingCoop { app.kaizen.commons.DebugLog.timed("Arranque", "Progreso de reproducción pasado a identificadores de capítulo") { app.kaizen.commons.KaizenProgress.migrateEidKeys(app.kaizen.database.CacheDB.INSTANCE.recordAV1DAO().all) } }.onFailure(::logError)
             repeat(LEDGER_ATTEMPTS) { attempt ->
                 if (runCatchingCoop { app.kaizen.commons.DebugLog.timed("Arranque", "Libro de series cargado en memoria") { app.kaizen.source.SeriesLedger.load() } }.onFailure(::logError).isSuccess) {
+                    // Lo que un arranque anterior dejó a medias (el progreso de unos ids que ya cambiaron) se termina, y las uniones pasan una sola vez al formato por ficha.
+                    runCatchingCoop { app.kaizen.source.SeriesLedger.resumePendingProgress() }.onFailure(::logError)
+                    runCatchingCoop { app.kaizen.commons.DebugLog.timed("Arranque", "Uniones de series migradas al formato por ficha (solo la primera vez)") { app.kaizen.source.AppMigration.run() } }.onFailure(::logError)
                     // El progreso guardado por ficha pasa a la clave de su serie, ya con el libro cargado.
                     app.kaizen.commons.KaizenProgress.migrateFichaKeys { source, slug -> app.kaizen.source.seriesIdOf(source, slug) }
                     // El catálogo (de él dependen unir series y el selector) solo se recorre desde Configuración › Catálogo: a mano, o solo

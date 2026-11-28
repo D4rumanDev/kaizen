@@ -63,7 +63,7 @@ object CatalogBuilder {
     }
 
     /** El anime de AniList enlazado a cada ficha (enlaces aplicados): dos fichas del mismo anime son la misma serie. */
-    private fun appliedAnilistLinks(): Map<Pair<String, String>, Long> =
+    internal fun appliedAnilistLinks(): Map<Pair<String, String>, Long> =
         app.kaizen.database.UserDB.INSTANCE.animeFuenteDao().all().let { rows ->
             // Un enlace cuyo anime no se parece a la ficha (serie mezclada, emparejado antiguo) no une series.
             val bad = AnilistLinkCheck.doubtful(rows)
