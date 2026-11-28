@@ -35,7 +35,7 @@ abstract class UserDB : RoomDatabase() {
 
     private fun inTransaction(body: () -> Unit) = runInTransaction(Runnable { body() })
 
-    private val seriesStore by lazy { app.kaizen.source.SeriesIdStore(fichaDao(), ::inTransaction, app.kaizen.source.UserTitles::highestRuleId) }
+    private val seriesStore by lazy { app.kaizen.source.SeriesIdStore(fichaDao(), ::inTransaction) }
 
     private val fuenteStore by lazy { app.kaizen.source.AnimeFuenteStore(fichaDao(), seriesStore, ::inTransaction) }
 

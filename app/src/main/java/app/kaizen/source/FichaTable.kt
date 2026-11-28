@@ -173,6 +173,6 @@ internal class AnimeFuenteStore(
     }
 
     private fun ensureFicha(row: AnimeFuente) {
-        if (dao.idOf(row.fuente, row.slug) == null) dao.insertIfAbsent(row.fuente, row.slug, ids.newSeries(SeriesRegistry()))
+        if (dao.idOf(row.fuente, row.slug) == null) dao.insertIfAbsent(row.fuente, row.slug, FichaId.of(row.fuente, row.slug))
     }
 }

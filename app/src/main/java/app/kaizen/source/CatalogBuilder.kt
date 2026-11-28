@@ -46,6 +46,8 @@ object CatalogBuilder {
             inTransaction = { CacheDB.INSTANCE.runInTransaction(it) },
             idsTransaction = { app.kaizen.database.UserDB.INSTANCE.runInTransaction(it) },
             ensureIds = SeriesLedger::ensureLoaded,
+            rules = UserRules::current,
+            applyGroups = { groups -> SeriesLedger.apply(groups) },
             userRows = app.kaizen.database.UserDB.INSTANCE.userRowsDao(),
             enabled = { AnimeSources.enabled },
             all = { AnimeSources.all },
@@ -110,13 +112,13 @@ object CatalogBuilder {
         if (currentRegroupSignature() != regroupPrefs.getString(REGROUP_KEY, null)) regroup()
     }
 
-    private fun currentRegroupSignature() = regroupSignature(REGROUP_LOGIC_VERSION, UserTitles.rawText())
+    private fun currentRegroupSignature() = regroupSignature(REGROUP_LOGIC_VERSION, UserRules.rawText())
 
     /**
      * Versión de la lógica de agrupar: súbela cuando cambie cómo se agrupan las series (el catálogo se reagrupa una vez al primer arranque). Antes la firma llevaba la fecha de
      * instalación y cada actualización de la app reescribía el catálogo entero (de 35 a 60 s de CPU y memoria en el tvbox, con «Últimos vistos» en esqueleto todo ese rato).
      */
-    private const val REGROUP_LOGIC_VERSION = 2L
+    private const val REGROUP_LOGIC_VERSION = 3L
 
     private val regroupPrefs by lazy { app.kaizen.commons.KaizenStore.prefs("kaizen_regroup") }
     private const val REGROUP_KEY = "signature"
@@ -207,6 +209,19 @@ internal class CatalogBuildCore(
     private val ensureIds: () -> Unit = {},
     /** Lleva favoritos y vistos al id de serie vigente de su ficha, en la misma transacción que cambia el libro. */
     private val userRows: UserRows = NoUserRows,
+    /** Las decisiones del usuario con las que se agrupa ([Partition]). */
+    private val rules: () -> RuleSet = { RuleSet.EMPTY },
+    /**
+     * Escribe el id de serie de cada grupo en el libro (el menor id de ficha de sus miembros), con las filas del usuario y el progreso siguiendo a su ficha;
+     * en la app es [SeriesLedger.apply]. Por defecto lo mismo sobre [ids] y [userRows], sin progreso (las pruebas).
+     */
+    private val applyGroups: (List<List<FichaInput>>) -> Unit = { groups ->
+        idsTransaction {
+            val known = ids.allMap().associate { (it.sourceId to it.slug) to it.seriesId }
+            val changes = groups.flatMap { g -> val id = g.minOf { FichaId.of(it.fuente, it.slug) }; g.filter { known[it.fuente to it.slug] != id }.map { SeriesMap(it.fuente, it.slug, id) } }
+            if (changes.isNotEmpty()) { ids.putMap(changes); userRows.followLedger() }
+        }
+    },
     private val enabled: () -> List<AnimeSource>,
     private val all: () -> List<AnimeSource>,
     private val scope: CoroutineScope,
@@ -545,32 +560,19 @@ internal class CatalogBuildCore(
     ) {
         val okIds = listed.map { it.first.id }
         val items = listed.flatMap { (source, items) -> items.map { source to it } } + keptItems(okIds.toSet()) + extra
-        // Los ids se leen y se reparten en una transacción del libro (`user-db`), para que un alta o una separación hecha a la vez desde la
-        // ficha no se pise; viven en su propia base, que vaciar el catálogo no toca: una serie conserva su id al reconstruirlo. El catálogo
-        // se escribe después en la suya, entero o nada (si falla a medias, no queda un catálogo con los enlaces borrados). Si falla el
-        // catálogo, los ids ya dados quedan sin usar, sin daño; nunca queda un enlace con un id que el libro no conozca.
-        var series: List<List<Pair<AnimeSource, SeriesSummary>>> = emptyList()
-        var assignment: SeriesIds.Assignment? = null
-        var linkedAnilist: Map<Pair<String, String>, Long> = emptyMap()
+        // Las fichas son únicas por (fuente, slug); entre una recién listada y una conservada gana la listada (va primero).
+        val byKey = LinkedHashMap<Pair<String, String>, Pair<AnimeSource, SeriesSummary>>()
+        for (item in items) byKey.putIfAbsent(item.first.id to item.second.slug, item)
         ensureIds()
-        idsTransaction {
-            val known = ids.allMap().associate { (it.sourceId to it.slug) to it.seriesId }
-            val linked = runCatchingCoop { anilistLinks() }.onFailure(onError).getOrDefault(emptyMap())
-            linkedAnilist = linked
-            series = SeriesResolver.resolveSeries(items, idOf = { source, slug -> known[source to slug] },
-                anilistOf = { source, slug -> linked[source to slug] })
-            val assigned = SeriesIds.assign(
-                groups = series.map { members -> members.map { (source, item) -> source.id to item.slug } },
-                known = known,
-                newId = { ids.newSeries(SeriesRegistry()) }
-            )
-            ids.putMap(assigned.map)
-            ids.moveSeries(assigned.moves)
-            userRows.followLedger()
-            assignment = assigned
-        }
-        val assigned = checkNotNull(assignment) { "no se repartieron los ids de serie" }
-        followMoves(assigned.moves)
+        val linked = runCatchingCoop { anilistLinks() }.onFailure(onError).getOrDefault(emptyMap())
+        // El agrupado es una función pura de las fichas, los enlaces con AniList y las decisiones del usuario: en todos los equipos sale igual. El id de cada serie
+        // es el menor id de ficha de sus miembros; el libro (en `user-db`, con las filas del usuario) se actualiza en una sola transacción y, si falla, no se
+        // escribe el catálogo (nunca queda un enlace con un id que el libro no conozca).
+        val groups = Partition.of(byKey.values.map { (source, item) -> FichaInput(source.id, item.slug, item.year) }, { source, slug -> linked[source to slug] }, rules())
+        applyGroups(groups)
+        val seriesIds = groups.map { group -> group.minOf { FichaId.of(it.fuente, it.slug) } }
+        var series: List<List<Pair<AnimeSource, SeriesSummary>>> = groups.map { group -> group.map { byKey.getValue(it.fuente to it.slug) } }
+        val linkedAnilist = linked
         // La nota que traen los listados de las webs se descarta: cada ficha lleva la de AniList (con un voto, para que pese igual) o ninguna.
         val stars = runCatchingCoop { anilistStars() }.onFailure(onError).getOrDefault(emptyMap())
         series = series.map { members ->
@@ -580,11 +582,11 @@ internal class CatalogBuildCore(
             }
         }
         val entries = series.mapIndexed { index, members ->
-            val id = assigned.ids[index]
+            val id = seriesIds[index]
             SeriesResolver.entryOf(id.toString(), members.map { it.second }, startedAt).copy(seriesId = id)
         }
         val links = series.flatMapIndexed { index, members ->
-            members.map { (source, item) -> CatalogLink(assigned.ids[index].toString(), source.id, item.slug, item.aid, assigned.ids[index], item.year, item.name, item.score, item.votes) }
+            members.map { (source, item) -> CatalogLink(seriesIds[index].toString(), source.id, item.slug, item.aid, seriesIds[index], item.year, item.name, item.score, item.votes) }
         }.distinctBy { Triple(it.key, it.sourceId, it.slug) }
         inTransaction {
             if (replaceAll) { dao.clearLinks(); dao.clearEntries() } else dao.deleteLinks(okIds)

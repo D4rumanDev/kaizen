@@ -2512,6 +2512,9 @@ class CatalogBuildCoreTest {
         /** Si no es null, "cargar el libro de ids" falla (como al no poder leer la base donde estaba el libro antiguo). */
         var ensureIdsError: Throwable? = null
 
+        /** Las decisiones del usuario (unir, separar) con las que se agrupa. */
+        var userRules: RuleSet = RuleSet.EMPTY
+
         /** Enlaces de las fichas con AniList (fuente, slug) → anime: dos fichas con el mismo anime se unen. */
         var anilist: Map<Pair<String, String>, Long> = emptyMap()
         /** Las estrellas de AniList de cada anime con la ficha descargada: la única nota que guarda el catálogo. */
@@ -2527,6 +2530,7 @@ class CatalogBuildCoreTest {
             inTransaction = { if (catalogFails) throw IllegalStateException("disco lleno") else it() },
             idsTransaction = { it() },
             ensureIds = { ensureIdsError?.let { throw it } },
+            rules = { userRules },
             enabled = { sources },
             all = { sources },
             scope = scope,
@@ -2822,8 +2826,10 @@ class CatalogBuildCoreTest {
         val jk = FakeSource("jk", listOf("naruto-b"), titles = mapOf("naruto-b" to "Naruto B"))
         val h = harness(av1, jk)
         h.core.ensureFresh()
-        val first = h.ids.map.getValue("av1" to "naruto-a")
-        val second = h.ids.map.getValue("jk" to "naruto-b")
+        // El id de cada serie es el de su ficha; unidas, el menor de los dos.
+        val first = minOf(FichaId.of("av1", "naruto-a"), FichaId.of("jk", "naruto-b"))
+        assertEquals(FichaId.of("av1", "naruto-a"), h.ids.map.getValue("av1" to "naruto-a"))
+        assertEquals(FichaId.of("jk", "naruto-b"), h.ids.map.getValue("jk" to "naruto-b"))
         assertEquals(2, h.dao.entries.size)
 
         h.now += 31 * day
@@ -2831,9 +2837,14 @@ class CatalogBuildCoreTest {
         h.core.ensureFresh()
 
         assertEquals(1, h.dao.entries.size)
+        assertEquals(first, h.ids.map.getValue("av1" to "naruto-a"))
         assertEquals(first, h.ids.map.getValue("jk" to "naruto-b"))
         assertEquals(first, h.dao.entries.values.single().seriesId)
     }
+
+    /** La decisión del usuario de unir las series de estas dos fichas. */
+    private fun unir(a: Pair<String, String>, b: Pair<String, String>) =
+        RuleSet.EMPTY.with(Decision(Decision.Kind.UNIR, FichaId.of(a.first, a.second), FichaId.of(b.first, b.second), null, 1L, "t", Decision.State.SET))
 
     private fun summary(source: String, slug: String, name: String = slug) = SeriesSummary(slug.hashCode() and 0xffff or 1, name, slug, 1, source)
 
@@ -3004,15 +3015,15 @@ class CatalogBuildCoreTest {
         val h = harness(av1, jk)
         h.core.ensureFresh()
         assertEquals(2, h.dao.links.size)
-        // Una separación o una unión cambia el id de las fichas: el grupo pasa a otra clave.
-        h.ids.map["av1" to "naruto"] = 500L
-        h.ids.map["jk" to "naruto"] = 500L
+        // Una unión del usuario cambia el id de las fichas: el grupo pasa a otra clave.
+        h.userRules = unir("av1" to "naruto", "jk" to "naruto")
+        val joined = minOf(FichaId.of("av1", "naruto"), FichaId.of("jk", "naruto")).toString()
 
         h.core.regroup()
 
         assertEquals(2, h.dao.links.size)
-        assertEquals(setOf("500"), h.dao.links.map { it.key }.toSet())
-        assertEquals(setOf("500"), h.dao.entries.keys)
+        assertEquals(setOf(joined), h.dao.links.map { it.key }.toSet())
+        assertEquals(setOf(joined), h.dao.entries.keys)
     }
 
     @Test
@@ -3021,14 +3032,14 @@ class CatalogBuildCoreTest {
         val jk = FakeSource("jk", listOf("naruto-b"), titles = mapOf("naruto-b" to "Naruto B"))
         val h = harness(av1, jk)
         h.core.ensureFresh()
-        // Unidas por id: la serie se llama como la primera ficha.
-        h.ids.map["av1" to "naruto-a"] = 500L
-        h.ids.map["jk" to "naruto-b"] = 500L
+        // Unidas por el usuario: la serie se llama como su primera ficha (la de menor id de ficha, igual en todos los equipos).
+        h.userRules = unir("av1" to "naruto-a", "jk" to "naruto-b")
         h.core.regroup()
-        assertEquals(setOf("Naruto A"), h.dao.entries.values.map { it.name }.toSet())
+        val first = if (FichaId.of("av1", "naruto-a") < FichaId.of("jk", "naruto-b")) "Naruto A" else "Naruto B"
+        assertEquals(setOf(first), h.dao.entries.values.map { it.name }.toSet())
 
         // Separadas otra vez: cada ficha recupera su nombre, sin esperar a otro recorrido.
-        h.ids.map["jk" to "naruto-b"] = 600L
+        h.userRules = RuleSet.EMPTY
         h.core.regroup()
 
         assertEquals(setOf("Naruto A", "Naruto B"), h.dao.entries.values.map { it.name }.toSet())
@@ -3062,14 +3073,13 @@ class CatalogBuildCoreTest {
         h.anilist = mapOf(("av1" to "naruto-a") to 1L, ("jk" to "naruto-b") to 2L)
         h.stars = mapOf(1L to 4.0, 2L to 2.0)
         h.core.ensureFresh()
-        h.ids.map["av1" to "naruto-a"] = 500L
-        h.ids.map["jk" to "naruto-b"] = 500L
+        h.userRules = unir("av1" to "naruto-a", "jk" to "naruto-b")
         repeat(3) { h.core.regroup() }
         val joined = h.dao.entries.values.single()
         assertEquals(2, joined.votes)
         assertEquals(3.0, joined.score)
 
-        h.ids.map["jk" to "naruto-b"] = 600L
+        h.userRules = RuleSet.EMPTY
         h.core.regroup()
 
         assertEquals(setOf(4.0 to 1, 2.0 to 1), h.dao.entries.values.map { it.score to it.votes }.toSet())
@@ -3082,12 +3092,11 @@ class CatalogBuildCoreTest {
         val jk = FakeSource("jk", listOf("naruto-b"), titles = mapOf("naruto-b" to "Naruto B"), years = mapOf("naruto-b" to null))
         val h = harness(av1, jk)
         h.core.ensureFresh()
-        h.ids.map["av1" to "naruto-a"] = 500L
-        h.ids.map["jk" to "naruto-b"] = 500L
+        h.userRules = unir("av1" to "naruto-a", "jk" to "naruto-b")
         h.core.regroup()
         assertEquals(2005, h.dao.entries.values.single().year)
 
-        h.ids.map["jk" to "naruto-b"] = 600L
+        h.userRules = RuleSet.EMPTY
         h.core.regroup()
 
         assertEquals(null, h.dao.entries.values.single { it.name == "Naruto B" }.year)
@@ -5197,12 +5206,12 @@ class FichaStoreTest {
 
     // ---- enlaces con AniList ----
     @Test
-    fun `un enlace de una ficha sin fila crea la ficha con un id nuevo`() {
+    fun `un enlace de una ficha sin fila crea la ficha con su id de ficha`() {
         val dao = FakeFichaDao()
         dao.insertIfAbsent("a", "x", 40)
         val (ids, fuentes) = stores(dao)
         fuentes.put(listOf(link("z", "nueva", 7, origen = AnimeFuente.USUARIO)))
-        assertEquals(41L, ids.idOf("z", "nueva"))
+        assertEquals(FichaId.of("z", "nueva"), ids.idOf("z", "nueva"))
         assertEquals(7L, fuentes.get("z", "nueva")?.anilistId)
         // Una ficha que ya existía conserva su id.
         fuentes.put(listOf(link("a", "x", 9)))
@@ -5415,28 +5424,15 @@ class LedgerBackupTest {
     }
 
     @Test
-    fun `con el libro vacio los ids vuelven a ser los de la copia y el siguiente va por encima`() {
-        backups.stored = backup(Triple("animeav1", "a", 5L), Triple("jkanime", "a", 5L), Triple("animeav1", "b", 9L), Triple("jkanime", "c", 7L), redirects = listOf(7L to 5L))
+    fun `con el libro vacio la copia antigua ya no se restaura porque sus ids eran de contador`() {
+        backups.stored = backup(Triple("animeav1", "a", 5L), Triple("jkanime", "a", 5L), redirects = listOf(7L to 5L))
 
         SeriesLedger.load()
 
-        assertEquals(5L, SeriesLedger.peek("animeav1", "a"))
-        assertEquals(5L, SeriesLedger.peek("jkanime", "a"))
-        assertEquals(9L, SeriesLedger.peek("animeav1", "b"))
-        // Una copia hecha cuando aún había redirecciones: la ficha del id 7 pasa a su serie vigente, la 5.
-        assertEquals(5L, SeriesLedger.peek("jkanime", "c"))
-        // Un id nuevo no choca con los restaurados (el 9 es el mayor).
-        assertTrue(SeriesLedger.idOf("animeav1", "nueva") > 9L)
-    }
-
-    @Test
-    fun `una copia con ids unidos tambien los restaura en el registro`() {
-        backups.stored = backup(Triple("animeav1", "a", 5L), redirects = listOf(12L to 5L))
-
-        SeriesLedger.load()
-
-        assertTrue(12L in dao.registry)
-        assertTrue(SeriesLedger.idOf("animeav1", "otra") > 12L)
+        assertNull(SeriesLedger.peek("animeav1", "a"))
+        assertTrue(dao.map.isEmpty())
+        // Una ficha nueva toma su id de ficha, no el siguiente de un contador.
+        assertEquals(FichaId.of("animeav1", "nueva"), SeriesLedger.idOf("animeav1", "nueva"))
     }
 
     @Test

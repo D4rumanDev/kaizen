@@ -44,7 +44,7 @@ internal data class SourceState(val checkedAt: Long, val walkedAt: Long, val tot
 internal class CatalogStateStore(private val preferences: () -> SharedPreferences) {
     companion object {
         /** Subir al cambiar las reglas de unión de series: fuerza regenerar un catálogo hecho con las anteriores. */
-        const val RULES_VERSION = 11
+        const val RULES_VERSION = 12
         const val KEY_RULES = "rules"
         const val STATE_PREFIX = "src_"                 // src_<idFuente> = SourceState codificado
     }

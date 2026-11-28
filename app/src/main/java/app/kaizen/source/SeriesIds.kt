@@ -221,8 +221,7 @@ object SeriesLedger {
      */
     fun load() {
         val store = dao()
-        // Con el libro vacío, la copia en disco.
-        runCatching { restoreBackupIfEmpty(store) }.onFailure { app.kaizen.commons.logError(it) }
+        // La copia del libro en disco ya no restaura nada: sus ids eran de contador y no valen para los ids por ficha (el catálogo reagrupado los rehace).
         val next = State()
         val readStart = System.nanoTime()
         val rows = store.allMap()
@@ -237,11 +236,6 @@ object SeriesLedger {
         state = next
         loaded = true
         _version.update { it + 1 }
-        // Las reglas del usuario sin ninguna ficha viva no tienen efecto: se cuentan para el registro.
-        runCatching {
-            val dead = UserTitles.rules.idKeys().count { key -> key.toLongOrNull()?.let { next.bySeries[it].isNullOrEmpty() } == true }
-            if (dead > 0) DebugLog.info("Series", "Reglas manuales de series: $dead identificadores no tienen ninguna ficha en el catálogo y no se aplican")
-        }.onFailure { runCatching { app.kaizen.commons.logError(it) } }
     }
 
     /**
@@ -251,10 +245,7 @@ object SeriesLedger {
     internal fun followMoves(moves: Map<Long, Long>) {
         if (moves.isEmpty()) return
         runCatching { app.kaizen.commons.KaizenProgress.rekey { id -> moves.resolve(id) } }.onFailure { runCatching { app.kaizen.commons.logError(it) } }
-        runCatching {
-            val moved = UserTitles.followLedger { id -> moves.resolve(id) }
-            DebugLog.info("Series", "Series unidas: ${moves.size} identificadores absorbidos por otra serie; $moved identificadores de reglas manuales pasados a la serie vigente")
-        }.onFailure { runCatching { app.kaizen.commons.logError(it) } }
+        DebugLog.info("Series", "Series unidas: ${moves.size} identificadores absorbidos por otra serie")
     }
 
     /** Carga el libro si aún no se ha cargado (y falla si no puede): lo que reparte ids sin pasar por [idOf] lo llama antes. */
@@ -294,8 +285,8 @@ object SeriesLedger {
         if (!loaded) load()
         peek(source, slug)?.let { return it }
         val store = dao()
-        // Si otro hilo se adelantó, `putMapIfAbsent` no pisa su id y aquí se lee el que ganó (el id sobrante queda sin usar).
-        store.putMapIfAbsent(listOf(SeriesMap(source, slug, store.newSeries(SeriesRegistry()))))
+        // Una ficha nueva es una serie con su propio id de ficha (hasta que el agrupado la una a otras). Si otro hilo se adelantó, `putMapIfAbsent` no pisa su id.
+        store.putMapIfAbsent(listOf(SeriesMap(source, slug, FichaId.of(source, slug))))
         val s = state
         val id = checkNotNull(store.idOf(source, slug)) { "sin id para $source/$slug" }
         s.ids[source to slug] = id
