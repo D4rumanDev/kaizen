@@ -24,7 +24,7 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
 import app.kaizen.source.Catalog
 import app.kaizen.source.SourceCatalog
-import app.kaizen.source.UserTitles
+import app.kaizen.source.UserRules
 import app.kaizen.tv.ui.CardMenu
 import app.kaizen.tv.ui.theme.Background
 import app.kaizen.tv.ui.theme.Text20
@@ -51,7 +51,7 @@ internal fun LibraryDialog(screen: LibraryScreen, onDismiss: () -> Unit) {
     fun separate(ficha: Ficha, group: List<Ficha>) {
         // La ficha que se queda de referencia: otra de su grupo que no se haya separado ya.
         val reference = group.firstOrNull { it != ficha && it !in separated } ?: return
-        UserTitles.separate(reference.first, reference.second, ficha.first, ficha.second)
+        UserRules.separate(ficha.first to ficha.second, reference.first to reference.second)
         separated = separated + ficha
         changed = true
     }

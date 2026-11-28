@@ -13,7 +13,7 @@ import app.kaizen.commons.runCatchingCoop
 import app.kaizen.source.AnilistReviewRepository
 import app.kaizen.source.AnilistSyncRunner
 import app.kaizen.source.CatalogBuilder
-import app.kaizen.source.UserTitles
+import app.kaizen.source.UserRules
 import app.kaizen.tv.ui.KaizenToast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -84,10 +84,9 @@ internal class LibrarySettingsItems(private val stats: LibraryStats, private val
             }
         },
         ConfirmItem("Rehacer todas las uniones", "Separa todas las series unidas y vacía el catálogo; se reconstruye solo",
-            "Se borran las uniones automáticas y las que hiciste tú. Después el catálogo se reconstruye (varios minutos, con peticiones " +
-                "a las fuentes) y solo se juntan las fichas que AniList da como el mismo anime. Se conservan tus títulos, portadas y «No son la misma»; " +
-                "favoritos y capítulos vistos siguen a su ficha.", "Rehacer uniones") {
-            UserTitles.resetJoins { done ->
+            "Se borran las uniones que hiciste tú y el catálogo se reagrupa (unos segundos, sin peticiones a las fuentes): solo quedan juntas las fichas " +
+                "que AniList da como el mismo anime. Se conservan tus portadas y «No son la misma»; favoritos y capítulos vistos siguen a su ficha.", "Rehacer uniones") {
+            UserRules.resetJoins { done ->
                 KaizenToast.show(if (done) appString(R.string.ui_uniones_deshechas_el_catalogo_se_reconstruira) else appString(R.string.ui_no_se_pudieron_deshacer_las_uniones), longDuration = true)
             }
         }

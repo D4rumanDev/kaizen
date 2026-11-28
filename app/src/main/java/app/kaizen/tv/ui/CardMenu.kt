@@ -29,7 +29,7 @@ import app.kaizen.commons.KaizenProgress
 import app.kaizen.commons.findActivity
 import app.kaizen.source.AnimeSources
 import app.kaizen.source.Catalog
-import app.kaizen.source.UserTitles
+import app.kaizen.source.UserRules
 import app.kaizen.source.slugOfUrl
 import app.kaizen.source.coverCandidates
 import app.kaizen.domain.Library
@@ -187,12 +187,11 @@ object CardMenu {
 
     internal fun mergeWith(source: String, slug: String, other: Catalog.Pick) {
         // Una serie que el catálogo no tiene (viene de buscar en las fuentes) no trae clave: se identifica por su ficha.
-        if (other.key.isEmpty()) UserTitles.mergeFichas(source, slug, other.sourceId.orEmpty(), other.slug.orEmpty())
-        else UserTitles.editFor(source, slug) { rules, key -> rules.withMerge(key, other.key) }
+        UserRules.mergeWith(source to slug, other.key, other.sourceId, other.slug)
         titlesChanged("Unidas")
     }
 
-    /** Avisa de un cambio de uniones o títulos. Las reglas, al guardarse, reagrupan el catálogo solas ([UserTitles.update]). */
+    /** Avisa de un cambio de uniones o títulos. Las decisiones, al guardarse, reagrupan el catálogo solas ([UserRules.edit]). */
     internal fun titlesChanged(message: String) {
         KaizenToast.show(message)
     }

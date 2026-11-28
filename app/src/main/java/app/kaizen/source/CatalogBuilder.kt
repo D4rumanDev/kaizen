@@ -46,7 +46,7 @@ object CatalogBuilder {
             inTransaction = { CacheDB.INSTANCE.runInTransaction(it) },
             idsTransaction = { app.kaizen.database.UserDB.INSTANCE.runInTransaction(it) },
             ensureIds = SeriesLedger::ensureLoaded,
-            rules = UserRules::current,
+            rules = UserRules::fresh,
             applyGroups = { groups -> SeriesLedger.apply(groups) },
             userRows = app.kaizen.database.UserDB.INSTANCE.userRowsDao(),
             enabled = { AnimeSources.enabled },

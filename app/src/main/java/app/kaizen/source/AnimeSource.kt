@@ -144,8 +144,8 @@ internal fun sitePageSlice(items: List<SeriesSummary>, page: Int, offset: Int): 
 
 /** La portada que el usuario eligió para la serie de [slug] (titles.json), si hay una. Con la [source] se acierta aunque el slug se repita. */
 fun userCover(slug: String, source: String? = null): String? = when (source) {
-    null -> SeriesLedger.peekBySlug(slug)?.let { UserTitles.coverOfKey(it.toString()) }
-    else -> UserTitles.coverOf(source, slug)
+    null -> UserRules.coverOfSeries(SeriesLedger.peekBySlug(slug))
+    else -> UserRules.coverOf(source, slug)
 }
 
 /**

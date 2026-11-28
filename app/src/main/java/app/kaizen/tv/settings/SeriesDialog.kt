@@ -45,7 +45,7 @@ import app.kaizen.source.AnimeSources
 import app.kaizen.source.Catalog
 import app.kaizen.source.JoinedCheck
 import app.kaizen.source.SeriesMatch
-import app.kaizen.source.UserTitles
+import app.kaizen.source.UserRules
 import app.kaizen.source.foldTitleUncached
 import app.kaizen.tv.ui.CenterMessage
 import app.kaizen.tv.ui.rememberLoadable
@@ -86,7 +86,7 @@ internal fun JoinedTab(
         selected != null -> {
             val current = selected
             JoinedView(current, separated, onSeparate,
-                onSeparateAll = { UserTitles.separateAll(current.fichas.filterNot { it in separated }); onChanged(); onSelect(null) },
+                onSeparateAll = { UserRules.separateAll(current.fichas.filterNot { it in separated }); onChanged(); onSelect(null) },
                 onBack = { onSelect(null) })
         }
         else -> {

@@ -30,8 +30,23 @@ object UserRules {
     /** Cambia con cada gesto guardado (para refrescar lo que dependa de las decisiones). */
     val changes: StateFlow<Int> = _changes.asStateFlow()
 
-    /** Las decisiones vigentes de ahora (leídas del fichero). */
-    fun current(): RuleSet = store.load()
+    /** Lo leído del fichero y lo que se deriva de ello (portadas); se rehace cuando alguien llama a [changed]. Las pantallas lo piden en cada tarjeta. */
+    private class Cache(val rules: RuleSet, val covers: Map<Long, String>)
+
+    @Volatile
+    private var cache: Cache? = null
+
+    private fun cached(): Cache = cache ?: synchronized(this) {
+        cache ?: store.load().let { rules ->
+            Cache(rules, rules.active().filter { it.kind == Decision.Kind.PORTADA && it.value != null }.associate { it.a to it.value!! })
+        }.also { cache = it }
+    }
+
+    /** Las decisiones vigentes (de la memoria si nada cambió). */
+    fun current(): RuleSet = cached().rules
+
+    /** Las decisiones leídas del fichero ahora mismo (para agrupar el catálogo). */
+    fun fresh(): RuleSet { cache = null; return cached().rules }
 
     /** El texto guardado (null sin fichero): basta para saber si cambiaron desde el último reagrupado. */
     internal fun rawText(): String? = runCatching { File(App.context.filesDir, FILE).takeIf { it.isFile }?.readText() }.getOrElse { "<ilegible>" }
@@ -43,6 +58,7 @@ object UserRules {
 
     /** Anuncia un cambio de decisiones ya guardado (también el que llega por la sincronización) y reagrupa el catálogo. */
     fun changed(regroup: Boolean = true) {
+        cache = null
         _changes.value = _changes.value + 1
         if (regroup) AppScope.launch(Dispatchers.IO) { runCatchingCoop { CatalogBuilder.regroup() }.onFailure(::logError) }
     }
@@ -59,6 +75,16 @@ object UserRules {
     /** Une la serie de la ficha [a] con la de la ficha [b]. */
     fun merge(a: Pair<String, String>, b: Pair<String, String>) = edit("No se pudo guardar la unión") { it.merge(a, b) }
 
+    /**
+     * Une la serie de [a] con otra que se nombra por el id de serie del catálogo ([otherKey], si lo trae) o, si no (viene de buscar en las fuentes), por una de
+     * sus fichas ([otherFuente], [otherSlug]).
+     */
+    fun mergeWith(a: Pair<String, String>, otherKey: String, otherFuente: String?, otherSlug: String?) = edit("No se pudo guardar la unión") { decisions ->
+        val fromKey = otherKey.takeIf { it.isNotEmpty() }?.let { key -> SeriesLedger.fichasOfKeys(listOf(key)).minWithOrNull(compareBy({ it.first }, { it.second })) }
+        val other = fromKey ?: if (!otherFuente.isNullOrEmpty() && !otherSlug.isNullOrEmpty()) otherFuente to otherSlug else null
+        other != null && decisions.merge(a, other)
+    }
+
     /** Separa la ficha [x] de la serie de [from]. */
     fun separate(x: Pair<String, String>, from: Pair<String, String>) = edit("No se pudo guardar la separación") { it.separate(x, from) }
 
@@ -73,15 +99,12 @@ object UserRules {
 
     /** La portada que el usuario eligió para la serie de [f], si la hay; no toca la base de datos. */
     fun coverOf(source: String, slug: String): String? {
-        val members = seriesOfFicha(source to slug)
-        val head = members.minOfOrNull { FichaId.of(it.first, it.second) } ?: return null
-        val rules = current().active()
-        return rules.firstOrNull { it.kind == Decision.Kind.PORTADA && it.a == head }?.value
+        if (cached().covers.isEmpty()) return null
+        return coverOfSeries(SeriesLedger.peek(source, slug) ?: FichaId.of(source, slug))
     }
 
     /** La portada elegida para la serie con el id [seriesId] (el de su ficha menor), si la hay. */
-    fun coverOfSeries(seriesId: Long): String? =
-        current().active().firstOrNull { it.kind == Decision.Kind.PORTADA && it.a == seriesId }?.value
+    fun coverOfSeries(seriesId: Long?): String? = seriesId?.let { cached().covers[it] }
 
     /** Cuántas uniones y separaciones hizo el usuario (para el menú del catálogo). */
     fun counts(): Pair<Int, Int> = current().active().let { rules ->

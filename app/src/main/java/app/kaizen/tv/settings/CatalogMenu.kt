@@ -12,7 +12,7 @@ import app.kaizen.commons.runCatchingCoop
 import app.kaizen.source.AnimeSources
 import app.kaizen.source.CatalogOverview
 import app.kaizen.source.SeriesLedger
-import app.kaizen.source.UserTitles
+import app.kaizen.source.UserRules
 
 /** Las cifras del Resumen de la Biblioteca: el catálogo, las uniones (y cuántas son tuyas). */
 internal class StateFacts(val sources: Int, val walked: Int, val catalogSeries: Int, val ledgerFichas: Int, val joined: Int, val joinedFichas: Int, val userMerges: Int, val userSplits: Int)
@@ -27,6 +27,6 @@ internal suspend fun loadStateFacts(): StateFacts? = runCatchingCoop {
     StateFacts(
         sources = used.size, walked = used.count { it.walkedAt > 0 }, catalogSeries = sources.sumOf { it.series }, ledgerFichas = series.sumOf { it.size },
         joined = series.count { it.size > 1 }, joinedFichas = series.filter { it.size > 1 }.sumOf { it.size },
-        userMerges = UserTitles.rules.mergeCount(), userSplits = UserTitles.rules.splitCount()
+        userMerges = UserRules.counts().first, userSplits = UserRules.counts().second
     )
 }.onFailure(::logError).getOrNull()

@@ -96,7 +96,7 @@ import app.kaizen.source.AnilistTrailer
 import app.kaizen.source.FichaData
 import app.kaizen.source.AnilistLabels
 import app.kaizen.source.AnimeSources
-import app.kaizen.source.UserTitles
+import app.kaizen.source.UserRules
 import app.kaizen.source.BestCovers
 import app.kaizen.source.userCover
 import app.kaizen.tv.ui.SeriesPickerDialog
@@ -152,8 +152,8 @@ fun SeriesDetailScreen(state: FichaViewModel.State.Ready, actions: FichaActions)
     var menuItem by remember { mutableStateOf<Any?>(null) }
     val openMenu = { item: Any -> menuItem = item }
     // Las otras fichas de esta misma serie (otras fuentes): salen al final, como las precuelas y secuelas.
-    val titleChanges by UserTitles.changes.collectAsStateWithLifecycle()
-    val firstChanges = remember { UserTitles.changes.value }
+    val titleChanges by UserRules.changes.collectAsStateWithLifecycle()
+    val firstChanges = remember { UserRules.changes.value }
     val loadedJoined by produceState(emptyList<Catalog.JoinedFicha>(), state.series.slug, state.series.source, titleChanges) {
         suspend fun load() = runCatchingCoop { Catalog.joinedFichas(state.series.source, state.series.slug) }.onFailure(::logError).getOrDefault(emptyList())
         value = load()
@@ -203,7 +203,7 @@ fun SeriesDetailScreen(state: FichaViewModel.State.Ready, actions: FichaActions)
         JoinedFichaMenu(ficha,
             onOpen = { actions.onOpen(AnimeSources.of(ficha.sourceId).animeUrl(ficha.slug)) },
             onSeparate = {
-                UserTitles.separate(state.series.source, state.series.slug, ficha.sourceId, ficha.slug)
+                UserRules.separate(ficha.sourceId to ficha.slug, state.series.source to state.series.slug)
                 CardMenu.titlesChanged("Separada")
                 // La vecina de al lado (la siguiente o, si era la última, la anterior): es la que seguro está a la vista.
                 val at = joined.indexOfFirst { it.sourceId == ficha.sourceId && it.slug == ficha.slug }
@@ -272,7 +272,7 @@ private fun Poster(series: Series, anilistCover: String?, requester: FocusReques
         val covers = rememberLoadable(series) { listOfNotNull(anilistCover?.let { GalleryCover("AniList", it) }) + galleryCovers(series) }.valueOrNull
         val scope = rememberCoroutineScope()
         PosterGallery(covers, onChoose = { cover ->
-            UserTitles.editFor(series.source, series.slug) { rules, key -> rules.withCover(key, cover.url) }
+            UserRules.cover(series.source to series.slug, cover.url)
             KaizenToast.show("Portada elegida (${cover.label})")
             viewing = false
         }, onDismiss = { viewing = false }, onRefresh = { cover ->

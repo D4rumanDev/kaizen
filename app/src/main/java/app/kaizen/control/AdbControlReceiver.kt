@@ -31,10 +31,12 @@ import app.kaizen.source.FichaExport
 import app.kaizen.source.FichaFill
 import app.kaizen.source.FichaResuelta
 import app.kaizen.source.SeriesLedger
+import app.kaizen.source.UserRules
 import app.kaizen.source.WebFichaQuery
 import app.kaizen.tv.settings.setSourceActive
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -270,7 +272,10 @@ class AdbControlReceiver : BroadcastReceiver() {
         return ok("Recorrido del catálogo iniciado")
     }
 
-    /** Deshace una unión equivocada: cada grupo de fichas del fichero `{"groups":[[["fuente","slug"],…],…]}` pasa a una serie propia. */
+    /**
+     * Deshace una unión equivocada: cada grupo de fichas del fichero `{"groups":[[["fuente","slug"],…],…]}` queda separado de todos los demás. Escribe
+     * decisiones *separar* entre las fichas de cada par de grupos (se sincronizan y ninguna unión de otro equipo las deshace) y el catálogo se reagrupa.
+     */
     private suspend fun split(intent: Intent): Reply {
         val name = intent.getStringExtra("file").orEmpty()
         val file = backupFile(name)
@@ -287,12 +292,20 @@ class AdbControlReceiver : BroadcastReceiver() {
             return fail("Fichero mal formado: $name")
         }
         val oversized = parsed.count { it.size > MAX_GROUP_SIZE }
-        val moved = parsed.count { it.size <= MAX_GROUP_SIZE && SeriesLedger.detachGroup(it) != null }
-        // Las claves de la sincronización cambian al separar: que lo movido no se tome por «quitado» y viaje como lápida a la otra tele.
-        if (moved > 0) runCatchingCoop { SyncManager.rebase() }.onFailure(::logError)
-        // Cambian los grupos de varias series: se rehace el catálogo agrupado en segundo plano (la respuesta no espera).
-        if (moved > 0 && intent.getBooleanExtra("regroup", true)) AppScope.launch { runCatchingCoop { CatalogBuilder.regroup() }.onFailure(::logError) }
-        return ok("Series separadas: $moved de ${parsed.size} grupos" + if (oversized > 0) " ($oversized omitidos por tener más de $MAX_GROUP_SIZE fichas)" else "")
+        val moved = withContext(Dispatchers.IO) {
+            runCatchingCoop { SeriesLedger.ensureLoaded(); UserRules.decisions.splitGroups(parsed.filter { it.size <= MAX_GROUP_SIZE }) }.onFailure(::logError).getOrDefault(0)
+        }
+        if (moved > 0) {
+            val regroup = intent.getBooleanExtra("regroup", true)
+            UserRules.changed(regroup = false)
+            // Las claves de la sincronización cambian al reagrupar: que lo movido no se tome por «quitado» y viaje como lápida a la otra tele. Cambian los grupos
+            // de varias series: el catálogo se rehace en segundo plano (la respuesta no espera) y después se rehace la base de la sincronización.
+            AppScope.launch(Dispatchers.IO) {
+                if (regroup) runCatchingCoop { CatalogBuilder.regroup() }.onFailure(::logError)
+                runCatchingCoop { SyncManager.rebase() }.onFailure(::logError)
+            }
+        }
+        return ok("Series separadas: $moved grupos de ${parsed.size}" + if (oversized > 0) " ($oversized omitidos por tener más de $MAX_GROUP_SIZE fichas)" else "")
     }
 
     /** Solo un fichero .json de la carpeta de copias, por su nombre: ninguna ruta. */
