@@ -12,7 +12,7 @@ import app.kaizen.pojos.av1.Relation
  * No es seguro entre hilos: quien lo comparta debe sincronizar.
  */
 class SeriesDedupe(
-    private val rules: TitleRules = UserTitles.rules,
+    private val rules: SeriesRules = UserSeriesRules,
     private val idOf: (source: String, slug: String) -> Long? = SeriesLedger::peek
 ) {
     // Claves de serie y año de las fichas vistas con cada slug (null = desconocido), para no dar por iguales dos fichas separadas
@@ -50,7 +50,7 @@ class SeriesDedupe(
  * Identidad de una ficha para quitar repetidos en un listado: su id de serie (con las uniones del usuario aplicadas) y, si aún no
  * tiene, su fuente y su slug. Dos fichas unidas dan la misma clave aunque tengan otro título u otra fuente.
  */
-fun seriesKeyOf(source: String, slug: String, rules: TitleRules = UserTitles.rules): String =
+fun seriesKeyOf(source: String, slug: String, rules: SeriesRules = UserSeriesRules): String =
     SeriesLedger.peek(source, slug)?.toString()?.let(rules::canonical)?.let { "i:$it" } ?: "f:$source:$slug"
 
 /**

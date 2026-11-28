@@ -209,6 +209,20 @@ class RuleStoreTest {
         assertFalse(store.update { it.with(d(Decision.Kind.SEPARAR, 1, 2, now)) })
         assertEquals("basura", File(dir, "rules.json").readText())
     }
+    @Test
+    fun `loadOrNull distingue un fichero ilegible de que no haya reglas`() {
+        val dir = tempDir()
+        val store = store(dir)
+        assertEquals(RuleSet.EMPTY, store.loadOrNull())
+        File(dir, "rules.json").writeText("basura")
+        assertEquals(null, store.loadOrNull())
+        // La copia anterior buena sí se lee.
+        val good = tempDir()
+        val other = store(good)
+        assertTrue(other.update { it.with(d(Decision.Kind.SEPARAR, 1, 2, now)) })
+        assertEquals(1, other.loadOrNull()?.active()?.size)
+    }
+
     // ---- endurecimiento tras la auditoria -----------------------------------------------------------------------------------------
 
     private fun many(n: Int, at: Long = now) = RuleSet.EMPTY.withAll((0 until n).map { Decision(Decision.Kind.SEPARAR, 1L + it, 1_000_000L + it, null, at, "x", Decision.State.SET) })

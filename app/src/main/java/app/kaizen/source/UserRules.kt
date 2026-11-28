@@ -31,22 +31,32 @@ object UserRules {
     val changes: StateFlow<Int> = _changes.asStateFlow()
 
     /** Lo leído del fichero y lo que se deriva de ello (portadas); se rehace cuando alguien llama a [changed]. Las pantallas lo piden en cada tarjeta. */
-    private class Cache(val rules: RuleSet, val covers: Map<Long, String>)
+    private class Cache(val rules: RuleSet, val covers: Map<Long, String>, val separated: Map<Long, Set<Long>>)
 
     @Volatile
     private var cache: Cache? = null
 
     private fun cached(): Cache = cache ?: synchronized(this) {
-        cache ?: store.load().let { rules ->
-            Cache(rules, rules.active().filter { it.kind == Decision.Kind.PORTADA && it.value != null }.associate { it.a to it.value!! })
+        cache ?: (store.loadOrNull() ?: RuleSet.EMPTY).let { rules ->
+            val active = rules.active()
+            val apart = HashMap<Long, MutableSet<Long>>()
+            for (d in active) if (d.kind == Decision.Kind.SEPARAR && d.b != null) { apart.getOrPut(d.a) { HashSet() } += d.b; apart.getOrPut(d.b) { HashSet() } += d.a }
+            Cache(rules, active.filter { it.kind == Decision.Kind.PORTADA && it.value != null }.associate { it.a to it.value!! }, apart)
         }.also { cache = it }
     }
 
     /** Las decisiones vigentes (de la memoria si nada cambió). */
     fun current(): RuleSet = cached().rules
 
-    /** Las decisiones leídas del fichero ahora mismo (para agrupar el catálogo). */
-    fun fresh(): RuleSet { cache = null; return cached().rules }
+    /**
+     * Las decisiones leídas del fichero ahora mismo, para agrupar el catálogo. Si `rules.json` existe y no se puede leer (ni su copia) lanza: agrupar sin las
+     * separaciones del usuario las desharía, así que no se reagrupa hasta poder leerlas.
+     */
+    fun fresh(): RuleSet {
+        val rules = checkNotNull(store.loadOrNull()) { "rules.json ilegible: no se reagrupa sin las decisiones del usuario" }
+        cache = null
+        return rules
+    }
 
     /** El texto guardado (null sin fichero): basta para saber si cambiaron desde el último reagrupado. */
     internal fun rawText(): String? = runCatching { File(App.context.filesDir, FILE).takeIf { it.isFile }?.readText() }.getOrElse { "<ilegible>" }
@@ -105,6 +115,15 @@ object UserRules {
 
     /** La portada elegida para la serie con el id [seriesId] (el de su ficha menor), si la hay. */
     fun coverOfSeries(seriesId: Long?): String? = seriesId?.let { cached().covers[it] }
+
+    /** ¿Alguna decisión *separar* une una ficha de la serie [a] con una de la serie [b] (ids de serie)? Solo lee la memoria. */
+    fun separated(a: Long, b: Long): Boolean {
+        val apart = cached().separated
+        if (apart.isEmpty() || a == b) return false
+        fun fichaIds(series: Long) = SeriesLedger.fichasOfKeys(listOf(series.toString())).map { FichaId.of(it.first, it.second) }
+        val other = fichaIds(b).toHashSet()
+        return fichaIds(a).any { x -> apart[x]?.any { it in other } == true }
+    }
 
     /** Cuántas uniones y separaciones hizo el usuario (para el menú del catálogo). */
     fun counts(): Pair<Int, Int> = current().active().let { rules ->

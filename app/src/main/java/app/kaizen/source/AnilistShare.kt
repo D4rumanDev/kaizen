@@ -63,14 +63,14 @@ internal object AnilistShare {
     }.distinctBy { it.fuente to it.slug }
 
     /** Sincroniza enlaces y fichas con [store]; las dos partes son independientes (si una falla, la otra se hace). */
-    suspend fun run(store: RemoteStore, links: AnimeFuenteDao, fichas: AnimeFichaDao, export: FichaExportDao, now: Long = System.currentTimeMillis()): Result {
+    suspend fun run(store: RemoteStore, links: AnimeFuenteDao, fichas: AnimeFichaDao, export: FichaExportDao, now: Long = System.currentTimeMillis(), removedAt: Map<String, Long> = emptyMap()): Result {
         val names = store.list()
         var linksIn = 0
         var linksOut = 0
         runCatchingCoop {
             val local = links.all()
             val remote = if (names.any { it.substringAfterLast('/') == LINKS }) store.read(LINKS)?.let(::decodeLinks).orEmpty() else emptyList()
-            val take = linksToTake(remote, local.associateBy { it.fuente to it.slug })
+            val take = linksToTake(remote, local.associateBy { it.fuente to it.slug }, removedAt)
             if (take.isNotEmpty()) { links.put(take.map { it.copy(fecha = now) }); linksIn = take.size }
             // Los caducados (fecha 0) no se suben: no son una decisión vigente y no deben pisar la de otro equipo.
             val mine = links.all().filter { it.estado == AnimeFuente.APLICADO && it.anilistId != null && it.fecha > 0L }

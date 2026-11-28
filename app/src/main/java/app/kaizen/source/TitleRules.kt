@@ -15,7 +15,7 @@ class TitleRules private constructor(
     private val covers: Map<String, String>,
     private val merges: List<List<String>>,
     private val splits: Set<Pair<String, String>>
-) {
+) : SeriesRules {
     /** Cuántas uniones y separaciones hechas por el usuario hay (para «Series › Estado»). */
     internal fun mergeCount() = merges.size
 
@@ -42,7 +42,7 @@ class TitleRules private constructor(
     val isEmpty: Boolean get() = covers.isEmpty() && merges.isEmpty() && splits.isEmpty()
 
     /** La clave con la que se agrupa una serie: la del primer miembro de su grupo de unión, o la suya. */
-    fun canonical(key: String): String = representative[key] ?: key
+    override fun canonical(key: String): String = representative[key] ?: key
 
     /**
      * Las claves del grupo de unión de [key], ella incluida: las series que el usuario unió con esa. Si una regla nombra un id que
@@ -54,7 +54,7 @@ class TitleRules private constructor(
     }
 
     /** Si el usuario ha dicho que estas dos series no se juntan nunca. */
-    fun isSplit(a: String, b: String): Boolean = splitsBetween(canonical(a), canonical(b)).isNotEmpty()
+    override fun isSplit(a: String, b: String): Boolean = splitsBetween(canonical(a), canonical(b)).isNotEmpty()
 
     /** Las separaciones declaradas entre los grupos de [ka] y [kb] (claves ya canónicas), aunque se escribieran con otro miembro. */
     private fun splitsBetween(ka: String, kb: String) = splits.filter { (x, y) ->

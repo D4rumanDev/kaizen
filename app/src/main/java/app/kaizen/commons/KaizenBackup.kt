@@ -8,7 +8,10 @@ import app.kaizen.database.CacheDB
 import app.kaizen.pojos.av1.FavoriteAV1
 import app.kaizen.pojos.av1.Record
 import app.kaizen.source.SeriesLedger
-import app.kaizen.source.UserTitles
+import app.kaizen.source.UserRules
+import app.kaizen.source.RuleStore
+import app.kaizen.source.CatalogBuilder
+import app.kaizen.commons.sync.SyncManager
 import com.google.gson.annotations.SerializedName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -25,8 +28,8 @@ import kotlin.time.Duration.Companion.days
  * Se hace sola una vez al día ([app.kaizen.jobscheduler.BackupWork]) y se borran las de más de [KEEP_DAYS] días.
  */
 object KaizenBackup {
-    /** 2: las filas van sin ids locales de serie y [Data.groups] dice qué fichas son la misma serie; se siguen leyendo las copias de la versión 1. */
-    private const val VERSION = 2
+    /** 3: se escribe con las reglas del usuario como decisiones sobre fichas ([Data.rules]); sin `titles` ni `groups`. */
+    private const val VERSION = 3
 
     /**
      * 3: las reglas del usuario viajan como decisiones sobre fichas en [Data.rules] (sin ids locales, con marca de tiempo y lápidas), y ya no hay
@@ -228,12 +231,12 @@ object KaizenBackup {
         SeriesLedger.ensureLoaded()
         val favorites = db.favoriteAV1DAO().allRaw
         val records = db.recordAV1DAO().all.toList()
-        // Los ids de serie son locales: no salen. Las fichas que son la misma serie salen agrupadas, y con ellas se vuelve a unir al importar.
-        val groups = (favorites.map { it.seriesId } + records.map { it.seriesId }).distinct()
-            .map { SeriesLedger.fichaKeysOf(it).sorted() }.filter { it.size > 1 }
+        // Los ids de serie son locales: no salen. Las uniones y separaciones viajan como decisiones sobre fichas (`rules`), iguales en todos los equipos.
+        val rules = UserRules.store.load()
+        if (rules.size > RuleStore.MAX_DECISIONS) app.kaizen.commons.DebugLog.error("Copias", "Las decisiones del usuario (${rules.size}) superan el tope de lo que otro equipo acepta (${RuleStore.MAX_DECISIONS})")
         val data = Data(VERSION, System.currentTimeMillis(), favorites.map { it.copy(seriesId = 0L) }, records.map { it.copy(seriesId = 0L) },
             KaizenProgress.exportPortable { id -> SeriesLedger.fichaKeysOf(id).minOrNull()?.let { it.substringBefore(':') to it.substringAfter(':') } },
-            UserTitles.export().takeUnless { UserTitles.rules.isEmpty }.orEmpty(), SeriesStatuses.export(), groups)
+            statuses = SeriesStatuses.export(), rules = if (rules.all().isEmpty()) "" else RuleStore.toJson(rules, SyncManager.deviceId))
         return data
     }
 
@@ -246,8 +249,6 @@ object KaizenBackup {
         expired(backupFiles(), System.currentTimeMillis(), KaizenSettings.acceptedBackupAt, KaizenSettings.backupDays.coerceAtLeast(1), KaizenSettings.backupFiles.coerceAtLeast(2)).forEach { it.delete() }
         // Los ajustes van en su propio JSON (SettingsBackup): la copia de estados y la de configuración se pueden llevar por separado.
         runCatchingCoop { SettingsBackup.export() }.onFailure(::logError)
-        // Con la copia, el libro de series (las reglas nombran las series por sus ids): si la base se vacía, los ids vuelven a ser los mismos.
-        runCatchingCoop { SeriesLedger.saveBackup() }.onFailure(::logError)
         // Los enlaces de cada ficha con AniList (también los del usuario) solo viven en `user-db`: se guardan aparte para poder cambiar esas tablas.
         runCatchingCoop { app.kaizen.source.AnilistLinksBackups.save(app.kaizen.database.UserDB.INSTANCE.animeFuenteDao()) }.onFailure(::logError)
         file to Summary(data.favorites.size, data.records.size, data.progress.size)
@@ -256,23 +257,25 @@ object KaizenBackup {
     /** Añade lo que falta (favoritos, capítulos vistos y progreso); lo que ya existe no se toca. null = fichero no válido. */
     suspend fun import(file: File): Summary? = withContext(Dispatchers.IO) { decode(file.readText())?.let { merge(it) } }
 
-    /** Une los grupos de fichas que dice [data] (para poder resolver las series antes de fundir). */
+    /**
+     * Funde las decisiones del usuario que trae [data] (versión 3) y, si cambiaron algo, reagrupa el catálogo antes de seguir: así las series de esta copia ya
+     * tienen sus ids cuando se funden las filas. Las copias de versiones anteriores no traen reglas que valgan (ver [RulesSync]).
+     */
     suspend fun joinGroups(data: Data) = withContext(Dispatchers.IO) {
         SeriesLedger.ensureLoaded()
-        joinGroupsNow(data)
+        if (applyRules(data)) {
+            UserRules.changed(regroup = false)
+            CatalogBuilder.regroup()
+        }
     }
 
-    // Una copia ajena o corrupta no puede inventar fichas ni unir sin tope: solo grupos con «fuente:slug» de una fuente conocida.
-    // Y, además, solo los que no contradicen una separación del usuario ni juntan fichas de animes distintos de AniList ([JoinRules.safeGroups]).
-    private fun joinGroupsNow(data: Data) {
-        val groups = SyncKeys.groups(data.groups, app.kaizen.source.AnimeSources.all.map { it.id }.toSet(), MAX_GROUPS, MAX_GROUP_SIZE)
-        val links = app.kaizen.database.UserDB.INSTANCE.animeFuenteDao()
-        val safe = app.kaizen.source.JoinRules.safeGroups(groups, SeriesLedger::peek, app.kaizen.source.UserTitles.rules::isSplit) { source, slug ->
-            links.get(source, slug)?.takeIf { it.estado == app.kaizen.source.AnimeFuente.APLICADO }?.anilistId
-        }
-        val dropped = groups.count { it.size > 1 } - safe.count { it.size > 1 }
-        if (dropped > 0) app.kaizen.commons.DebugLog.info("Copias", "Uniones de la copia descartadas por contradecir una separación o enlaces de AniList distintos: $dropped")
-        SeriesLedger.join(safe)
+    /** Funde las decisiones de [data] en `rules.json`; true si cambió lo guardado. Lo que se rechaza o se ignora se anota en el registro. */
+    private fun applyRules(data: Data): Boolean {
+        val store = UserRules.store
+        val before = store.load()
+        val outcome = RulesSync.apply(data, store)
+        outcome.message(data.version)?.let { app.kaizen.commons.DebugLog.info("Copias", it) }
+        return store.load() != before
     }
 
     /** Funde [data] añadiendo lo que falta; [skip] deja fuera un favorito o un capítulo (por su clave portable): lo que una lápida más nueva que la copia dice que se quitó. */
@@ -281,7 +284,7 @@ object KaizenBackup {
         SeriesLedger.ensureLoaded()
         // Primero se unen las fichas que la copia dice que son la misma serie; después cada fila toma el id de su serie (el de la copia, si
         // trae alguno, es de otro equipo o de antes y no vale).
-        joinGroupsNow(data)
+        if (applyRules(data)) UserRules.changed()
         val dao = db.favoriteAV1DAO()
         val newFavorites = data.favorites.map { it.copy(seriesId = 0L) }
             .filter { !skip(app.kaizen.commons.sync.Removals.favoriteKey("${it.source}:${it.slug}")) && !dao.isFav(it.source, it.slug) }
@@ -292,7 +295,6 @@ object KaizenBackup {
         val newProgress = KaizenProgress.importMissing(SyncKeys.progressToImport(data.progress, skip))
         // Lo que entró por ficha pasa a su serie; si allí ya había progreso, gana el más reciente.
         val moved = KaizenProgress.migrateFichaKeys { source, slug -> app.kaizen.source.seriesIdOf(source, slug) }
-        if (data.titles.isNotEmpty()) UserTitles.import(data.titles)
         // Un estado nuevo entra y uno ya existente se sustituye si el de la copia es más reciente; una lápida más nueva que la copia lo impide.
         val statuses = if (data.statuses.isEmpty()) null
             else SeriesStatuses.importNewer(data.statuses) { entry -> skip(app.kaizen.commons.sync.Removals.statusKey("${entry.source}:${entry.slug}")) }

@@ -185,6 +185,8 @@ internal object AnilistSyncRunner {
             if (markEvidence) DebugLog.info("AniList", "Criterio por pruebas: ${redo.weak} enlaces «probable» aplicados solo por el nombre se vuelven a mirar")
             if (markFormat) DebugLog.info("AniList", "Búsqueda por formato: ${redo.format} fichas de película, OVA o especial sin resultado se vuelven a buscar")
             bad.forEach { dao.deleteAuto(it.fuente, it.slug) }
+            // Quitado a propósito: la lápida impide que otro equipo lo devuelva con la copia compartida.
+            runCatching { app.kaizen.commons.sync.SyncManager.noteLinksRemoved(bad.map { it.fuente to it.slug }) }.onFailure { logError(it) }
             // Las uniones hechas con esos enlaces se deshacen ya, no en el próximo recorrido.
             if (bad.isNotEmpty()) runCatching { DebugLog.timed("Arranque", "Catálogo reagrupado tras quitar ${bad.size} enlaces de AniList dudosos") { CatalogBuilder.regroup() } }.onFailure { logError(it) }
             // Las marcas se ponen al final: si el proceso muere antes de borrar, se revisan en el próximo arranque.

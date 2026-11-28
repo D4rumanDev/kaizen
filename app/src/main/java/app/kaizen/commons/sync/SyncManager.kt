@@ -88,6 +88,11 @@ object SyncManager {
         return if (parts.isEmpty()) null else "Sincronización de estados: " + parts.joinToString("; ")
     }
 
+    /** Anota que se quitaron los enlaces de AniList de [fichas] («fuente», «slug»): la lápida viaja con las demás y el enlace no vuelve desde otro equipo. */
+    suspend fun noteLinksRemoved(fichas: Collection<Pair<String, String>>) = lock.withLock {
+        withContext(Dispatchers.IO) { fichas.forEach { (source, slug) -> Removals.noteLinkRemoved("$source:$slug") } }
+    }
+
     /** Tras separar series (ver [Removals.rebased]): la siguiente sincronización parte de lo de ahora. Espera a la que esté en curso para no pisar su estado. */
     suspend fun rebase() = lock.withLock { withContext(Dispatchers.IO) { Removals.rebase() } }
 
@@ -124,7 +129,10 @@ object SyncManager {
         DebugLog.info("Datos", "Sincronización de estados (favoritos, vistos y estados) con ${if (viaSmb) "la carpeta de red" else "el servidor"}: $full")
         // Las uniones con AniList viajan con el catálogo; un fallo aquí no invalida la sincronización de estados.
         runCatchingCoop {
-            val share = AnilistShare.run(store(), UserDB.INSTANCE.animeFuenteDao(), CatalogDB.INSTANCE.animeFichaDao(), CatalogDB.INSTANCE.fichaExportDao())
+            // Los enlaces que aquí o en otro equipo se quitaron a propósito (lápidas «l/») no vuelven por la copia compartida.
+            val linkRemovals = (incoming.map { it.removed } + listOfNotNull(done?.removed)).flatMap { it.entries }.filter { it.key.startsWith("l/") }
+                .groupBy({ it.key }, { it.value }).mapValues { (_, at) -> at.max() }
+            val share = AnilistShare.run(store(), UserDB.INSTANCE.animeFuenteDao(), CatalogDB.INSTANCE.animeFichaDao(), CatalogDB.INSTANCE.fichaExportDao(), removedAt = linkRemovals)
             DebugLog.info("Datos", share.toString())
             // Con enlaces nuevos, las series de distintas webs que son el mismo anime se unen.
             if (share.linksIn > 0) runCatchingCoop { CatalogBuilder.regroup() }.onFailure(::logError)

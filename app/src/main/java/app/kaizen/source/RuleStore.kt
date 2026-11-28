@@ -4,6 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Una decisión del usuario sobre fichas (no sobre ids de serie, que son de cada equipo): unir dos fichas, separarlas o elegir portada.
@@ -96,6 +97,9 @@ class RuleStore(private val file: () -> File, private val clock: () -> Long, pri
     /** Lo guardado; sin fichero, vacío. Un fichero ilegible también da vacío aquí (si no hay copia), pero [update] no lo pisa. */
     fun load(): RuleSet = synchronized(LOCK) { state()?.first ?: RuleSet.EMPTY }
 
+    /** Como [load] pero null si el fichero existe y no se puede leer (ni su copia): ilegible no es lo mismo que sin reglas, y agrupar sin las separaciones del usuario las desharía. */
+    fun loadOrNull(): RuleSet? = synchronized(LOCK) { state()?.first }
+
     /** La marca de una decisión nueva sobre [rules]. */
     fun stampOf(rules: RuleSet): Long = rules.stamp(clock())
 
@@ -140,15 +144,27 @@ class RuleStore(private val file: () -> File, private val clock: () -> Long, pri
         }
         // La versión anterior (que se leyó bien) queda como copia: si el principal se estropea, se recupera de ella.
         if (keepBackup && target.isFile) runCatching { java.nio.file.Files.copy(target.toPath(), backup(target).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
-        try {
-            java.nio.file.Files.move(temp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-        } catch (e: java.nio.file.AtomicMoveNotSupportedException) {
-            java.nio.file.Files.move(temp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        // Un lector externo (antivirus, indexador) puede tener el destino abierto un instante y hacer fallar el renombrado: se reintenta unas veces antes de rendirse.
+        var attempt = 0
+        while (true) {
+            try {
+                try {
+                    java.nio.file.Files.move(temp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                } catch (e: java.nio.file.AtomicMoveNotSupportedException) {
+                    java.nio.file.Files.move(temp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                }
+                break
+            } catch (e: java.io.IOException) {
+                if (++attempt >= MOVE_ATTEMPTS) throw e
+                Thread.sleep(MOVE_WAIT.inWholeMilliseconds)
+            }
         }
     }.isSuccess
 
     companion object {
         const val VERSION = 2
+        private const val MOVE_ATTEMPTS = 5
+        private val MOVE_WAIT = 20.milliseconds
         /** Tope de un fichero AJENO (el contrato de la spec); el local puede llegar a [MAX_LOCAL] sumando lo de varios equipos. */
         const val MAX_DECISIONS = 20_000
         const val MAX_LOCAL = 200_000

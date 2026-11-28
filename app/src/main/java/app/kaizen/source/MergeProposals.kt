@@ -54,7 +54,7 @@ object MergeProposals {
      * Pares de series de [entries] con un slug limpio en común en [links]. No propone lo que ya está unido ni lo que el
      * usuario separó en [rules]. Una serie que coincide con varias se empareja con la de id más bajo.
      */
-    fun find(entries: List<CatalogEntry>, links: List<CatalogLink>, rules: TitleRules = UserTitles.rules): List<MergeProposal> {
+    fun find(entries: List<CatalogEntry>, links: List<CatalogLink>, rules: SeriesRules = UserSeriesRules): List<MergeProposal> {
         val byKey = entries.associateBy { it.key }
         val learned = learnedSuffixes(links)
         val proposals = LinkedHashMap<Pair<String, String>, MergeProposal>()
@@ -71,7 +71,7 @@ object MergeProposals {
     }
 
     /** Dentro de cada grupo de series enlazadas por propuestas, propone la de id más bajo con las que aún no tiene propuesta. */
-    private fun addChained(proposals: MutableMap<Pair<String, String>, MergeProposal>, rules: TitleRules) {
+    private fun addChained(proposals: MutableMap<Pair<String, String>, MergeProposal>, rules: SeriesRules) {
         val neighbours = HashMap<String, MutableSet<String>>()
         val series = HashMap<String, CatalogEntry>()
         val slugOf = HashMap<String, String>()

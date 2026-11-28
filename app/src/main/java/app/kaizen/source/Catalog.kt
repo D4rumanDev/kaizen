@@ -211,7 +211,7 @@ object Catalog {
 
     /** Las otras fichas que, por las reglas del usuario y los ids de serie, son la misma serie que ([sourceId], [slug]); no necesita el catálogo. */
     private fun ruleSiblings(sourceId: String, slug: String): List<Pair<String, String>> =
-        siblingFichas(UserTitles.rules, SeriesLedger::fichasOfKeys, SeriesLedger::peekKey, sourceId, slug)
+        SeriesLedger.peekKey(sourceId, slug)?.let { SeriesLedger.fichasOfKeys(listOf(it)) }.orEmpty().filterNot { it == sourceId to slug }.sortedWith(compareBy({ it.first }, { it.second }))
 
     /**
      * Fichas que las fuentes activas devuelven al buscar [text] directamente, sin pasar por el catálogo: sirve para unir una serie
@@ -286,7 +286,7 @@ object Catalog {
         val covers = links.map { link ->
             AnimeSources.of(link.sourceId).coverUrl(link.aid.takeIf { it > 0 } ?: AnimeIds.forSlug(link.slug, link.sourceId), link.slug)
         }
-        return Pick(entry.key, entry.name, listOfNotNull(UserTitles.coverOfKey(entry.key)) + covers, year = entry.year,
+        return Pick(entry.key, entry.name, listOfNotNull(UserRules.coverOfSeries(entry.key.toLongOrNull())) + covers, year = entry.year,
             sources = links.map { AnimeSources.of(it.sourceId).name }.distinct())
     }
 
