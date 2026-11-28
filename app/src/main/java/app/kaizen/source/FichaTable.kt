@@ -4,7 +4,6 @@ import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.Query
-import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Una fila por ficha de una fuente `(fuente, slug)`: a qué serie pertenece ([seriesId]) y, aparte, a qué anime de AniList (las demás columnas).
@@ -44,15 +43,6 @@ abstract class FichaDao {
     @Query("UPDATE Ficha SET seriesId = :seriesId WHERE fuente = :fuente AND slug = :slug")
     abstract fun setSeries(fuente: String, slug: String, seriesId: Long)
 
-    @Query("UPDATE Ficha SET seriesId = :toId WHERE seriesId = :fromId")
-    abstract fun moveSeries(fromId: Long, toId: Long)
-
-    /** El mayor id de serie que hay en cualquier sitio (fichas, favoritos y vistos); null si no hay ninguno. */
-    @Query(
-        "SELECT MAX(m) FROM (SELECT MAX(seriesId) AS m FROM Ficha UNION ALL SELECT MAX(seriesId) FROM FavoriteAV1 UNION ALL SELECT MAX(seriesId) FROM Record)"
-    )
-    abstract fun highWater(): Long?
-
     // ---- enlace con AniList --------------------------------------------------------------------------------------------------------
     @Query(
         "SELECT fuente, slug, anilistId, estado, COALESCE(origen, 'auto') AS origen, COALESCE(nivel, '') AS nivel, COALESCE(puntuacion, 0.0) AS puntuacion, " +
@@ -91,32 +81,13 @@ abstract class FichaDao {
 }
 
 /**
- * El libro de ids ([SeriesIdDao]) sobre la tabla [FichaRow]. Los ids nuevos salen de un contador en memoria que arranca del mayor id que hay en
- * la base: no hace falta una tabla que reparta ids, y dos hilos nunca reciben el mismo. Un id repartido que no llega a guardarse queda sin usar;
- * tras reiniciar la app podría repartirse otra vez, y no pasa nada porque nada lo nombraba. [inTransaction] es la transacción de `user-db`.
+ * El libro de ids ([SeriesIdDao]) sobre la tabla [FichaRow]. El id de cada ficha lo decide el agrupado ([SeriesLedger.apply]); aquí solo se lee y se escribe.
+ * [inTransaction] es la transacción de `user-db`.
  */
 internal class SeriesIdStore(
     private val dao: FichaDao,
-    private val inTransaction: (() -> Unit) -> Unit,
-    /** El mayor id que nombran las reglas del usuario: un id absorbido que ya no tiene ficha no debe repartirse otra vez. */
-    private val ruleHighWater: () -> Long = { 0L }
+    private val inTransaction: (() -> Unit) -> Unit
 ) : SeriesIdDao {
-    private val high = AtomicLong(UNSEEDED)
-
-    private fun seed() {
-        if (high.get() == UNSEEDED) high.compareAndSet(UNSEEDED, maxOf(dao.highWater() ?: 0L, ruleHighWater()))
-    }
-
-    override fun newSeries(registry: SeriesRegistry): Long {
-        seed()
-        return high.incrementAndGet()
-    }
-
-    override fun putRegistry(rows: List<SeriesRegistry>) {
-        seed()
-        rows.forEach { row -> high.accumulateAndGet(row.seriesId) { a, b -> maxOf(a, b) } }
-    }
-
     override fun hasRegistry() = dao.any()
 
     override fun allMap() = dao.allMap()
@@ -131,25 +102,16 @@ internal class SeriesIdStore(
         rows.forEach { dao.insertIfAbsent(it.sourceId, it.slug, it.seriesId) }
     }
 
-    override fun moveSeries(moves: Map<Long, Long>) = inTransaction { moves.forEach { (from, to) -> dao.moveSeries(from, to) } }
-
-    override fun restoreLedgerIfEmpty(registry: List<SeriesRegistry>, map: List<SeriesMap>): Boolean {
+    override fun restoreLedgerIfEmpty(map: List<SeriesMap>): Boolean {
         var restored = false
-        inTransaction { restored = super.restoreLedgerIfEmpty(registry, map) }
+        inTransaction { restored = super.restoreLedgerIfEmpty(map) }
         return restored
-    }
-
-    override fun splitAllSeries() = inTransaction { super.splitAllSeries() }
-
-    private companion object {
-        const val UNSEEDED = -1L
     }
 }
 
-/** Los enlaces con AniList ([AnimeFuenteDao]) sobre la tabla [FichaRow]. Un enlace de una ficha que aún no tiene fila crea la ficha con un id nuevo. */
+/** Los enlaces con AniList ([AnimeFuenteDao]) sobre la tabla [FichaRow]. Un enlace de una ficha que aún no tiene fila crea la ficha con su id de ficha. */
 internal class AnimeFuenteStore(
     private val dao: FichaDao,
-    private val ids: SeriesIdDao,
     private val inTransaction: (() -> Unit) -> Unit
 ) : AnimeFuenteDao {
     override fun all() = dao.links()

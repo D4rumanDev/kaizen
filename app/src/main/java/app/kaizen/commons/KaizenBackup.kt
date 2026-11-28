@@ -40,8 +40,6 @@ object KaizenBackup {
     private const val PREFIX = "kaizen-backup-"
     const val KEEP_DAYS = 7
     private const val MAX_FILES = 30
-    private const val MAX_GROUPS = 20_000
-    private const val MAX_GROUP_SIZE = 30
 
     /** Con la última copia de hace menos de esto no toca otra: deja margen a que el trabajo diario llegue algo antes de 24 h. */
     private val DUE_AFTER = 20.hours // 20 horas

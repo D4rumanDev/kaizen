@@ -67,7 +67,7 @@ abstract class CacheDB : RoomDatabase() {
 
         /**
          * 15 → 16: se borran las tablas viejas que seguían en el fichero como copia de lo que había antes de mover a `user-db` los favoritos, los
-         * vistos y el libro de series (`SeriesRegistry`, `SeriesMap`, `SeriesRedirect`, `FavoriteAV1`, `Record`...). Los datos del usuario viven en `user-db`.
+         * vistos y el libro de series (`SeriesMap`, `SeriesRedirect`, `FavoriteAV1`, `Record`...). Los datos del usuario viven en `user-db`.
          * Se borra cualquier tabla que no sea de [DECLARED_TABLES] ni de SQLite, Android o Room.
          */
         val MIGRATION_15_16 = object : Migration(15, 16) {

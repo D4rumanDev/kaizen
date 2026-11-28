@@ -66,23 +66,18 @@ class FichaIdTest {
     }
 
     @Test
-    fun `una colision inyectada se detecta y se resuelve igual sea cual sea el orden`() {
+    fun `una colision inyectada se detecta`() {
         val fichas = listOf("a" to "uno", "b" to "dos", "c" to "tres")
         val collide: (String, String) -> Long = { f, s -> if (s == "uno" || s == "dos") 7L else FichaId.of(f, s) }
         assertEquals(listOf(("a" to "uno") to ("b" to "dos")), FichaId.collisions(fichas, collide))
-        val forward = FichaId.assign(fichas, collide)
-        val backward = FichaId.assign(fichas.reversed(), collide)
-        assertEquals(forward, backward)
-        assertEquals(3, forward.values.toSet().size)
-        assertEquals(7L, forward["a" to "uno"]) // la menor por (fuente, slug) conserva su id
-        assertTrue(forward.values.all { it > 0 })
+        // El orden de llegada no cambia lo detectado.
+        assertEquals(FichaId.collisions(fichas, collide), FichaId.collisions(fichas.reversed(), collide))
     }
 
     @Test
-    fun `sin colisiones assign devuelve el id puro`() {
+    fun `los vectores fijos no colisionan`() {
         val fichas = vectors.map { it.first to it.second }
         assertTrue(FichaId.collisions(fichas).isEmpty())
-        assertEquals(fichas.associateWith { FichaId.of(it.first, it.second) }, FichaId.assign(fichas))
     }
 
     @Test

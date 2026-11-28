@@ -37,7 +37,7 @@ abstract class UserDB : RoomDatabase() {
 
     private val seriesStore by lazy { app.kaizen.source.SeriesIdStore(fichaDao(), ::inTransaction) }
 
-    private val fuenteStore by lazy { app.kaizen.source.AnimeFuenteStore(fichaDao(), seriesStore, ::inTransaction) }
+    private val fuenteStore by lazy { app.kaizen.source.AnimeFuenteStore(fichaDao(), ::inTransaction) }
 
     /** El libro de series (qué ficha es de qué serie y qué ids se unieron). */
     fun seriesIdDao(): app.kaizen.source.SeriesIdDao = seriesStore

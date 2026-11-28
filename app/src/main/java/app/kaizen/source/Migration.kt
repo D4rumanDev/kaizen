@@ -64,7 +64,7 @@ object Migration {
         fun fichasOf(key: String): List<Pair<String, String>> = key.toLongOrNull()?.let { alive[it] }.orEmpty()
         fun smallest(fichas: Collection<Pair<String, String>>) = fichas.minBy { FichaId.of(it.first, it.second) }
 
-        // Grupos de unión: los que comparten una clave se funden (como `TitleRules.representative`).
+        // Grupos de unión: los que comparten una clave se funden (como hacía el formato antiguo).
         val parent = HashMap<String, String>()
         // Iterativo: una cadena larga de uniones en un fichero antiguo no desborda la pila.
         fun find(k: String): String {
@@ -168,7 +168,7 @@ object Migration {
         fun allKeys(): Set<String> = covers.keys + merges.flatten() + splits.flatMap { listOf(it.first, it.second) }
     }
 
-    /** El `titles.json` de la versión 2 (claves = ids de serie); cualquier otra cosa no da reglas. Mismas comprobaciones que `TitleRules.parse`. */
+    /** El `titles.json` de la versión 2 (claves = ids de serie); cualquier otra cosa no da reglas. Mismas comprobaciones que el lector antiguo. */
     private fun parseLegacy(text: String): Legacy {
         val none = Legacy(emptyMap(), emptyList(), emptyList())
         val json = runCatching { JSONObject(text) }.getOrNull() ?: return none

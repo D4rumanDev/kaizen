@@ -6,7 +6,6 @@ import androidx.test.runner.AndroidJUnit4
 import app.kaizen.pojos.av1.FavoriteAV1
 import app.kaizen.pojos.av1.Record
 import app.kaizen.source.SeriesMap
-import app.kaizen.source.SeriesRegistry
 import app.kaizen.source.UserRows
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -19,6 +18,10 @@ import org.junit.runner.RunWith
 /** Favoritos y vistos por serie: la consulta resuelve la ficha a su serie con el libro, y `followLedger` mantiene las filas al unir o separar series. */
 @RunWith(AndroidJUnit4::class)
 class FavoriteDaoTest {
+    private var lastId = 100L
+
+    private fun newId() = ++lastId
+
     private lateinit var db: UserDB
     private val ledger get() = db.seriesIdDao()
     private val rows: UserRows get() = db.userRowsDao()
@@ -31,7 +34,7 @@ class FavoriteDaoTest {
     @After
     fun close() = db.close()
 
-    private fun series(vararg fichas: Pair<String, String>): Long = ledger.newSeries(SeriesRegistry()).also { id ->
+    private fun series(vararg fichas: Pair<String, String>): Long = newId().also { id ->
         ledger.putMap(fichas.map { (source, slug) -> SeriesMap(source, slug, id) })
     }
 
@@ -72,7 +75,7 @@ class FavoriteDaoTest {
         favs.insertAll(listOf(fav("a", "animeav1", a), fav("a", "jkanime", b)))
         recs.insertAll(listOf(record(1.0, "a", "animeav1", a), record(1.0, "a", "jkanime", b), record(2.0, "a", "jkanime", b)))
 
-        ledger.moveSeries(mapOf(b to a))
+        ledger.putMap(ledger.allMap().filter { it.seriesId == b }.map { it.copy(seriesId = a) })
         rows.followLedger()
 
         assertEquals(1, favs.allRaw.size)
@@ -86,7 +89,7 @@ class FavoriteDaoTest {
         val joined = series("animeav1" to "a", "jkanime" to "a")
         val recs = db.recordAV1DAO()
         recs.insertAll(listOf(record(1.0, "a", "jkanime", joined)))
-        val own = ledger.newSeries(SeriesRegistry())
+        val own = newId()
         ledger.putMap(listOf(SeriesMap("jkanime", "a", own)))
 
         rows.followLedger()

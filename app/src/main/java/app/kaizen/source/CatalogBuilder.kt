@@ -53,7 +53,6 @@ object CatalogBuilder {
             all = { AnimeSources.all },
             scope = AppScope,
             retry = { ensureFresh() },
-            followMoves = SeriesLedger::followMoves,
             afterWrite = SeriesLedger::load,
             anilistLinks = ::appliedAnilistLinks,
             anilistStars = AnilistScores::byAnilistId,
@@ -226,8 +225,6 @@ internal class CatalogBuildCore(
     private val all: () -> List<AnimeSource>,
     private val scope: CoroutineScope,
     private val retry: suspend () -> Unit,
-    /** Pasa lo guardado por id de serie (progreso y reglas del usuario) de los ids absorbidos por una unión a los vigentes. */
-    private val followMoves: (Map<Long, Long>) -> Unit = {},
     /** Se llama al terminar de escribir el catálogo: los ids han podido cambiar. */
     private val afterWrite: () -> Unit = {},
     /** Los enlaces con AniList de las fichas (fuente, slug) → anime; sin ellos las series de distintas fuentes no se unen por anime. */
@@ -287,19 +284,14 @@ internal class CatalogBuildCore(
         val store = snapshots ?: return false
         if (dao.count() != 0 || ids.hasRegistry() || ids.allMap().isNotEmpty()) return false
         val snap = store.read()?.takeIf { it.usable(CatalogStateStore.RULES_VERSION) } ?: return false
-        // Las fotografías hechas antes de quitar las redirecciones las traen aparte: cada ficha toma el id vigente de su serie.
-        val moves = snap.redirects.orEmpty().associate { it.fromId to it.toId }
-        val map = snap.map.orEmpty().map { SeriesMap(it.sourceId, it.slug, moves.resolve(it.seriesId)) }
-        val registry = (map.map { it.seriesId } + moves.keys + moves.values + snap.entries.orEmpty().map { it.seriesId } +
-            snap.links.orEmpty().map { it.seriesId }).filter { it > 0 }.distinct().map { SeriesRegistry(it) }
+        val map = snap.map.orEmpty().map { SeriesMap(it.sourceId, it.slug, it.seriesId) }
         // Los ids (libro, en `user-db`) primero y el catálogo después, cada uno en su transacción: si el catálogo falla, el libro ya está y
         // el recorrido normal lo rehace con los mismos ids; al revés quedarían series del catálogo con ids que el libro no conoce.
         // Se vuelve a comprobar dentro de cada transacción: leer la fotografía tarda, y en ese rato otro hilo pudo dar un id nuevo
         // (un favorito o un capítulo visto recién marcado) que chocaría con los de la fotografía. Se mira el registro y no solo el
         // mapa: un id nuevo se escribe en el registro y, en otra sentencia, en el mapa.
         ensureIds()
-        if (!ids.restoreLedgerIfEmpty(registry, map)) return false
-        followMoves(moves)
+        if (!ids.restoreLedgerIfEmpty(map)) return false
         var done = false
         inTransaction {
             if (dao.count() != 0) return@inTransaction
@@ -563,6 +555,8 @@ internal class CatalogBuildCore(
         // Las fichas son únicas por (fuente, slug); entre una recién listada y una conservada gana la listada (va primero).
         val byKey = LinkedHashMap<Pair<String, String>, Pair<AnimeSource, SeriesSummary>>()
         for (item in items) byKey.putIfAbsent(item.first.id to item.second.slug, item)
+        // Dos fichas distintas con el mismo id (63 bits: ~4e-11 con 28 000 fichas, 0 en datos reales) acabarían en una serie: se avisa.
+        FichaId.collisions(byKey.keys).takeIf { it.isNotEmpty() }?.let { onError(IllegalStateException("colisión de ids de ficha: ${it.take(5)}")) }
         ensureIds()
         val linked = runCatchingCoop { anilistLinks() }.onFailure(onError).getOrDefault(emptyMap())
         // El agrupado es una función pura de las fichas, los enlaces con AniList y las decisiones del usuario: en todos los equipos sale igual. El id de cada serie

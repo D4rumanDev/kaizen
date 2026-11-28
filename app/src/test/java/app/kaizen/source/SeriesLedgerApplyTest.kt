@@ -13,14 +13,11 @@ class SeriesLedgerApplyTest {
         var putMapCalls = 0
         val registry = mutableSetOf<Long>()
 
-        override fun newSeries(registry: SeriesRegistry) = error("apply no reparte ids con contador")
-        override fun putRegistry(rows: List<SeriesRegistry>) { rows.forEach { registry += it.seriesId } }
         override fun hasRegistry() = registry.isNotEmpty()
         override fun allMap() = map.map { (key, id) -> SeriesMap(key.first, key.second, id) }
         override fun idOf(sourceId: String, slug: String) = map[sourceId to slug]
         override fun putMap(rows: List<SeriesMap>) { putMapCalls++; rows.forEach { map[it.sourceId to it.slug] = it.seriesId } }
         override fun putMapIfAbsent(rows: List<SeriesMap>) { rows.forEach { map.putIfAbsent(it.sourceId to it.slug, it.seriesId) } }
-        override fun moveSeries(moves: Map<Long, Long>) { map.replaceAll { _, id -> moves[id] ?: id } }
     }
 
     private class FakeRows(val events: MutableList<String>) : UserRows {
@@ -32,11 +29,6 @@ class SeriesLedgerApplyTest {
         override fun read() = stored
         override fun write(moves: Map<Long, Long>) { stored = moves }
         override fun clear() { stored = emptyMap() }
-    }
-
-    private class NoBackups : LedgerBackups {
-        override fun read(): LedgerBackup? = null
-        override fun write(backup: LedgerBackup) {}
     }
 
     private lateinit var dao: FakeDao
@@ -60,8 +52,6 @@ class SeriesLedgerApplyTest {
         SeriesLedger.dao = { dao }
         SeriesLedger.userRows = { FakeRows(events) }
         SeriesLedger.transaction = { events += "begin"; it(); events += "end" }
-        SeriesLedger.backups = NoBackups()
-        SeriesLedger.snapshotUsable = { false }
         SeriesLedger.progressFollow = { resolve -> resolver = resolve; events += "progress" }
     }
 
@@ -70,8 +60,6 @@ class SeriesLedgerApplyTest {
         SeriesLedger.dao = { app.kaizen.database.CacheDB.INSTANCE.seriesIdDao() }
         SeriesLedger.userRows = { app.kaizen.database.UserDB.INSTANCE.userRowsDao() }
         SeriesLedger.transaction = { app.kaizen.database.UserDB.INSTANCE.runInTransaction(it) }
-        SeriesLedger.backups = LedgerBackupFile
-        SeriesLedger.snapshotUsable = { CatalogSnapshotFile.read()?.usable(CatalogStateStore.RULES_VERSION) == true }
         SeriesLedger.progressFollow = { resolve -> app.kaizen.commons.KaizenProgress.rekey(resolve) }
         SeriesLedger.pendingProgress = PendingProgressFile
     }

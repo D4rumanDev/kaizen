@@ -5,7 +5,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.AndroidJUnit4
 import app.kaizen.pojos.av1.Record
 import app.kaizen.source.SeriesMap
-import app.kaizen.source.SeriesRegistry
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,6 +19,10 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class RecordDaoTest {
+    private var lastId = 100L
+
+    private fun newId() = ++lastId
+
     private lateinit var db: UserDB
     private val dao get() = db.recordAV1DAO()
 
@@ -27,9 +30,9 @@ class RecordDaoTest {
     fun open() {
         db = Room.inMemoryDatabaseBuilder(InstrumentationRegistry.getInstrumentation().targetContext, UserDB::class.java).allowMainThreadQueries().build()
         val ledger = db.seriesIdDao()
-        val series = ledger.newSeries(SeriesRegistry())
+        val series = newId()
         // «animeav1:a» y «jkanime:a» son la misma serie; «jkanime:solo» es otra.
-        ledger.putMap(listOf(SeriesMap("animeav1", "a", series), SeriesMap("jkanime", "a", series), SeriesMap("jkanime", "solo", ledger.newSeries(SeriesRegistry()))))
+        ledger.putMap(listOf(SeriesMap("animeav1", "a", series), SeriesMap("jkanime", "a", series), SeriesMap("jkanime", "solo", newId())))
     }
 
     @After

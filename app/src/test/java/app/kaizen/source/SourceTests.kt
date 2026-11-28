@@ -2426,13 +2426,10 @@ class CatalogBuildCoreTest {
         private var last = 0L
         val map = mutableMapOf<Pair<String, String>, Long>()
         val registered = mutableSetOf<Long>()
-        override fun newSeries(registry: SeriesRegistry) = (++last).also { registered += it }
-        override fun putRegistry(rows: List<SeriesRegistry>) { rows.forEach { registered += it.seriesId; last = maxOf(last, it.seriesId) } }
         override fun hasRegistry() = registered.isNotEmpty()
         override fun allMap() = map.map { (key, id) -> SeriesMap(key.first, key.second, id) }
         override fun idOf(sourceId: String, slug: String) = map[sourceId to slug]
         override fun putMap(rows: List<SeriesMap>) { rows.forEach { map[it.sourceId to it.slug] = it.seriesId } }
-        override fun moveSeries(moves: Map<Long, Long>) { map.replaceAll { _, id -> moves[id] ?: id } }
         override fun putMapIfAbsent(rows: List<SeriesMap>) { rows.forEach { map.putIfAbsent(it.sourceId to it.slug, it.seriesId) } }
     }
 
@@ -5077,7 +5074,7 @@ class FichaResueltaTest {
 /** La tabla única `Ficha`: el libro de ids y los enlaces con AniList sobre las mismas filas, sin perder nada de uno al escribir el otro. */
 class FichaStoreTest {
     /** `Ficha` en memoria, con la misma semántica que las consultas de [FichaDao]. */
-    private class FakeFichaDao(var high: Long? = null) : FichaDao() {
+    private class FakeFichaDao : FichaDao() {
         val rows = linkedMapOf<Pair<String, String>, FichaRow>()
 
         override fun allMap() = rows.values.map { SeriesMap(it.fuente, it.slug, it.seriesId) }
@@ -5085,8 +5082,6 @@ class FichaStoreTest {
         override fun idOf(fuente: String, slug: String) = rows[fuente to slug]?.seriesId
         override fun insertIfAbsent(fuente: String, slug: String, seriesId: Long) { rows.putIfAbsent(fuente to slug, FichaRow(fuente, slug, seriesId)) }
         override fun setSeries(fuente: String, slug: String, seriesId: Long) { rows[fuente to slug]?.let { rows[fuente to slug] = it.copy(seriesId = seriesId) } }
-        override fun moveSeries(fromId: Long, toId: Long) { rows.replaceAll { _, r -> if (r.seriesId == fromId) r.copy(seriesId = toId) else r } }
-        override fun highWater() = high ?: rows.values.map { it.seriesId }.maxOrNull()
 
         override fun links() = rows.values.filter { it.estado != null }.map { it.toLink() }
         override fun link(fuente: String, slug: String) = rows[fuente to slug]?.takeIf { it.estado != null }?.toLink()
@@ -5113,49 +5108,10 @@ class FichaStoreTest {
 
     private fun stores(dao: FakeFichaDao): Pair<SeriesIdStore, AnimeFuenteStore> {
         val ids = SeriesIdStore(dao, { it() })
-        return ids to AnimeFuenteStore(dao, ids) { it() }
+        return ids to AnimeFuenteStore(dao) { it() }
     }
 
     // ---- libro de ids ----
-    @Test
-    fun `los ids nuevos salen por encima del mayor que hay y no se repiten`() {
-        val dao = FakeFichaDao()
-        dao.insertIfAbsent("a", "x", 41)
-        val (ids, _) = stores(dao)
-        assertEquals(42L, ids.newSeries(SeriesRegistry()))
-        assertEquals(43L, ids.newSeries(SeriesRegistry()))
-    }
-
-    @Test
-    fun `un id que nombran las reglas del usuario no se reparte aunque ya no tenga ficha`() {
-        val dao = FakeFichaDao()
-        dao.insertIfAbsent("a", "x", 41)
-        val ids = SeriesIdStore(dao, { it() }, { 70L })
-        assertEquals(71L, ids.newSeries(SeriesRegistry()))
-    }
-
-    @Test
-    fun `unir series cambia el id de todas las fichas del id absorbido`() {
-        val dao = FakeFichaDao()
-        val (ids, _) = stores(dao)
-        ids.putMap(listOf(SeriesMap("a", "x", 5), SeriesMap("b", "x", 9), SeriesMap("c", "x", 9), SeriesMap("d", "x", 12)))
-        ids.moveSeries(mapOf(9L to 5L))
-        assertEquals(listOf(5L, 5L, 5L, 12L), ids.allMap().map { it.seriesId }.sorted())
-    }
-
-    @Test
-    fun `sin nada en la base el primer id es el 1`() {
-        val (ids, _) = stores(FakeFichaDao())
-        assertEquals(1L, ids.newSeries(SeriesRegistry()))
-    }
-
-    @Test
-    fun `dar de alta ids concretos sube el contador por encima de todos`() {
-        val (ids, _) = stores(FakeFichaDao())
-        ids.putRegistry(listOf(SeriesRegistry(10), SeriesRegistry(500), SeriesRegistry(20)))
-        assertEquals(501L, ids.newSeries(SeriesRegistry()))
-    }
-
     @Test
     fun `cambiar el id de una ficha no toca su enlace con AniList`() {
         val dao = FakeFichaDao()
@@ -5183,25 +5139,10 @@ class FichaStoreTest {
         val dao = FakeFichaDao()
         val (ids, _) = stores(dao)
         val map = listOf(SeriesMap("a", "1", 5), SeriesMap("b", "1", 9))
-        assertTrue(ids.restoreLedgerIfEmpty(listOf(SeriesRegistry(5), SeriesRegistry(9)), map))
+        assertTrue(ids.restoreLedgerIfEmpty(map))
         assertEquals(listOf(5L, 9L), ids.allMap().map { it.seriesId }.sorted())
-        assertFalse(ids.restoreLedgerIfEmpty(emptyList(), listOf(SeriesMap("c", "1", 1))))
+        assertFalse(ids.restoreLedgerIfEmpty(listOf(SeriesMap("c", "1", 1))))
         assertNull(ids.idOf("c", "1"))
-        assertEquals(10L, ids.newSeries(SeriesRegistry()))
-    }
-
-    @Test
-    fun `deshacer todas las uniones da id propio a cada ficha menos a la primera y conserva los enlaces`() {
-        val dao = FakeFichaDao()
-        val (ids, fuentes) = stores(dao)
-        ids.putMap(listOf(SeriesMap("a", "x", 5), SeriesMap("b", "x", 5), SeriesMap("c", "x", 5), SeriesMap("a", "solo", 6)))
-        fuentes.put(listOf(link("b", "x", 42)))
-        ids.splitAllSeries()
-        val byFicha = ids.allMap().associate { (it.sourceId to it.slug) to it.seriesId }
-        assertEquals(5L, byFicha["a" to "x"])
-        assertEquals(4, byFicha.values.toSet().size)
-        assertEquals(6L, byFicha["a" to "solo"])
-        assertEquals(42L, fuentes.get("b", "x")?.anilistId)
     }
 
     // ---- enlaces con AniList ----
@@ -5374,138 +5315,6 @@ class GenreNamesTest {
     }
 }
 
-// ===== LedgerBackupTest.kt =====
-/** La copia del libro de series: si la base se vacía, las fichas recuperan sus ids y las reglas del usuario siguen apuntando a lo mismo. */
-class LedgerBackupTest {
-    private open class FakeDao : SeriesIdDao {
-        var last = 0L
-        val registry = mutableSetOf<Long>()
-        val map = mutableMapOf<Pair<String, String>, Long>()
-
-        override fun newSeries(registry: SeriesRegistry): Long { last++; this.registry += last; return last }
-        override fun putRegistry(rows: List<SeriesRegistry>) { rows.forEach { last = maxOf(last, it.seriesId); registry += it.seriesId } }
-        override fun hasRegistry() = registry.isNotEmpty()
-        override fun allMap() = map.map { (key, id) -> SeriesMap(key.first, key.second, id) }
-        override fun idOf(sourceId: String, slug: String) = map[sourceId to slug]
-        override fun putMap(rows: List<SeriesMap>) { rows.forEach { map[it.sourceId to it.slug] = it.seriesId } }
-        override fun putMapIfAbsent(rows: List<SeriesMap>) { rows.forEach { map.putIfAbsent(it.sourceId to it.slug, it.seriesId) } }
-        override fun moveSeries(moves: Map<Long, Long>) { map.replaceAll { _, id -> moves[id] ?: id } }
-    }
-
-    private class FakeBackups(var stored: LedgerBackup? = null) : LedgerBackups {
-        var writes = 0
-        override fun read() = stored
-        override fun write(backup: LedgerBackup) { stored = backup; writes++ }
-    }
-
-    private lateinit var dao: FakeDao
-    private lateinit var backups: FakeBackups
-
-    private fun backup(vararg map: Triple<String, String, Long>, redirects: List<Pair<Long, Long>> = emptyList()) = LedgerBackup(
-        LedgerBackup.VERSION, 1L, map.map { SnapMap(it.first, it.second, it.third) }, redirects.map { SnapRedirect(it.first, it.second) }
-    )
-
-    @Before
-    fun setUp() {
-        dao = FakeDao()
-        backups = FakeBackups()
-        SeriesLedger.dao = { dao }
-        SeriesLedger.userRows = { NoUserRows }
-        SeriesLedger.transaction = { it() }
-        SeriesLedger.backups = backups
-        SeriesLedger.snapshotUsable = { false }
-    }
-
-    @After
-    fun tearDown() {
-        SeriesLedger.dao = { app.kaizen.database.CacheDB.INSTANCE.seriesIdDao() }
-        SeriesLedger.backups = LedgerBackupFile
-        SeriesLedger.snapshotUsable = { CatalogSnapshotFile.read()?.usable(CatalogStateStore.RULES_VERSION) == true }
-    }
-
-    @Test
-    fun `con el libro vacio la copia antigua ya no se restaura porque sus ids eran de contador`() {
-        backups.stored = backup(Triple("animeav1", "a", 5L), Triple("jkanime", "a", 5L), redirects = listOf(7L to 5L))
-
-        SeriesLedger.load()
-
-        assertNull(SeriesLedger.peek("animeav1", "a"))
-        assertTrue(dao.map.isEmpty())
-        // Una ficha nueva toma su id de ficha, no el siguiente de un contador.
-        assertEquals(FichaId.of("animeav1", "nueva"), SeriesLedger.idOf("animeav1", "nueva"))
-    }
-
-    @Test
-    fun `no toca nada si ya hay ids`() {
-        dao.map["animeav1" to "x"] = 1L
-        dao.registry += 1L
-        dao.last = 1L
-        backups.stored = backup(Triple("animeav1", "a", 5L))
-
-        SeriesLedger.load()
-
-        assertNull(SeriesLedger.peek("animeav1", "a"))
-        assertEquals(1L, SeriesLedger.peek("animeav1", "x"))
-    }
-
-    @Test
-    fun `con una fotografia del catalogo que se pueda usar la copia del libro no actua`() {
-        SeriesLedger.snapshotUsable = { true }
-        backups.stored = backup(Triple("animeav1", "a", 5L))
-
-        SeriesLedger.load()
-
-        assertNull(SeriesLedger.peek("animeav1", "a"))
-        assertFalse(dao.hasRegistry())
-    }
-
-    @Test
-    fun `si otro hilo da un id entre la comprobacion y la restauracion no se pisa nada`() {
-        // La primera comprobación (fuera de la transacción) ve el libro vacío; dentro de ella ya hay un id.
-        var calls = 0
-        val racing = object : FakeDao() {
-            override fun hasRegistry() = if (calls++ == 0) false else true
-        }
-        backups.stored = backup(Triple("animeav1", "a", 5L))
-
-        assertFalse(SeriesLedger.restoreBackupIfEmpty(racing))
-
-        assertTrue(racing.map.isEmpty())
-    }
-
-    @Test
-    fun `una copia dañada o de otra version no se usa`() {
-        backups.stored = LedgerBackup(LedgerBackup.VERSION, 1L, listOf(SnapMap("animeav1", "a", 0L)), null)
-        SeriesLedger.load()
-        assertFalse(dao.hasRegistry())
-
-        backups.stored = LedgerBackup(LedgerBackup.VERSION + 1, 1L, listOf(SnapMap("animeav1", "a", 5L)), null)
-        SeriesLedger.load()
-        assertFalse(dao.hasRegistry())
-
-        backups.stored = LedgerBackup(LedgerBackup.VERSION, 1L, emptyList(), null)
-        SeriesLedger.load()
-        assertFalse(dao.hasRegistry())
-    }
-
-    @Test
-    fun `guardar la copia lleva las fichas con su serie y un libro vacio no pisa la copia buena`() {
-        SeriesLedger.saveBackup()
-        assertEquals(0, backups.writes)
-
-        dao.map["animeav1" to "a"] = 3L
-        dao.map["jkanime" to "a"] = 3L
-        dao.registry += 3L
-        SeriesLedger.saveBackup()
-
-        val saved = backups.stored!!
-        assertEquals(1, backups.writes)
-        assertTrue(saved.usable())
-        assertEquals(setOf(Triple("animeav1", "a", 3L), Triple("jkanime", "a", 3L)), saved.map.orEmpty().map { Triple(it.sourceId, it.slug, it.seriesId) }.toSet())
-        assertTrue(saved.redirects.orEmpty().isEmpty())
-    }
-}
-
 // ===== LinkEvidenceTest.kt =====
 /** La regla de año que comparten el emparejado con AniList, la comprobación de enlaces y la unión entre fuentes. */
 class LinkEvidenceTest {
@@ -5598,7 +5407,7 @@ class MergeProposalsTest {
     fun `dos series con el mismo slug sin sufijos se proponen`() {
         val links = listOf(link(1, "av1", "one-piece"), link(2, "ag", "one-piece-anime"), link(3, "av1", "bleach"))
 
-        val proposals = MergeProposals.find(entries, links, TitleRules.EMPTY)
+        val proposals = MergeProposals.find(entries, links, FakeRules())
 
         assertEquals(1, proposals.size)
         assertEquals("1" to "2", proposals.single().first.key to proposals.single().second.key)
@@ -5609,8 +5418,8 @@ class MergeProposalsTest {
     fun `lo ya unido o separado por el usuario no se propone`() {
         val links = listOf(link(1, "av1", "one-piece"), link(2, "ag", "one-piece-tv"))
 
-        assertTrue(MergeProposals.find(entries, links, TitleRules.EMPTY.withMerge("1", "2")).isEmpty())
-        assertTrue(MergeProposals.find(entries, links, TitleRules.EMPTY.withSplit("1", "2")).isEmpty())
+        assertTrue(MergeProposals.find(entries, links, FakeRules(merged = mapOf("2" to "1"))).isEmpty())
+        assertTrue(MergeProposals.find(entries, links, FakeRules(splits = setOf("1" to "2"))).isEmpty())
     }
 
     @Test
@@ -5620,7 +5429,7 @@ class MergeProposalsTest {
             link(2, "ag", "one-piece-anime"), link(2, "jk", "one-piece")
         )
 
-        assertEquals(1, MergeProposals.find(entries, links, TitleRules.EMPTY).size)
+        assertEquals(1, MergeProposals.find(entries, links, FakeRules()).size)
     }
 
     @Test
@@ -5628,7 +5437,7 @@ class MergeProposalsTest {
         val three = entries + entry(4, "One Piece Z")
         val links = listOf(link(1, "av1", "x"), link(2, "ag", "x-anime"), link(4, "jk", "x-tv"))
 
-        val proposals = MergeProposals.find(three, links, TitleRules.EMPTY)
+        val proposals = MergeProposals.find(three, links, FakeRules())
 
         assertEquals(listOf("1" to "2", "1" to "4"), proposals.map { it.first.key to it.second.key })
     }
@@ -5642,7 +5451,7 @@ class MergeProposalsTest {
             link(2, "av1", "one-piece"), link(4, "jk", "one-piece-latino")
         )
 
-        val proposals = MergeProposals.find(all, links, TitleRules.EMPTY)
+        val proposals = MergeProposals.find(all, links, FakeRules())
 
         assertEquals(listOf("2" to "4"), proposals.map { it.first.key to it.second.key })
     }
@@ -5652,7 +5461,7 @@ class MergeProposalsTest {
         val links = listOf(link(1, "av1", "naruto"), link(1, "ag", "naruto-latino"), link(2, "av1", "one-piece"), link(3, "jk", "one-piece-latino"))
 
         assertTrue(MergeProposals.learnedSuffixes(links).isEmpty())
-        assertTrue(MergeProposals.find(entries, links, TitleRules.EMPTY).isEmpty())
+        assertTrue(MergeProposals.find(entries, links, FakeRules()).isEmpty())
     }
 
     @Test
@@ -5670,7 +5479,7 @@ class MergeProposalsTest {
         // La serie 2 coincide con la 1 por «a» y con la 3 por «b»: 1-2 y 2-3 salen del slug; 1-3 se infiere.
         val links = listOf(link(1, "av1", "a"), link(2, "ag", "a-tv"), link(2, "jk", "b-tv"), link(3, "av1", "b"))
 
-        val proposals = MergeProposals.find(entries, links, TitleRules.EMPTY)
+        val proposals = MergeProposals.find(entries, links, FakeRules())
 
         assertEquals(setOf("1" to "2", "2" to "3", "1" to "3"), proposals.map { it.first.key to it.second.key }.toSet())
         assertEquals("1" to "3", proposals.single { it.inferred }.let { it.first.key to it.second.key })
@@ -5691,7 +5500,7 @@ class MergeProposalsTest {
     fun `fichas del mismo sufijo en una misma serie no se proponen`() {
         val links = listOf(link(1, "av1", "one-piece"), link(1, "ag", "one-piece-anime"))
 
-        assertTrue(MergeProposals.find(entries, links, TitleRules.EMPTY).isEmpty())
+        assertTrue(MergeProposals.find(entries, links, FakeRules()).isEmpty())
     }
 }
 
@@ -5766,7 +5575,7 @@ class ScheduleDedupeTest {
     @Test
     fun `una serie unida que sale dos dias se queda en el mas temprano`() {
         val ids = mapOf(("a" to "shin-tennis") to 7L, ("b" to "shin-tennis-u17") to 7L)
-        val dedupe = SeriesDedupe(TitleRules.EMPTY, idOf = { source, slug -> ids[source to slug] })
+        val dedupe = SeriesDedupe(FakeRules(), idOf = { source, slug -> ids[source to slug] })
         val days = mapOf(
             5 to listOf(airing("shin-tennis-u17", "Shin Tennis U-17", "b")),
             2 to listOf(airing("shin-tennis", "Shin Tennis", "a"), airing("otra", "Otra serie", "a"))
@@ -5777,7 +5586,7 @@ class ScheduleDedupeTest {
 
     @Test
     fun `el mismo titulo en dos fuentes y dos dias sale una vez`() {
-        val dedupe = SeriesDedupe(TitleRules.EMPTY, idOf = { _, _ -> null })
+        val dedupe = SeriesDedupe(FakeRules(), idOf = { _, _ -> null })
         val days = mapOf(
             4 to listOf(airing("x-anime", "Kanata Kara", "b")),
             1 to listOf(airing("x", "Kanata Kara", "a"))
@@ -5788,7 +5597,7 @@ class ScheduleDedupeTest {
 
     @Test
     fun `dos fichas de una misma fuente sin unir se conservan`() {
-        val dedupe = SeriesDedupe(TitleRules.EMPTY, idOf = { _, _ -> null })
+        val dedupe = SeriesDedupe(FakeRules(), idOf = { _, _ -> null })
         val days = mapOf(3 to listOf(airing("serie", "Serie", "a"), airing("serie-movie", "Serie Movie", "a")))
 
         assertEquals(mapOf(3 to listOf("serie", "serie-movie")), run(days, dedupe))
@@ -5840,99 +5649,17 @@ class SeriesIdentityTest {
     }
 }
 
-// ===== SeriesIdsTest.kt =====
-/** Reparto de ids de serie: se conservan al reconstruir, y las uniones y separaciones los mueven sin perder ninguno. */
-class SeriesIdsTest {
-    private fun counter(start: Long = 100) = object {
-        var next = start
-        fun take() = next++
-    }
-
-    private fun group(vararg slugs: String) = slugs.map { it.substringBefore(':') to it.substringAfter(':') }
-
-    @Test
-    fun `una serie nueva recibe un id y una conocida lo conserva`() {
-        val ids = counter()
-        val known = mapOf(("av1" to "naruto") to 7L)
-
-        val result = SeriesIds.assign(listOf(group("av1:naruto"), group("av1:bleach")), known, ids::take)
-
-        assertEquals(listOf(7L, 100L), result.ids)
-        assertEquals(0, result.moves.size)
-    }
-
-    @Test
-    fun `fichas de varias fuentes con ids distintos se unen al mas bajo y el otro pasa a ser el mismo`() {
-        val known = mapOf(("av1" to "naruto") to 7L, ("jk" to "naruto-tv") to 9L)
-
-        val result = SeriesIds.assign(listOf(group("av1:naruto", "jk:naruto-tv")), known, counter()::take)
-
-        assertEquals(listOf(7L), result.ids)
-        assertEquals(mapOf(9L to 7L), result.moves)
-        assertEquals(setOf(7L), result.map.map { it.seriesId }.toSet())
-    }
-
-    @Test
-    fun `al separar una ficha se queda el id el grupo con mas fichas y la otra recibe uno nuevo`() {
-        val known = mapOf(("av1" to "a") to 7L, ("jk" to "a") to 7L, ("ag" to "a-especial") to 7L)
-
-        val result = SeriesIds.assign(listOf(group("av1:a", "jk:a"), group("ag:a-especial")), known, counter(50)::take)
-
-        assertEquals(listOf(7L, 50L), result.ids)
-    }
-
-    @Test
-    fun `tres ids en un grupo se unen al mas bajo`() {
-        val known = mapOf(("a" to "x") to 5L, ("b" to "x") to 7L, ("c" to "x") to 9L)
-
-        val result = SeriesIds.assign(listOf(group("a:x", "b:x", "c:x")), known, counter()::take)
-
-        assertEquals(listOf(5L), result.ids)
-        assertEquals(mapOf(7L to 5L, 9L to 5L), result.moves)
-    }
-
-    @Test
-    fun `un grupo vacio gasta un id y no escribe filas`() {
-        val result = SeriesIds.assign(listOf(emptyList()), emptyMap(), counter(40)::take)
-
-        assertEquals(listOf(40L), result.ids)
-        assertEquals(0, result.map.size)
-    }
-
-    @Test
-    fun `a igualdad de fichas y tamano se queda el id el primer grupo`() {
-        val known = mapOf(("a" to "x") to 5L, ("b" to "y") to 5L)
-
-        val result = SeriesIds.assign(listOf(group("a:x"), group("b:y")), known, counter(60)::take)
-
-        assertEquals(listOf(5L, 60L), result.ids)
-    }
-
-    @Test
-    fun `dos fichas de la misma fuente en un grupo comparten id`() {
-        val result = SeriesIds.assign(listOf(group("av1:a", "av1:a-2")), emptyMap(), counter()::take)
-
-        assertEquals(2, result.map.size)
-        assertEquals(1, result.map.map { it.seriesId }.toSet().size)
-        assertNotEquals(0L, result.ids.single())
-    }
-}
-
 // ===== SeriesLedgerTest.kt =====
 /** Los ids de serie en memoria: se dan una vez por ficha, resuelven uniones y se recargan de golpe. */
 class SeriesLedgerTest {
     private class FakeDao : SeriesIdDao {
-        var last = 0L
         val map = mutableMapOf<Pair<String, String>, Long>()
 
-        override fun newSeries(registry: SeriesRegistry) = ++last
-        override fun putRegistry(rows: List<SeriesRegistry>) { rows.forEach { last = maxOf(last, it.seriesId) } }
-        override fun hasRegistry() = last > 0
+        override fun hasRegistry() = map.isNotEmpty()
         override fun allMap() = map.map { (key, id) -> SeriesMap(key.first, key.second, id) }
         override fun idOf(sourceId: String, slug: String) = map[sourceId to slug]
         override fun putMap(rows: List<SeriesMap>) { rows.forEach { map[it.sourceId to it.slug] = it.seriesId } }
         override fun putMapIfAbsent(rows: List<SeriesMap>) { rows.forEach { map.putIfAbsent(it.sourceId to it.slug, it.seriesId) } }
-        override fun moveSeries(moves: Map<Long, Long>) { map.replaceAll { _, id -> moves[id] ?: id } }
     }
 
     private lateinit var dao: FakeDao
@@ -5977,8 +5704,9 @@ class SeriesLedgerTest {
     }
 
     @Test
-    fun `fichas distintas tienen ids distintos`() {
+    fun `fichas distintas tienen ids distintos y una ficha nueva toma su id de ficha`() {
         assertNotEquals(SeriesLedger.idOf("jk", "a"), SeriesLedger.idOf("ag", "a"))
+        assertEquals(FichaId.of("jk", "a"), SeriesLedger.idOf("jk", "a"))
     }
 
     @Test
@@ -5987,16 +5715,6 @@ class SeriesLedgerTest {
 
         assertEquals(77L, SeriesLedger.idOf("jk", "x"))
         assertEquals(77L, SeriesLedger.peek("jk", "x"))
-    }
-
-    @Test
-    fun `separar una ficha le da un id nuevo`() {
-        val joined = SeriesLedger.idOf("jk", "a")
-
-        val detached = SeriesLedger.detach("jk", "a")
-
-        assertNotEquals(joined, detached)
-        assertEquals(detached, SeriesLedger.peek("jk", "a"))
     }
 
     @Test
@@ -6024,82 +5742,12 @@ class SeriesLedgerTest {
     }
 
     @Test
-    fun `el indice por serie sigue a las altas y a las separaciones`() {
-        val id = SeriesLedger.idOf("jk", "a")
-        assertEquals(setOf("jk" to "a"), SeriesLedger.fichasOfKeys(listOf(id.toString())))
-
-        val detached = SeriesLedger.detach("jk", "a")
-
-        assertEquals(emptySet<Pair<String, String>>(), SeriesLedger.fichasOfKeys(listOf(id.toString())))
-        assertEquals(setOf("jk" to "a"), SeriesLedger.fichasOfKeys(listOf(detached.toString())))
-    }
-
-    @Test
     fun `seriesIdOf da cero sin id`() {
         assertEquals(0L, seriesIdOf("jk", "desconocida"))
         val id = SeriesLedger.idOf("jk", "conocida")
         assertEquals(id, seriesIdOf("jk", "conocida"))
     }
 
-    @Test
-    fun `deshacer las uniones da a cada ficha su id`() {
-        dao.map["av1" to "x"] = 5L
-        dao.map["jk" to "x"] = 5L
-        dao.map["ag" to "x-anime"] = 5L
-        dao.map["av1" to "otra"] = 8L
-        dao.last = 10L
-
-        SeriesLedger.splitAll()
-
-        assertEquals(4, dao.map.values.toSet().size)
-        assertEquals(5L, dao.map.getValue("ag" to "x-anime"))
-        assertEquals(dao.map.getValue("jk" to "x"), SeriesLedger.peek("jk", "x"))
-    }
-
-    @Test
-    fun `unir un grupo de fichas las deja en la serie de menor id, aunque alguna fuera nueva`() {
-        dao.map["av1" to "x"] = 5L
-        dao.map["jk" to "x"] = 7L
-        dao.map["ag" to "x"] = 9L
-        dao.last = 9L
-        SeriesLedger.load()
-
-        SeriesLedger.join(listOf(listOf("av1" to "x", "jk" to "x", "ag" to "x", "nueva" to "x"), listOf("solo" to "y")))
-
-        val ids = listOf("av1" to "x", "jk" to "x", "ag" to "x", "nueva" to "x").map { SeriesLedger.peek(it.first, it.second) }.toSet()
-        assertEquals(setOf(5L), ids)
-        assertNull(SeriesLedger.peek("solo", "y"))
-    }
-
-    @Test
-    fun `detachGroup deja las fichas del grupo juntas en una serie nueva y no toca el resto`() {
-        val a = SeriesLedger.idOf("av", "x")
-        SeriesLedger.join(listOf(listOf("av" to "x", "jk" to "x", "mc" to "x")))
-        val joined = SeriesLedger.peek("av", "x")
-        val group = SeriesLedger.detachGroup(listOf("jk" to "x", "mc" to "x", "zz" to "desconocida"))
-        assertTrue(group != null && group != joined)
-        assertEquals(group, SeriesLedger.peek("jk", "x"))
-        assertEquals(group, SeriesLedger.peek("mc", "x"))
-        assertEquals(joined, SeriesLedger.peek("av", "x"))
-        assertNull(SeriesLedger.peek("zz", "desconocida"))
-        assertNull(SeriesLedger.detachGroup(listOf("zz" to "otra")))
-        assertTrue(a > 0)
-    }
-
-    @Test
-    fun `al separar fichas su favorito se va con ellas a la serie nueva`() {
-        SeriesLedger.join(listOf(listOf("av" to "x", "jk" to "x")))
-        val moved = mutableListOf<Pair<List<Pair<String, String>>, Long>>()
-        SeriesLedger.userRows = {
-            object : UserRows {
-                override fun followLedger() {}
-                override fun moveFavorites(fichas: List<Pair<String, String>>, seriesId: Long) { moved += fichas to seriesId }
-            }
-        }
-        val id = SeriesLedger.detachGroup(listOf("jk" to "x"))
-        val single = SeriesLedger.detach("av", "x")
-        assertEquals(listOf(listOf("jk" to "x") to id, listOf("av" to "x") to single), moved)
-    }
 }
 
 // ===== SeriesMatchingTest.kt =====
@@ -6254,7 +5902,7 @@ class SeriesMatchingTest {
     @Test
     fun dedupeSameIdWithDifferentSlugIsDuplicate() {
         val ids = mapOf("a-slug" to 5L, "b-slug" to 5L)
-        val d = SeriesDedupe(TitleRules.EMPTY) { _, slug -> ids[slug] }
+        val d = SeriesDedupe(FakeRules()) { _, slug -> ids[slug] }
         assertTrue(d.isNew("a-slug", "Uno", "jkanime"))
         assertFalse(d.isNew("b-slug", "Otro", "animegratis"))
     }
@@ -6262,7 +5910,7 @@ class SeriesMatchingTest {
     @Test
     fun dedupeSameSlugSeparatedByTheUserIsNotDuplicate() {
         val ids = mapOf("jkanime" to "x" to 1L, "animegratis" to "x" to 2L)
-        val d = SeriesDedupe(TitleRules.EMPTY.withSplit("1", "2")) { source, slug -> ids[source to slug] }
+        val d = SeriesDedupe(FakeRules(splits = setOf("1" to "2"))) { source, slug -> ids[source to slug] }
         assertTrue(d.isNew("x", "X", "jkanime"))
         assertTrue(d.isNew("x", "X", "animegratis"))
     }
@@ -6275,41 +5923,10 @@ class SeriesMatchingTest {
         assertFalse(d.isNew("tokyo-ghoul-c", "Tokyo Ghoul", "animeflv", year = 2010))
     }
 
-    // ---- JoinRules.safeGroups: lo que una copia o una sincronización puede unir ----
-
-    private val shana = listOf("animeflv" to "shakugan-no-shana", "jkanime" to "shakugan-no-shana")
-    private val shingeki = listOf("animeflv" to "shingeki-no-kyojin", "jkanime" to "shingeki-no-kyojin")
-    private val ids = mapOf(shana[0] to 1L, shana[1] to 1L, shingeki[0] to 2L, shingeki[1] to 2L)
-
-    private fun guard(groups: List<List<Pair<String, String>>>, split: Set<Pair<Long, Long>> = emptySet(), anilist: Map<Pair<String, String>, Long> = emptyMap()) =
-        JoinRules.safeGroups(groups, { s, l -> ids[s to l] }, { a, b -> (a.toLong() to b.toLong()) in split || (b.toLong() to a.toLong()) in split }) { s, l -> anilist[s to l] }
-
-    @Test
-    fun joinGuardDropsAGroupThatJoinsTwoSeriesTheUserSeparated() {
-        assertEquals(emptyList<List<Pair<String, String>>>(), guard(listOf(shana + shingeki), split = setOf(1L to 2L)))
-        // Sin separación declarada, el grupo pasa.
-        assertEquals(listOf(shana + shingeki), guard(listOf(shana + shingeki)))
-    }
-
-    @Test
-    fun joinGuardDropsAGroupWithFichasLinkedToDifferentAnilistAnimes() {
-        val links = mapOf(shana[0] to 355L, shingeki[0] to 16498L)
-        assertEquals(emptyList<List<Pair<String, String>>>(), guard(listOf(shana + shingeki), anilist = links))
-    }
-
-    @Test
-    fun joinGuardKeepsGroupsWithTheSameOrNoAnilistLinkAndOnlyDropsTheBadOne() {
-        val links = mapOf(shana[0] to 355L, shana[1] to 355L, shingeki[0] to 16498L)
-        // Misma serie en dos fuentes con el mismo enlace, y una ficha sin enlace aún: se unen. El grupo mixto cae.
-        assertEquals(listOf(shana, shingeki), guard(listOf(shana, shingeki, shana + shingeki), anilist = links))
-        // Una ficha sin id en el libro no choca con ninguna separación.
-        assertEquals(listOf(listOf("animeflv" to "nueva", "jkanime" to "nueva")), guard(listOf(listOf("animeflv" to "nueva", "jkanime" to "nueva")), split = setOf(1L to 2L)))
-    }
-
     @Test
     fun catalogListingKeepsOneCardPerSeriesEvenWithTwoEntries() {
         // Dos entradas del catálogo para la misma temporada (una sin año): solo sale la primera, como en la lista de Mejores.
-        val keep = Catalog.newSeriesFilter(SeriesDedupe(TitleRules.EMPTY) { _, _ -> null })
+        val keep = Catalog.newSeriesFilter(SeriesDedupe(FakeRules()) { _, _ -> null })
         fun card(slug: String, name: String, source: String, year: Int?) =
             SeriesSummary(aid = 1, name = name, slug = slug, category = 1, source = source, score = 4.3, votes = 10, year = year)
         assertTrue(keep(card("shingeki-no-kyojin-season-3", "Shingeki no Kyojin Season 3", "jkanime", 2018)))
@@ -6317,7 +5934,7 @@ class SeriesMatchingTest {
         // Otra temporada distinta no se pierde.
         assertTrue(keep(card("shingeki-no-kyojin-season-2", "Shingeki no Kyojin Season 2", "jkanime", 2017)))
         // Cada lista empieza de cero: un filtro nuevo vuelve a dejar pasar la primera.
-        assertTrue(Catalog.newSeriesFilter(SeriesDedupe(TitleRules.EMPTY) { _, _ -> null })(card("shingeki-no-kyojin-season-3", "Shingeki no Kyojin Season 3", "jkanime", 2018)))
+        assertTrue(Catalog.newSeriesFilter(SeriesDedupe(FakeRules()) { _, _ -> null })(card("shingeki-no-kyojin-season-3", "Shingeki no Kyojin Season 3", "jkanime", 2018)))
     }
 
     @Test
@@ -6367,154 +5984,6 @@ class SeriesResolverTest {
     private fun summary(name: String, slug: String, source: String, year: Int? = null, score: Double? = null, votes: Int = 0) =
         SeriesSummary(1, name, slug, 1, source, score, votes, year)
 
-    private fun resolve(vararg items: Pair<AnimeSource, SeriesSummary>) = SeriesResolver.resolveSeries(items.toList())
-
-    @Test
-    fun `el mismo slug en dos fuentes solo es una serie si AniList lo confirma`() {
-        val a = jk to summary("Frieren", "frieren", "jkanime")
-        val b = ag to summary("Frieren", "frieren", "animegratis")
-        assertEquals(2, resolve(a, b).size)
-        val links = mapOf("jkanime" to "frieren" to 154587L, "animegratis" to "frieren" to 154587L)
-        val groups = SeriesResolver.resolveSeries(listOf(a, b), TitleRules.EMPTY, { s, slug -> links[s to slug] }, { _, _ -> null })
-        assertEquals(1, groups.size)
-        assertEquals(2, groups[0].size)
-    }
-
-    @Test
-    fun `el mismo slug con enlaces de AniList distintos son series distintas`() {
-        val links = mapOf("jkanime" to "x" to 1L, "animegratis" to "x" to 2L)
-        val groups = SeriesResolver.resolveSeries(
-            listOf(jk to summary("X", "x", "jkanime"), ag to summary("X", "x", "animegratis")), TitleRules.EMPTY, { s, slug -> links[s to slug] }, { _, _ -> null }
-        )
-        assertEquals(2, groups.size)
-    }
-
-    @Test
-    fun `una serie y su version latino se unen dentro de la misma fuente y no con otra fuente sin AniList`() {
-        val groups = resolve(
-            jk to summary("Naruto", "naruto", "jkanime", year = 2002),
-            jk to summary("Naruto Latino", "naruto-latino", "jkanime", year = 2002),
-            ag to summary("Naruto Castellano", "naruto-latino", "animegratis")
-        )
-        assertEquals(2, groups.size)
-        assertEquals(listOf(1, 2), groups.map { it.size }.sorted())
-    }
-
-    @Test
-    fun `la version latino con otro año es otra serie`() {
-        val groups = resolve(
-            jk to summary("Tokyo Ghoul", "tokyo-ghoul", "jkanime", year = 2014),
-            ag to summary("Tokyo Ghoul Latino", "tokyo-ghoul-latino", "animegratis", year = 2024)
-        )
-        assertEquals(2, groups.size)
-    }
-
-    @Test
-    fun `slugs distintos del mismo anime de AniList se unen y con el mismo titulo sin AniList no`() {
-        val a = jk to summary("Koori no Jouheki 2nd Season", "koori-no-jouheki-2nd-season", "jkanime", year = 2024)
-        val b = ag to summary("Koori no Jouheki 2nda Temporada", "koori-no-jouheki-2nda-temporada", "animegratis", year = 2024)
-        val links = mapOf("jkanime" to "koori-no-jouheki-2nd-season" to 77L, "animegratis" to "koori-no-jouheki-2nda-temporada" to 77L)
-        assertEquals(1, SeriesResolver.resolveSeries(listOf(a, b), TitleRules.EMPTY, { s, slug -> links[s to slug] }, { _, _ -> null }).size)
-        assertEquals(2, resolve(a, b).size)
-    }
-
-    @Test
-    fun `el mismo titulo con años distintos son series distintas`() {
-        val groups = resolve(
-            jk to summary("Tokyo Ghoul", "tokyo-ghoul-2010", "jkanime", year = 2010),
-            ag to summary("Tokyo Ghoul", "tokyo-ghoul-2020", "animegratis", year = 2020)
-        )
-        assertEquals(2, groups.size)
-    }
-
-    @Test
-    fun `un enlace de AniList no une fichas que el usuario separo`() {
-        val links = mapOf("jkanime" to "tg-a" to 5L, "animegratis" to "tg-b" to 5L)
-        val ids = mapOf("jkanime" to "tg-a" to 1L, "animegratis" to "tg-b" to 2L)
-        val groups = SeriesResolver.resolveSeries(
-            listOf(jk to summary("Tokyo Ghoul", "tg-a", "jkanime"), ag to summary("Tokyo Ghoul", "tg-b", "animegratis")),
-            TitleRules.EMPTY.withSplit("1", "2"), { s, slug -> links[s to slug] }, { s, slug -> ids[s to slug] }
-        )
-        assertEquals(2, groups.size)
-    }
-
-    @Test
-    fun `dos fichas de la misma fuente sin anime de AniList en comun no se unen`() {
-        val groups = resolve(
-            jk to summary("Serie X", "serie-x", "jkanime"),
-            jk to summary("Serie X", "serie-x-movie", "jkanime")
-        )
-        assertEquals(2, groups.size)
-    }
-
-    private fun sameAnilist(vararg items: Pair<AnimeSource, SeriesSummary>, anilist: Long = 7L, rules: TitleRules = TitleRules.EMPTY) =
-        SeriesResolver.resolveSeries(items.toList(), rules, { _, _ -> anilist }, { _, _ -> null })
-
-    @Test
-    fun `dos fichas de una misma fuente con el mismo anime de AniList y la misma forma se unen`() {
-        val groups = sameAnilist(jk to summary("Air", "air", "jkanime"), jk to summary("Air TV", "air-tv", "jkanime"), ag to summary("Air", "air", "animegratis"))
-        assertEquals(1, groups.size)
-        assertEquals(3, groups.single().size)
-    }
-
-    @Test
-    fun `la misma fuente con el mismo anime pero otro formato o temporada no se une`() {
-        assertEquals(2, sameAnilist(jk to summary("Baki", "grappler-baki", "jkanime"), jk to summary("Baki OVA", "grappler-baki-ova", "jkanime")).size)
-        assertEquals(2, sameAnilist(jk to summary("Retsuko", "aggressive-retsuko", "jkanime"), jk to summary("Retsuko 3", "aggressive-retsuko-3", "jkanime")).size)
-    }
-
-    @Test
-    fun `la misma fuente con el mismo anime no se une si los años no caben o el usuario las separo`() {
-        assertEquals(2, sameAnilist(jk to summary("Air", "air", "jkanime", year = 2005), jk to summary("Air TV", "air-tv", "jkanime", year = 2015)).size)
-        val ids = mapOf("jkanime" to "air" to 1L, "jkanime" to "air-tv" to 2L)
-        val groups = SeriesResolver.resolveSeries(
-            listOf(jk to summary("Air", "air", "jkanime"), jk to summary("Air TV", "air-tv", "jkanime")),
-            TitleRules.EMPTY.withSplit("1", "2"), { _, _ -> 7L }, { s, slug -> ids[s to slug] }
-        )
-        assertEquals(2, groups.size)
-    }
-
-    @Test
-    fun `JoinRules sameShape distingue formato y temporada del slug`() {
-        assertTrue(JoinRules.sameShape("air", "air-tv"))
-        assertTrue(JoinRules.sameShape("psycho-pass-movie", "psycho-pass-movie-1"))
-        assertFalse(JoinRules.sameShape("x", "x-especiales"))
-        assertFalse(JoinRules.sameShape("x", "x-2nd-season"))
-    }
-
-    @Test
-    fun `el orden del resultado es el de la primera aparicion`() {
-        val links = mapOf("jkanime" to "beta" to 9L, "animegratis" to "beta" to 9L)
-        val groups = SeriesResolver.resolveSeries(
-            listOf(
-                jk to summary("Beta", "beta", "jkanime"),
-                jk to summary("Alfa", "alfa", "jkanime"),
-                ag to summary("Beta", "beta", "animegratis")
-            ), TitleRules.EMPTY, { s, slug -> links[s to slug] }, { _, _ -> null }
-        )
-        assertEquals(listOf("beta", "alfa"), groups.map { it[0].second.slug })
-    }
-
-    @Test
-    fun `fichas con el mismo id de serie siguen unidas aunque su titulo ya no coincida`() {
-        val ids = mapOf("jkanime" to "frieren" to 5L, "animegratis" to "sousou-no-frieren" to 5L)
-        val groups = SeriesResolver.resolveSeries(
-            listOf(jk to summary("Frieren", "frieren", "jkanime"), ag to summary("Sousou no Frieren", "sousou-no-frieren", "animegratis")),
-            TitleRules.EMPTY
-        ) { source, slug -> ids[source to slug] }
-        assertEquals(1, groups.size)
-    }
-
-    @Test
-    fun `dos fichas de la misma fuente con el mismo id se unen`() {
-        val ids = mapOf("jkanime" to "a" to 5L, "jkanime" to "b" to 5L)
-        val groups = SeriesResolver.resolveSeries(
-            listOf(jk to summary("A", "a", "jkanime"), jk to summary("B", "b", "jkanime")), TitleRules.EMPTY
-        ) { source, slug -> ids[source to slug] }
-        assertEquals(1, groups.size)
-        assertEquals(2, groups.single().size)
-    }
-
     @Test
     fun `la entrada usa el nombre real y no el slug con espacios`() {
         val entry = SeriesResolver.entryOf(
@@ -6555,77 +6024,6 @@ class SeriesResolverTest {
         assertNull(entry.year)
     }
 
-    @Test
-    fun `dos fichas con el mismo slug que el usuario separo no se juntan`() {
-        val ids = mapOf("jkanime" to "one-piece" to 1L, "animegratis" to "one-piece" to 2L)
-        val rules = TitleRules.EMPTY.withSplit("1", "2")
-        val groups = SeriesResolver.resolveSeries(
-            listOf(jk to summary("One Piece", "one-piece", "jkanime"), ag to summary("One Piece", "one-piece", "animegratis")), rules
-        ) { source, slug -> ids[source to slug] }
-        assertEquals(2, groups.size)
-    }
-
-    @Test
-    fun `los grupos que comparten ids se unen en cadena`() {
-        // «a» tiene el id 1; «b» (mismo anime de AniList en dos fuentes) tiene el 1 y el 2; «c» tiene el 2: las tres son una serie.
-        val links = mapOf("jkanime" to "b" to 3L, "animegratis" to "b" to 3L)
-        val ids = mapOf(
-            "jkanime" to "a" to 1L, "jkanime" to "b" to 1L,
-            "animegratis" to "b" to 2L, "animegratis" to "c" to 2L
-        )
-        val groups = SeriesResolver.resolveSeries(
-            listOf(
-                jk to summary("Alfa", "a", "jkanime"), jk to summary("Beta", "b", "jkanime"),
-                ag to summary("Beta", "b", "animegratis"), ag to summary("Gamma", "c", "animegratis")
-            ),
-            TitleRules.EMPTY, { source, slug -> links[source to slug] }
-        ) { source, slug -> ids[source to slug] }
-        assertEquals(1, groups.size)
-        assertEquals(4, groups.single().size)
-    }
-
-    @Test
-    fun `el mismo slug con años conocidos y distintos son series distintas`() {
-        val groups = resolve(
-            jk to summary("Tokyo Ghoul", "tokyo-ghoul", "jkanime", year = 2010),
-            ag to summary("Tokyo Ghoul", "tokyo-ghoul", "animegratis", year = 2020)
-        )
-        assertEquals(2, groups.size)
-    }
-
-    private val mc = source("monoschinos")
-    private val va = source("verani")
-
-    @Test
-    fun `al reagrupar una ficha separada de un grupo unido por id y por titulo se queda sola`() {
-        // Cuatro fichas con el mismo nombre (así las reconstruye el catálogo guardado); tres comparten el id 7 y una se separó (id 9).
-        val ids = mapOf(
-            "jkanime" to "x-a" to 7L, "animegratis" to "x-b" to 7L, "monoschinos" to "x-c" to 7L, "verani" to "x-d" to 9L
-        )
-        val groups = SeriesResolver.resolveSeries(
-            listOf(
-                jk to summary("Shin Tennis", "x-a", "jkanime", year = 2024), ag to summary("Shin Tennis", "x-b", "animegratis", year = 2024),
-                mc to summary("Shin Tennis", "x-c", "monoschinos", year = 2024), va to summary("Shin Tennis", "x-d", "verani", year = 2024)
-            ),
-            TitleRules.EMPTY.withSplit("7", "9")
-        ) { source, slug -> ids[source to slug] }
-
-        assertEquals(listOf(3, 1), groups.map { it.size }.sortedDescending())
-        assertEquals("x-d", groups.single { it.size == 1 }.single().second.slug)
-    }
-
-    @Test
-    fun `el mismo anime de AniList con años de estreno que no caben juntos no une las fichas`() {
-        val links = mapOf("jkanime" to "fruits-basket" to 7L, "animegratis" to "fruits-basket-remake" to 7L)
-        fun groups(a: Int?, b: Int?) = SeriesResolver.resolveSeries(
-            listOf(jk to summary("Fruits Basket", "fruits-basket", "jkanime", year = a), ag to summary("Fruits Basket", "fruits-basket-remake", "animegratis", year = b)),
-            TitleRules.EMPTY, { s, slug -> links[s to slug] }, { _, _ -> null }
-        ).size
-        assertEquals(1, groups(2001, 2001))
-        assertEquals(1, groups(2001, 2002))
-        assertEquals(1, groups(null, 2019))
-        assertEquals(2, groups(2001, 2019))
-    }
 }
 
 // ===== SeriesSlugBaseTest.kt =====
@@ -6637,61 +6035,6 @@ class SeriesSlugBaseTest {
         assertEquals("-latino", SeriesMatch.slugBase("-latino"))
         assertEquals("x-latino", SeriesMatch.slugBase("x-latino-latino"))
         assertEquals("naruto-shippuden", SeriesMatch.slugBase("naruto-shippuden"))
-    }
-}
-
-// ===== SiblingFichasTest.kt =====
-/** Las uniones del usuario se ven en las fichas aunque el catálogo no tenga todas las fichas. */
-class SiblingFichasTest {
-    private val ids = mapOf(
-        ("jkanime" to "sasaki-pii-chan-2") to "4663",
-        ("monoschinos" to "sasaki-p-chan-2") to "4663",
-        ("animegratis" to "sasaki-pii-chan-2nda") to "4663",
-        ("animeav1" to "sasaki-to-pii-chan-2") to "6534",
-        ("jkanime" to "otra-serie") to "777"
-    )
-    private val keyOf = { source: String, slug: String -> ids[source to slug] }
-    private val fichasOf = { keys: Collection<String> -> ids.filterValues { it in keys }.keys }
-    private val rules = TitleRules.parse("""{"version":2,"merges":[["4663","6534"]]}""")
-
-    @Test
-    fun `una union entre dos ids junta todas las fichas de los dos`() {
-        assertEquals(
-            listOf("animegratis" to "sasaki-pii-chan-2nda", "jkanime" to "sasaki-pii-chan-2", "monoschinos" to "sasaki-p-chan-2"),
-            siblingFichas(rules, fichasOf, keyOf, "animeav1", "sasaki-to-pii-chan-2")
-        )
-    }
-
-    @Test
-    fun `desde cualquier ficha del grupo salen las demas y no ella misma`() {
-        val siblings = siblingFichas(rules, fichasOf, keyOf, "jkanime", "sasaki-pii-chan-2")
-        assertEquals(3, siblings.size)
-        assertFalse(("jkanime" to "sasaki-pii-chan-2") in siblings)
-    }
-
-    @Test
-    fun `el grupo de una clave incluye las unidas y ella misma`() {
-        assertEquals(setOf("4663", "6534"), rules.groupKeys("6534"))
-        assertEquals(setOf("777"), rules.groupKeys("777"))
-    }
-
-    @Test
-    fun `una serie sin uniones ni ids compartidos no tiene hermanas`() {
-        assertEquals(emptyList<Pair<String, String>>(), siblingFichas(rules, fichasOf, keyOf, "jkanime", "otra-serie"))
-    }
-
-    @Test
-    fun `una ficha sin id no tiene hermanas`() {
-        assertEquals(emptyList<Pair<String, String>>(), siblingFichas(rules, fichasOf, keyOf, "jkanime", "desconocida"))
-    }
-
-    @Test
-    fun `sin la union solo comparten las fichas con el mismo id`() {
-        val none = TitleRules.parse("""{"version":2,"merges":[]}""")
-        assertEquals(
-            listOf("animegratis" to "sasaki-pii-chan-2nda", "monoschinos" to "sasaki-p-chan-2"),
-            siblingFichas(none, fichasOf, keyOf, "jkanime", "sasaki-pii-chan-2")
-        )
     }
 }
 
@@ -7035,14 +6378,11 @@ class SourceStateDecodeTest {
 /** Libro de ids de serie en memoria para pruebas de código que lo consulta (`seriesIdOf`, `SeriesLedger.fichaKeysOf`). */
 internal object TestLedger {
     private class Dao(private val map: Map<Pair<String, String>, Long>) : SeriesIdDao {
-        override fun newSeries(registry: SeriesRegistry) = map.values.maxOrNull() ?: 0L
-        override fun putRegistry(rows: List<SeriesRegistry>) {}
         override fun hasRegistry() = map.isNotEmpty()
         override fun allMap() = map.map { (key, id) -> SeriesMap(key.first, key.second, id) }
         override fun idOf(sourceId: String, slug: String) = map[sourceId to slug]
         override fun putMap(rows: List<SeriesMap>) {}
         override fun putMapIfAbsent(rows: List<SeriesMap>) {}
-        override fun moveSeries(moves: Map<Long, Long>) {}
     }
 
     /** Carga el libro con estas fichas (fuente, slug) y sus ids. */
@@ -7055,313 +6395,6 @@ internal object TestLedger {
 
     /** Lo deja vacío, como al empezar: que una prueba no vea el libro de otra. */
     fun reset() = install()
-}
-
-// ===== TitleRulesTest.kt =====
-class TitleRulesTest {
-    @Test
-    fun mergedKeysShareTheRepresentativeAndTheirRules() {
-        val rules = TitleRules.EMPTY.withMerge("frieren", "sousou-no-frieren").withCover("frieren", "https://x.example/f.jpg")
-        assertEquals("frieren", rules.canonical("sousou-no-frieren"))
-        assertEquals("frieren", rules.canonical("frieren"))
-        assertEquals("https://x.example/f.jpg", rules.cover("sousou-no-frieren"))
-        assertEquals("otra", rules.canonical("otra"))
-    }
-
-    @Test
-    fun overlappingGroupsAreJoined() {
-        val rules = TitleRules.EMPTY.withMerge("a", "b").withMerge("c", "b").withMerge("d", "e")
-        assertEquals(rules.canonical("a"), rules.canonical("c"))
-        assertTrue(rules.canonical("a") != rules.canonical("d"))
-    }
-
-    @Test
-    fun splitsAreSymmetricAndFollowTheMergedGroup() {
-        val rules = TitleRules.EMPTY.withSplit("tokyo-ghoul", "tokyo-ghoul-re")
-        assertTrue(rules.isSplit("tokyo-ghoul", "tokyo-ghoul-re"))
-        assertTrue(rules.isSplit("tokyo-ghoul-re", "tokyo-ghoul"))
-        assertFalse(rules.isSplit("tokyo-ghoul", "otra"))
-        // Si una de las dos series se une a otra, la separación sigue valiendo para el grupo.
-        val joined = rules.withMerge("tokyo-ghoul-a", "tokyo-ghoul-re")
-        assertTrue(joined.isSplit("tokyo-ghoul", "tokyo-ghoul-a"))
-    }
-
-    @Test
-    fun mergingRemovesAnOldSplitBetweenThem() {
-        val rules = TitleRules.EMPTY.withSplit("a", "b").withMerge("a", "b")
-        assertFalse(rules.isSplit("a", "b"))
-        assertEquals(rules.canonical("a"), rules.canonical("b"))
-    }
-
-    @Test
-    fun splittingAMergedMemberTakesItOutOfTheGroup() {
-        val rules = TitleRules.EMPTY.withMerge("a", "b").withMerge("a", "c").withSplit("a", "b")
-        assertEquals("a", rules.canonical("c"))
-        assertEquals("b", rules.canonical("b"))
-        assertTrue(rules.isSplit("a", "b"))
-    }
-
-    @Test
-    fun withoutRemovesEveryRuleOfAKey() {
-        val rules = TitleRules.EMPTY.withCover("a", "https://x.example/a.jpg").withMerge("a", "b").withSplit("a", "z")
-            .without("a")
-        assertNull(rules.cover("a"))
-        assertEquals("b", rules.canonical("b"))
-        assertFalse(rules.isSplit("a", "z"))
-    }
-
-    @Test
-    fun coversMustBeHttps() {
-        val rules = TitleRules.EMPTY.withCover("a", "http://x.example/a.jpg").withCover("b", "file:///sdcard/a.jpg")
-        assertNull(rules.cover("a"))
-        assertNull(rules.cover("b"))
-    }
-
-    @Test
-    fun jsonRoundTripKeepsEverything() {
-        val rules = TitleRules.EMPTY.withCover("a", "https://x.example/a.jpg").withMerge("a", "b").withSplit("c", "d")
-        val back = TitleRules.parse(rules.toJson().toString())
-        assertEquals("https://x.example/a.jpg", back.cover("b"))
-        assertEquals("https://x.example/a.jpg", back.cover("a"))
-        assertEquals("a", back.canonical("b"))
-        assertTrue(back.isSplit("d", "c"))
-    }
-
-    @Test
-    fun parsingIgnoresWhatDoesNotFollowTheFormat() {
-        val text = """{"names":{"BAD KEY":"x","ok":"Bien","long":"${"x".repeat(300)}"},
-            "covers":{"ok":"http://no-https","bien":"https://x.example/c.jpg","../etc":"https://x.example/d.jpg"},
-            "merges":[["a"],["a","b"],"nope"],"splits":[["x","y"],["solo"]]}"""
-        val rules = TitleRules.parse(text)
-        assertNull(rules.cover("ok"))
-        assertEquals("https://x.example/c.jpg", rules.cover("bien"))
-        assertEquals("a", rules.canonical("b"))
-        assertTrue(rules.isSplit("y", "x"))
-        assertTrue(TitleRules.parse("no es json").isEmpty)
-        assertTrue(TitleRules.parse("{}").isEmpty)
-    }
-
-    @Test
-    fun fillFromKeepsOwnCoversAndAddsTheRest() {
-        val mine = TitleRules.EMPTY.withCover("a", "https://x.example/mio.jpg")
-        val other = TitleRules.EMPTY.withCover("a", "https://x.example/ajeno.jpg").withCover("b", "https://x.example/b.jpg").withMerge("c", "d").withSplit("e", "f")
-        val joined = mine.fillFrom(other)
-        assertEquals("https://x.example/mio.jpg", joined.cover("a"))
-        assertEquals("https://x.example/b.jpg", joined.cover("b"))
-        assertEquals(joined.canonical("c"), joined.canonical("d"))
-        assertTrue(joined.isSplit("f", "e"))
-    }
-
-    @Test
-    fun fillFromDoesNotAddASplitBetweenSeriesTheseRulesAlreadyJoin() {
-        val mine = TitleRules.EMPTY.withMerge("1", "2")
-        val joined = mine.fillFrom(TitleRules.EMPTY.withSplit("1", "2").withSplit("1", "3"))
-        assertEquals(false, joined.isSplit("1", "2"))
-        assertTrue(joined.isSplit("1", "3"))
-    }
-
-    @Test
-    fun fillFromTheSameCopyTwiceDoesNotRepeatItsMerges() {
-        // Cada importación o sincronización vuelve a traer las mismas uniones: no deben acumularse (el recuento subía 150 cada vez).
-        val copy = TitleRules.EMPTY.withMerge("11", "12").withMerge("13", "14")
-        val once = TitleRules.EMPTY.fillFrom(copy)
-        val thrice = once.fillFrom(copy).fillFrom(copy)
-        assertEquals(2, once.mergeCount())
-        assertEquals(2, thrice.mergeCount())
-        // Un grupo con las mismas claves en otro orden es la misma unión.
-        assertEquals(2, thrice.fillFrom(TitleRules.EMPTY.withMerge("12", "11")).mergeCount())
-        // Una unión distinta sí se suma.
-        assertEquals(3, thrice.fillFrom(TitleRules.EMPTY.withMerge("15", "16")).mergeCount())
-    }
-
-    @Test
-    fun parseCleansMergesRepeatedInAnInflatedFile() {
-        val inflated = """{"version":2,"merges":[["11","12"],["11","12"],["12","11"],["13","14"],["11","12"]]}"""
-        val rules = TitleRules.parse(inflated)
-        assertEquals(2, rules.mergeCount())
-        assertEquals(rules.canonical("11"), rules.canonical("12"))
-        assertEquals(rules.canonical("13"), rules.canonical("14"))
-    }
-
-    @Test
-    fun followLedgerMovesAbsorbedIdsWithoutTouchingTheRest() {
-        // Lo que hace UserTitles.followLedger sobre las reglas: remapKey de cada id absorbido a su serie vigente.
-        val rules = TitleRules.EMPTY.withCover("5", "https://x.example/cinco.jpg").withSplit("5", "9").withSplit("7", "9")
-        val live = mapOf(5L to 2L)
-        val moved = rules.idKeys().mapNotNull { key -> key.toLong().let { id -> (live[id] ?: id).takeIf { it != id }?.let { key to it.toString() } } }
-        val next = moved.fold(rules) { acc, (old, to) -> acc.remapKey(old, listOf(to)) }
-        assertEquals("https://x.example/cinco.jpg", next.cover("2"))
-        assertTrue(next.isSplit("2", "9"))
-        assertTrue(next.isSplit("7", "9"))
-        assertEquals(false, next.idKeys().contains("5"))
-    }
-
-    @Test
-    fun remapKeyDoesNotLeaveASplitOfASeriesWithItself() {
-        // 5 estaba separado de 2 y 5 se absorbió en 2: no queda la pareja (2, 2).
-        val next = TitleRules.EMPTY.withSplit("5", "2").withSplit("5", "9").remapKey("5", listOf("2"))
-        assertEquals(false, next.isSplit("2", "2"))
-        assertTrue(next.isSplit("2", "9"))
-        assertEquals(1, next.splitCount())
-    }
-
-    @Test
-    fun remapKeyMovesCoverAndJoinsTheSeriesThatSharedTheKey() {
-        val rules = TitleRules.EMPTY.withCover("naruto", "https://x.example/n.jpg").remapKey("naruto", listOf("7", "9"))
-        assertEquals("https://x.example/n.jpg", rules.cover("7"))
-        assertEquals(rules.canonical("7"), rules.canonical("9"))
-    }
-
-    @Test
-    fun remapKeyKeepsSplitsAndIgnoresUnknownKeys() {
-        val rules = TitleRules.EMPTY.withSplit("naruto", "bleach")
-        assertEquals(true, rules.remapKey("naruto", listOf("7")).isSplit("7", "bleach"))
-        assertEquals(rules.splitCount(), rules.remapKey("otra", listOf("1")).splitCount())
-    }
-
-    @Test
-    fun translateIdsMapsAllKeysAtOnceAndDropsTheUnknown() {
-        val rules = TitleRules.EMPTY.withCover("5", "https://x.example/cinco.jpg").withCover("9", "https://x.example/nueve.jpg").withSplit("5", "9").withCover("sin-id", "https://x.example/legacy.jpg")
-
-        val result = rules.translateIds { mapOf("5" to listOf("9"), "9" to listOf("12")).getValue(it) }
-
-        // 5 -> 9 y 9 -> 12 a la vez: el 9 que sale del 5 no se vuelve a traducir.
-        assertEquals("https://x.example/cinco.jpg", result.cover("9"))
-        assertEquals("https://x.example/nueve.jpg", result.cover("12"))
-        assertTrue(result.isSplit("9", "12"))
-        assertEquals("https://x.example/legacy.jpg", result.cover("sin-id"))
-        assertEquals(setOf("9", "12"), result.idKeys())
-    }
-
-    @Test
-    fun translateIdsKeepsTheCoverOfTheLowestIdWhenTwoIdsShareFichas() {
-        // 9 se unió a 5 (el más bajo sobrevive): en la copia los dos llevan las mismas fichas.
-        val rules = TitleRules.EMPTY.withCover("9", "https://x/viejo.jpg").withCover("5", "https://x/vigente.jpg")
-
-        val result = rules.translateIds { listOf("100") }
-
-        assertEquals("https://x/vigente.jpg", result.cover("100"))
-    }
-
-    @Test
-    fun translateIdsDropsKeysTheCopyDoesNotExplain() {
-        val result = TitleRules.EMPTY.withCover("5", "https://x.example/cinco.jpg").translateIds { null }
-        assertTrue(result.isEmpty)
-    }
-
-    @Test
-    fun digitKeysAreIds() {
-        val rules = TitleRules.parse("""{"version":2,"covers":{"86":"https://x.example/u.jpg"}}""")
-
-        assertEquals(setOf("86"), rules.idKeys())
-    }
-
-    @Test
-    fun withoutMergesKeepsCoversAndSplits() {
-        val rules = TitleRules.EMPTY.withCover("1", "https://x.example/uno.jpg").withMerge("1", "2").withSplit("1", "3").withoutMerges()
-
-        assertEquals("https://x.example/uno.jpg", rules.cover("1"))
-        assertEquals(false, rules.canonical("1") == rules.canonical("2"))
-        assertTrue(rules.isSplit("1", "3"))
-    }
-}
-
-// ===== UserTitlesExportTest.kt =====
-/** La copia lleva las fichas de cada id que nombran las reglas; un id sin ninguna ficha (absorbido o muerto) no lleva nada. */
-class UserTitlesExportTest {
-    private class FakeDao : SeriesIdDao {
-        val map = mutableMapOf<Pair<String, String>, Long>()
-
-        override fun newSeries(registry: SeriesRegistry) = 0L
-        override fun putRegistry(rows: List<SeriesRegistry>) {}
-        override fun hasRegistry() = true
-        override fun allMap() = map.map { (key, id) -> SeriesMap(key.first, key.second, id) }
-        override fun idOf(sourceId: String, slug: String) = map[sourceId to slug]
-        override fun putMap(rows: List<SeriesMap>) {}
-        override fun putMapIfAbsent(rows: List<SeriesMap>) {}
-        override fun moveSeries(moves: Map<Long, Long>) {}
-    }
-
-    @Before
-    fun setUp() {
-        val dao = FakeDao().apply {
-            map["animeav1" to "x"] = 5L
-            map["jkanime" to "x"] = 5L
-            map["animeav1" to "otra"] = 8L
-        }
-        SeriesLedger.dao = { dao }
-        SeriesLedger.userRows = { NoUserRows }
-        SeriesLedger.transaction = { it() }
-        SeriesLedger.load()
-    }
-
-    @After
-    fun tearDown() {
-        SeriesLedger.dao = { app.kaizen.database.CacheDB.INSTANCE.seriesIdDao() }
-    }
-
-    private fun members(fichas: org.json.JSONObject, key: String) =
-        (0 until fichas.getJSONArray(key).length()).map { fichas.getJSONArray(key).getJSONArray(it).let { f -> f.getString(0) to f.getString(1) } }
-
-    @Test
-    fun `cada id lleva las fichas de su serie y el que no tiene ninguna se omite`() {
-        val fichas = UserTitles.fichasByKey(listOf("5", "9", "8"))
-
-        assertEquals(listOf("animeav1" to "x", "jkanime" to "x"), members(fichas, "5"))
-        assertFalse(fichas.has("9"))
-        assertEquals(listOf("animeav1" to "otra"), members(fichas, "8"))
-    }
-
-    @Test
-    fun `un id sin ninguna ficha se omite`() {
-        assertFalse(UserTitles.fichasByKey(listOf("77")).has("77"))
-    }
-}
-
-// ===== UserTitlesMatchingTest.kt =====
-/** Las reglas del usuario (titles.json) mandan sobre las reglas automáticas de «misma serie». */
-class UserTitlesMatchingTest {
-    private fun summary(aid: Int, name: String, slug: String, source: String) = SeriesSummary(aid, name, slug, 1, source)
-
-    // Los ids de serie de cada ficha, por slug: las reglas del usuario hablan de ids.
-    private val ids = mapOf("sousou-no-frieren" to 1L, "frieren" to 2L, "tokyo-ghoul" to 3L, "tokyo-ghoul-otro" to 4L, "serie-z" to 5L, "serie-z-alt" to 6L)
-
-    private fun resolve(rules: TitleRules, vararg items: SeriesSummary) =
-        SeriesResolver.resolveSeries(items.map { EmptySourceWithId(it.source) to it }, rules) { _, slug -> ids[slug] }
-
-    private class EmptySourceWithId(override val id: String) : AnimeSource by EmptySource
-
-    @Test
-    fun mergeJoinsSeriesWithDifferentTitles() {
-        val a = summary(1, "Sousou no Frieren", "sousou-no-frieren", "jkanime")
-        val b = summary(2, "Frieren", "frieren", "animegratis")
-        assertEquals(2, resolve(TitleRules.EMPTY, a, b).size)
-        val joined = resolve(TitleRules.EMPTY.withMerge("2", "1"), a, b)
-        assertEquals(1, joined.size)
-        assertEquals(2, joined.single().size)
-    }
-
-    @Test
-    fun splitKeepsApartSeriesWithTheSameTitle() {
-        val a = summary(1, "Tokyo Ghoul", "tokyo-ghoul", "jkanime")
-        val b = summary(2, "Tokyo Ghoul", "tokyo-ghoul-otro", "animegratis")
-        // Las dos fichas son el mismo anime de AniList: se unen, salvo que el usuario las separara.
-        fun withAnilist(rules: TitleRules) = SeriesResolver.resolveSeries(
-            listOf(a, b).map { EmptySourceWithId(it.source) to it }, rules, { _, _ -> 9L }, { _, slug -> ids[slug] })
-        assertEquals(1, withAnilist(TitleRules.EMPTY).size)
-        assertEquals(2, withAnilist(TitleRules.EMPTY.withSplit("3", "4")).size)
-    }
-
-    @Test
-    fun dedupeFollowsMergesAndSplits() {
-        val merged = SeriesDedupe(TitleRules.EMPTY.withMerge("2", "1")) { _, slug -> ids[slug] }
-        assertTrue(merged.isNew("frieren", "Frieren", "animegratis"))
-        assertFalse(merged.isNew("sousou-no-frieren", "Sousou no Frieren", "jkanime"))
-
-        val split = SeriesDedupe(TitleRules.EMPTY.withSplit("5", "6")) { _, slug -> ids[slug] }
-        assertTrue(split.isNew("serie-z", "Serie Z", "jkanime"))
-        assertTrue(split.isNew("serie-z-alt", "Serie Z", "animegratis")) // mismo título en otra fuente, pero separadas
-    }
 }
 
 // ===== WebFichaEsquemaTest.kt =====
@@ -8298,4 +7331,11 @@ class AniSkipTest {
         // El MAL de la web cambia entre dos comprobaciones: el resultado cambia (no quedó guardado el anterior).
         assertTrue(AnilistLinkCheck.inconsistent(listOf(auto), titles, { _, _ -> 77L }) { full }.isEmpty())
     }
+}
+
+// ===== FakeRules.kt =====
+/** Decisiones del usuario sobre series para las pruebas de los listados: [merged] (clave → clave a la que se une) y [splits] (pares de claves separadas). */
+internal class FakeRules(private val merged: Map<String, String> = emptyMap(), private val splits: Set<Pair<String, String>> = emptySet()) : SeriesRules {
+    override fun canonical(key: String) = merged[key] ?: key
+    override fun isSplit(a: String, b: String) = (canonical(a) to canonical(b)) in splits || (canonical(b) to canonical(a)) in splits
 }

@@ -16,7 +16,6 @@ object FichaId {
     const val HEX_LENGTH = 16
 
     /** Carácter que se añade al slug para desempatar una colisión (muy improbable: ~2e-11 con 28 000 fichas). */
-    private const val SALT = "\u0001"
 
     fun of(fuente: String, slug: String): Long {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -46,25 +45,6 @@ object FichaId {
         for (group in fichas.distinct().sortedWith(ORDER).groupBy { idOf(it.first, it.second) }.values.filter { it.size > 1 })
             for (i in 1 until group.size) result += group[0] to group[i]
         return result.sortedWith(compareBy({ it.first.first }, { it.first.second }, { it.second.first }, { it.second.second }))
-    }
-
-    /**
-     * El id de cada ficha. Si dos fichas chocan, la menor por (fuente, slug) conserva el suyo y las demás reciben el de su slug con la sal
-     * añadida las veces que haga falta: el resultado no depende del orden en que lleguen las fichas.
-     */
-    fun assign(fichas: Collection<Pair<String, String>>, idOf: (String, String) -> Long = ::of): Map<Pair<String, String>, Long> {
-        val taken = HashSet<Long>()
-        val result = LinkedHashMap<Pair<String, String>, Long>()
-        for (ficha in fichas.distinct().sortedWith(ORDER)) {
-            var salted = ficha.second
-            var id = idOf(ficha.first, salted)
-            while (!taken.add(id)) {
-                salted += SALT
-                id = idOf(ficha.first, salted)
-            }
-            result[ficha] = id
-        }
-        return result
     }
 
     private val ORDER = compareBy<Pair<String, String>>({ it.first }, { it.second })

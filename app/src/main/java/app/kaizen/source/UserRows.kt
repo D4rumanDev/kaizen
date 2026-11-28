@@ -16,11 +16,6 @@ interface UserRows {
      */
     fun followLedger()
 
-    /**
-     * Al separar fichas de su serie, el favorito que guardó una de ellas (la fila nombra su fuente y su slug) se va con ella a la serie nueva [seriesId]:
-     * hay una fila por serie, así que si no se mueve a mano la serie de la que salió se queda con ella y la nueva se queda sin favorito.
-     */
-    fun moveFavorites(fichas: List<Pair<String, String>>, seriesId: Long) {}
 }
 
 /** Sin filas del usuario que seguir (pruebas del libro y del catálogo sin base de datos). */
@@ -45,14 +40,6 @@ abstract class UserRowsDao : UserRows {
         "UPDATE OR IGNORE FavoriteAV1 SET seriesId = (SELECT m.seriesId FROM Ficha m WHERE m.fuente = FavoriteAV1.source AND m.slug = FavoriteAV1.slug) WHERE seriesId < 0"
     )
     abstract fun landFavorites()
-
-    @Query("UPDATE OR IGNORE FavoriteAV1 SET seriesId = :seriesId WHERE source = :source AND slug = :slug")
-    abstract fun moveFavorite(source: String, slug: String, seriesId: Long): Int
-
-    override fun moveFavorites(fichas: List<Pair<String, String>>, seriesId: Long) {
-        // Un favorito por serie: solo uno de los de las fichas puede quedarse con el id nuevo.
-        for ((source, slug) in fichas) if (moveFavorite(source, slug, seriesId) > 0) break
-    }
 
     /** Favoritos aparcados que no pudieron entrar en su serie nueva porque ya tiene otro: al borrarse se anotan (con su categoría) para poder recuperarlos. */
     @Query("SELECT source || ':' || slug || ' (' || category || ')' FROM FavoriteAV1 WHERE seriesId < 0")
