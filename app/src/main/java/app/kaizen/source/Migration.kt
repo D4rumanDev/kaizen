@@ -43,8 +43,8 @@ class MigrationPlan(
  * escribe nada; quien la use hace la escritura aparte, en una sola transacción (ver el plan, T015).
  *  - cada separación de ids pasa a *separar* todas las fichas de un lado con todas las del otro (extendida al grupo unido de cada lado,
  *    como hacía `isSplit`); si las dos series estaban unidas, no se escribe;
- *  - cada grupo de unión (sin repetidos, fundidos los que comparten una serie) pasa a *unir* encadenado por la ficha menor con todas las
- *    fichas de las series del grupo, para que lo que el usuario unió siga unido aunque lo mantuviera la memoria;
+ *  - cada grupo de unión (sin repetidos, fundidos los que comparten una serie) pasa a *unir* encadenado por la ficha menor entre las partes
+ *    dominantes de sus series (la que ya forman sus fichas sin memoria): la unión del usuario no trae consigo lo que solo la memoria mezcló;
  *  - cada portada pasa a *portada* de la ficha menor de su serie;
  *  - las reglas sin ninguna ficha viva (series que ya no existen, claves del formato 1) van a [MigrationPlan.orphanRules] y no se aplican.
  */
@@ -78,16 +78,6 @@ object Migration {
             result = result.with(Decision(kind, FichaId.of(a.first, a.second), b?.let { FichaId.of(it.first, it.second) }, value, now, BY, Decision.State.SET))
         }
 
-        for (members in components.values) {
-            val fichas = groupFichas(members.first())
-            if (members.count { fichasOf(it).isNotEmpty() } < 2) {
-                orphans += "union:" + members.sorted().joinToString(",")
-                continue
-            }
-            val head = smallest(fichas)
-            for (other in fichas) if (other != head) add(Decision.Kind.UNIR, head, other)
-        }
-
         for ((x, y) in rules.splits) {
             val fx = groupFichas(x)
             val fy = groupFichas(y)
@@ -103,8 +93,29 @@ object Migration {
             if (own.isEmpty()) orphans += "portada:$key" else add(Decision.Kind.PORTADA, smallest(own), null, url)
         }
 
-        // Las series nuevas: el agrupado puro sobre las fichas de siempre, con las decisiones recién traducidas.
+        // Las uniones del usuario van entre series, pero la memoria del libro antiguo pudo haber mezclado en una serie fichas de animes distintos. Unir
+        // «todas las fichas de cada serie» reintroduciría esa mezcla: cada serie se representa por la parte que ya forma con sus propias fichas
+        // (agrupado con las separaciones y sin uniones) y que tiene más de ellas; lo que quede fuera se informa en [MigrationPlan.dropped].
         val all = alive.values.flatten().distinct().map { FichaInput(it.first, it.second, yearOf(it.first, it.second)) }
+        val base = Partition.of(all, links, result)
+        val baseGroup = HashMap<Pair<String, String>, Int>(all.size * 2).also { map -> base.forEachIndexed { i, g -> g.forEach { map[it.fuente to it.slug] = i } } }
+        fun dominant(fichas: List<Pair<String, String>>): Pair<String, String> {
+            val counts = fichas.groupingBy { baseGroup.getValue(it) }.eachCount()
+            val best = counts.entries.sortedWith(compareByDescending<Map.Entry<Int, Int>> { it.value }.thenBy { base[it.key].first().let { f -> FichaId.of(f.fuente, f.slug) } }).first().key
+            return base[best].first().let { it.fuente to it.slug }
+        }
+        for (members in components.values) {
+            val reps = members.filter { fichasOf(it).isNotEmpty() }.map { dominant(fichasOf(it)) }.distinct()
+            if (members.count { fichasOf(it).isNotEmpty() } < 2) {
+                orphans += "union:" + members.sorted().joinToString(",")
+                continue
+            }
+            if (reps.size < 2) continue // las series del grupo ya forman una sola sin la regla
+            val head = smallest(reps)
+            for (other in reps) if (other != head) add(Decision.Kind.UNIR, head, other)
+        }
+
+        // Las series nuevas: el agrupado puro sobre las fichas de siempre, con las decisiones recién traducidas.
         val groups = Partition.of(all, links, result)
         val newId = HashMap<Pair<String, String>, Long>(all.size * 2)
         val groupOf = HashMap<Pair<String, String>, Int>(all.size * 2)

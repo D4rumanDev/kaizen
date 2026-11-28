@@ -31,18 +31,34 @@ class MigrationTest {
 
     private fun legacy(text: String = titles) = LegacyState(text, bySeries, favorites = 303, records = 6765)
 
-    private fun plan(text: String = titles) = Migration.plan(legacy(text), { _, _ -> null }, now)
+    // Las dos fichas de la serie 1 comparten anime de AniList (respaldo); las de la serie 5 no.
+    private val backed: (String, String) -> Long? = { _, s -> if (s == "x1") 77L else null }
+
+    private fun plan(text: String = titles) = Migration.plan(legacy(text), backed, now)
 
     @Test
-    fun `las uniones se cuentan sin repetidos y se encadenan por la ficha menor`() {
+    fun `las uniones se cuentan sin repetidos y unen la parte dominante de cada serie`() {
         val p = plan()
         val unir = p.decisions.active().filter { it.kind == Decision.Kind.UNIR }
-        // La serie 1 (2 fichas) y la 2 (1 ficha): 3 fichas, 2 uniones desde la menor.
-        assertEquals(2, unir.size)
-        val smallest = listOf(fid("a", "x1"), fid("b", "x1"), fid("a", "y")).min()
-        assertTrue(unir.all { it.a == smallest || it.b == smallest })
+        // Serie 1 (sus dos fichas ya forman un grupo por AniList) y serie 2: una union entre sus fichas menores.
+        assertEquals(1, unir.size)
+        assertEquals(setOf(minOf(fid("a", "x1"), fid("b", "x1")), fid("a", "y")), setOf(unir.single().a, unir.single().b))
         assertEquals(1, p.counts.mergeGroups)
         assertEquals(3, p.counts.mergeGroupsRaw)
+    }
+
+    @Test
+    fun `una union del usuario no trae las fichas que solo la memoria tenia dentro de la serie`() {
+        // La serie 6 junta por memoria dos animes distintos (enlaces 1 y 2); el usuario la unio con la 7. Solo entra su parte dominante (3 fichas del anime 1).
+        val series = bySeries + (6L to listOf("a" to "g1", "b" to "g2", "c" to "g3", "a" to "r1")) + (7L to listOf("a" to "otra"))
+        val links: (String, String) -> Long? = { _, s -> if (s.startsWith("g")) 1L else if (s == "r1") 2L else if (s == "x1") 77L else null }
+        val text = """{"version":2,"merges":[["6","7"]]}"""
+        val p = Migration.plan(LegacyState(text, series, 0, 0), links, now)
+        val unir = p.decisions.active().filter { it.kind == Decision.Kind.UNIR }.single()
+        assertEquals(setOf(minOf(fid("a", "g1"), fid("b", "g2"), fid("c", "g3")), fid("a", "otra")), setOf(unir.a, unir.b))
+        assertEquals(p.newSeriesIdOf["a" to "g1"], p.newSeriesIdOf["a" to "otra"])
+        assertTrue(p.newSeriesIdOf["a" to "r1"] != p.newSeriesIdOf["a" to "g1"]) // Rockman no se cuela
+        assertTrue(6L in p.dropped.map { it.oldSeriesId })
     }
 
     @Test
@@ -89,7 +105,7 @@ class MigrationTest {
 
     @Test
     fun `un enlace de AniList mantiene la serie unida y no se informa`() {
-        val p = Migration.plan(legacy(), { f, s -> if (s == "p" || s == "q") 77L else null }, now)
+        val p = Migration.plan(legacy(), { f, s -> if (s == "p" || s == "q" || s == "x1") 77L else null }, now)
         assertTrue(p.dropped.isEmpty())
         assertEquals(p.newSeriesIdOf["a" to "p"], p.newSeriesIdOf["b" to "q"])
     }
