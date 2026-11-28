@@ -22,8 +22,13 @@ No toca la TV ni la app: los JSON hay que copiarlos a la carpeta de copias de la
 import argparse
 import gzip
 import json
+import sys
 from collections import defaultdict
 from pathlib import Path
+
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # con `python -I` la carpeta del script no está en sys.path
+from groups_source import load_groups  # noqa: E402
 
 
 def first_token(slug):
@@ -40,7 +45,8 @@ def main():
     folder = Path(a.folder)
     # --backup puede ser un nombre dentro de la carpeta de copias o una ruta.
     backup_file = (folder / a.backup if (folder / a.backup).exists() else Path(a.backup)) if a.backup else max(folder.glob('kaizen-backup-*.json'), key=lambda p: p.name)
-    groups = json.loads(backup_file.read_text(encoding='utf8')).get('groups', [])
+    groups, origin = load_groups(folder, json.loads(backup_file.read_text(encoding='utf8')))
+    print(f'Grupos leídos de: {origin}')
     links = json.load(gzip.open(folder / 'anilist-links.json.gz', 'rt', encoding='utf8'))['links']
     applied = {}
     for link in links:
