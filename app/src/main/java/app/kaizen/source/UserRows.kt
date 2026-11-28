@@ -30,11 +30,21 @@ internal object NoUserRows : UserRows {
 
 @Dao
 abstract class UserRowsDao : UserRows {
+    // Un favorito por serie (clave `seriesId`) y un visto por serie y capítulo: cuando varias fichas cambian de serie a la vez, una fila puede entrar en el id
+    // que otra está dejando en la misma operación. Un solo `UPDATE OR IGNORE` la ignoraba si la otra aún no se había movido y el `DELETE` posterior la borraba
+    // (pérdida silenciosa; comprobado con `tools/audit/check_followledger.py`). Por eso va en dos fases: las filas que deben cambiar se aparcan en un id
+    // temporal negativo y único (los ids de serie reales son siempre > 0) y desde ahí entran en el definitivo; solo lo que choca con otra fila que ya estaba en
+    // esa serie se ignora y se descarta.
     @Query(
-        "UPDATE OR IGNORE FavoriteAV1 SET seriesId = (SELECT m.seriesId FROM Ficha m WHERE m.fuente = FavoriteAV1.source AND m.slug = FavoriteAV1.slug) " +
+        "UPDATE FavoriteAV1 SET seriesId = -(1 + rowid) " +
             "WHERE EXISTS (SELECT 1 FROM Ficha m WHERE m.fuente = FavoriteAV1.source AND m.slug = FavoriteAV1.slug AND m.seriesId != FavoriteAV1.seriesId)"
     )
-    abstract fun followFavorites()
+    abstract fun parkFavorites()
+
+    @Query(
+        "UPDATE OR IGNORE FavoriteAV1 SET seriesId = (SELECT m.seriesId FROM Ficha m WHERE m.fuente = FavoriteAV1.source AND m.slug = FavoriteAV1.slug) WHERE seriesId < 0"
+    )
+    abstract fun landFavorites()
 
     @Query("UPDATE OR IGNORE FavoriteAV1 SET seriesId = :seriesId WHERE source = :source AND slug = :slug")
     abstract fun moveFavorite(source: String, slug: String, seriesId: Long): Int
@@ -44,35 +54,36 @@ abstract class UserRowsDao : UserRows {
         for ((source, slug) in fichas) if (moveFavorite(source, slug, seriesId) > 0) break
     }
 
-    /** Favoritos que no pueden seguir a su ficha porque su serie nueva ya tiene otro: al borrarse se anotan (con su categoría) para poder recuperarlos. */
-    @Query("SELECT source || ':' || slug || ' (' || category || ')' FROM FavoriteAV1 WHERE EXISTS (SELECT 1 FROM Ficha m WHERE m.fuente = FavoriteAV1.source AND m.slug = FavoriteAV1.slug AND m.seriesId != FavoriteAV1.seriesId)")
+    /** Favoritos aparcados que no pudieron entrar en su serie nueva porque ya tiene otro: al borrarse se anotan (con su categoría) para poder recuperarlos. */
+    @Query("SELECT source || ':' || slug || ' (' || category || ')' FROM FavoriteAV1 WHERE seriesId < 0")
     abstract fun favoritesAboutToBeDropped(): List<String>
 
-    @Query(
-        "DELETE FROM FavoriteAV1 WHERE EXISTS (SELECT 1 FROM Ficha m WHERE m.fuente = FavoriteAV1.source AND m.slug = FavoriteAV1.slug AND m.seriesId != FavoriteAV1.seriesId)"
-    )
-    abstract fun dropFavoritesAlreadyInTheirSeries()
+    @Query("DELETE FROM FavoriteAV1 WHERE seriesId < 0")
+    abstract fun dropParkedFavorites()
 
     @Query(
-        "UPDATE OR IGNORE Record SET seriesId = (SELECT m.seriesId FROM Ficha m WHERE m.fuente = Record.source AND m.slug = Record.slug) " +
+        "UPDATE Record SET seriesId = -(1 + rowid) " +
             "WHERE EXISTS (SELECT 1 FROM Ficha m WHERE m.fuente = Record.source AND m.slug = Record.slug AND m.seriesId != Record.seriesId)"
     )
-    abstract fun followRecords()
+    abstract fun parkRecords()
 
-    @Query(
-        "DELETE FROM Record WHERE EXISTS (SELECT 1 FROM Ficha m WHERE m.fuente = Record.source AND m.slug = Record.slug AND m.seriesId != Record.seriesId)"
-    )
-    abstract fun dropRecordsAlreadyInTheirSeries()
+    @Query("UPDATE OR IGNORE Record SET seriesId = (SELECT m.seriesId FROM Ficha m WHERE m.fuente = Record.source AND m.slug = Record.slug) WHERE seriesId < 0")
+    abstract fun landRecords()
+
+    @Query("DELETE FROM Record WHERE seriesId < 0")
+    abstract fun dropParkedRecords()
 
     @Transaction
     override fun followLedger() {
-        followFavorites()
+        parkFavorites()
+        landFavorites()
         // Dos fichas favoritas que acaban en la misma serie dejan un solo favorito (hay una fila por serie): el que se pierde queda anotado.
         favoritesAboutToBeDropped().takeIf { it.isNotEmpty() }?.let {
             app.kaizen.commons.DebugLog.info("Series", "Favoritos que se funden con el de su nueva serie y se borran: ${it.joinToString()}")
         }
-        dropFavoritesAlreadyInTheirSeries()
-        followRecords()
-        dropRecordsAlreadyInTheirSeries()
+        dropParkedFavorites()
+        parkRecords()
+        landRecords()
+        dropParkedRecords()
     }
 }

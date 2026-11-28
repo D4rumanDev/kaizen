@@ -27,6 +27,13 @@ class SeriesLedgerApplyTest {
         override fun followLedger() { events += "followLedger" }
     }
 
+    private class FakePending : PendingProgress {
+        var stored: Map<Long, Long> = emptyMap()
+        override fun read() = stored
+        override fun write(moves: Map<Long, Long>) { stored = moves }
+        override fun clear() { stored = emptyMap() }
+    }
+
     private class NoBackups : LedgerBackups {
         override fun read(): LedgerBackup? = null
         override fun write(backup: LedgerBackup) {}
@@ -35,6 +42,7 @@ class SeriesLedgerApplyTest {
     private lateinit var dao: FakeDao
     private lateinit var events: MutableList<String>
     private var resolver: ((Long) -> Long)? = null
+    private lateinit var pending: FakePending
 
     private fun f(fuente: String, slug: String) = FichaInput(fuente, slug, null)
 
@@ -47,6 +55,8 @@ class SeriesLedgerApplyTest {
         dao = FakeDao()
         events = mutableListOf()
         resolver = null
+        pending = FakePending()
+        SeriesLedger.pendingProgress = pending
         SeriesLedger.dao = { dao }
         SeriesLedger.userRows = { FakeRows(events) }
         SeriesLedger.transaction = { events += "begin"; it(); events += "end" }
@@ -63,6 +73,7 @@ class SeriesLedgerApplyTest {
         SeriesLedger.backups = LedgerBackupFile
         SeriesLedger.snapshotUsable = { CatalogSnapshotFile.read()?.usable(CatalogStateStore.RULES_VERSION) == true }
         SeriesLedger.progressFollow = { resolve -> app.kaizen.commons.KaizenProgress.rekey(resolve) }
+        SeriesLedger.pendingProgress = PendingProgressFile
     }
 
     @Test
@@ -153,5 +164,54 @@ class SeriesLedgerApplyTest {
         SeriesLedger.apply(listOf(listOf(a, b)))
         assertEquals(minOf(id(a), id(b)), SeriesLedger.peek("a", "uno"))
         assertEquals(minOf(id(a), id(b)), SeriesLedger.peek("b", "dos"))
+    }
+    @Test
+    fun `si el progreso falla o el proceso cae tras la base, el mapa queda pendiente y el siguiente apply lo termina`() {
+        val a = f("a", "uno")
+        val b = f("b", "dos")
+        dao.map[key(a)] = 100L
+        dao.map[key(b)] = 200L
+        SeriesLedger.progressFollow = { error("el progreso fallo") }
+        SeriesLedger.apply(listOf(listOf(a, b)))
+        val expected = minOf(id(a), id(b))
+        assertEquals(mapOf(100L to expected, 200L to expected), pending.stored)
+        // Siguiente arranque: no hay nada que mover en la tabla, pero el progreso pendiente se aplica y se borra.
+        SeriesLedger.progressFollow = { resolve -> resolver = resolve; events += "progress" }
+        events.clear()
+        val again = SeriesLedger.apply(listOf(listOf(a, b)))
+        assertTrue(again.isEmpty())
+        assertEquals(expected, resolver!!(100L))
+        assertEquals(expected, resolver!!(200L))
+        assertTrue(pending.stored.isEmpty())
+    }
+
+    @Test
+    fun `si la transaccion falla no queda pendiente un mapa que no se aplico a la tabla`() {
+        val a = f("a", "uno")
+        dao.map[key(a)] = 100L
+        pending.stored = mapOf(5L to 6L) // de un intento anterior, que aun no se puede aplicar
+        SeriesLedger.progressFollow = { error("sin acceso al progreso") }
+        SeriesLedger.userRows = { object : UserRows { override fun followLedger() = error("fallo") } }
+        assertTrue(runCatching { SeriesLedger.apply(listOf(listOf(a))) }.isFailure)
+        assertEquals(mapOf(5L to 6L), pending.stored)
+    }
+
+    @Test
+    fun `dos apply seguidos con el progreso sin aplicar se componen en cadena`() {
+        val a = f("a", "uno")
+        val b = f("b", "dos")
+        val c = f("c", "tres")
+        dao.map[key(a)] = 100L
+        SeriesLedger.progressFollow = { error("sigue sin poder") }
+        SeriesLedger.apply(listOf(listOf(a)))
+        val first = pending.stored.getValue(100L)
+        assertEquals(id(a), first)
+        // Luego la ficha a se une a b y c y el id vuelve a cambiar (el del grupo es el menor id de ficha).
+        dao.map[key(b)] = 300L
+        dao.map[key(c)] = 400L
+        SeriesLedger.apply(listOf(listOf(a, b, c)))
+        val group = minOf(id(a), id(b), id(c))
+        // 100 -> id(a) -> group: la clave antigua llega al id final de una sola vez.
+        assertEquals(group, pending.stored.getValue(100L))
     }
 }

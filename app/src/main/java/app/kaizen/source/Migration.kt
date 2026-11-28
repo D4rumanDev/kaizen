@@ -66,7 +66,14 @@ object Migration {
 
         // Grupos de unión: los que comparten una clave se funden (como `TitleRules.representative`).
         val parent = HashMap<String, String>()
-        fun find(k: String): String = parent.getOrPut(k) { k }.let { if (it == k) k else find(it).also { r -> parent[k] = r } }
+        // Iterativo: una cadena larga de uniones en un fichero antiguo no desborda la pila.
+        fun find(k: String): String {
+            var root = k
+            while (true) root = parent[root]?.takeIf { it != root } ?: break
+            var node = k
+            while (node != root) { val next = parent.getValue(node); parent[node] = root; node = next }
+            return root
+        }
         for (m in rules.merges) for (k in m.drop(1)) parent[find(k)] = find(m.first())
         val components = rules.merges.flatten().distinct().groupBy(::find)
         fun groupOf(key: String): List<String> = components[find(key)] ?: listOf(key)
@@ -74,9 +81,12 @@ object Migration {
 
         val orphans = ArrayList<String>()
         var result = RuleSet.EMPTY
+        // Las decisiones se acumulan y se funden de una vez (de una en una el conjunto se copiaría cada vez).
+        val buffer = ArrayList<Decision>()
         fun add(kind: Decision.Kind, a: Pair<String, String>, b: Pair<String, String>?, value: String? = null) {
-            result = result.with(Decision(kind, FichaId.of(a.first, a.second), b?.let { FichaId.of(it.first, it.second) }, value, now, BY, Decision.State.SET))
+            buffer += Decision(kind, FichaId.of(a.first, a.second), b?.let { FichaId.of(it.first, it.second) }, value, now, BY, Decision.State.SET)
         }
+        fun flush() { result = result.withAll(buffer); buffer.clear() }
 
         for ((x, y) in rules.splits) {
             val fx = groupFichas(x)
@@ -96,6 +106,7 @@ object Migration {
         // Las uniones del usuario van entre series, pero la memoria del libro antiguo pudo haber mezclado en una serie fichas de animes distintos. Unir
         // «todas las fichas de cada serie» reintroduciría esa mezcla: cada serie se representa por la parte que ya forma con sus propias fichas
         // (agrupado con las separaciones y sin uniones) y que tiene más de ellas; lo que quede fuera se informa en [MigrationPlan.dropped].
+        flush()
         val all = alive.values.flatten().distinct().map { FichaInput(it.first, it.second, yearOf(it.first, it.second)) }
         val base = Partition.of(all, links, result)
         val baseGroup = HashMap<Pair<String, String>, Int>(all.size * 2).also { map -> base.forEachIndexed { i, g -> g.forEach { map[it.fuente to it.slug] = i } } }
@@ -116,6 +127,7 @@ object Migration {
         }
 
         // Las series nuevas: el agrupado puro sobre las fichas de siempre, con las decisiones recién traducidas.
+        flush()
         val groups = Partition.of(all, links, result)
         val newId = HashMap<Pair<String, String>, Long>(all.size * 2)
         val groupOf = HashMap<Pair<String, String>, Int>(all.size * 2)

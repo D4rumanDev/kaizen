@@ -76,14 +76,17 @@ internal object MigrationRun {
 
         // Un fichero de reglas local ilegible no se pisa: `update` devuelve false y se para aquí.
         check(env.rules.update { it.merge(plan.decisions) }) { "no se pudo guardar rules.json" }
+        // Lo escrito se vuelve a leer: si algo no quedó (un fichero que no se puede releer), no se sigue con el agrupado a ciegas.
+        check(env.rules.load().let { it.merge(plan.decisions) == it }) { "rules.json no contiene las decisiones migradas" }
 
         val fichas = series.values.flatten().distinct().map { FichaInput(it.first, it.second, env.year(it.first, it.second)) }
         val groups = Partition.of(fichas, env::link, env.rules.load())
         env.apply(groups)
 
         env.setMarker(FORMAT)
-        if (env.titlesText() != null) check(env.archiveTitles()) { "no se pudo guardar titles.json.v1" }
+        // La marca ya está puesta: lo que depende de los ids nuevos se hace aunque la copia del fichero antiguo falle (eso es solo un aviso).
         env.afterCommit()
+        if (env.titlesText() != null && !env.archiveTitles()) env.log("Migración de uniones: no se pudo guardar titles.json.v1; el fichero antiguo se queda donde estaba")
 
         val c = plan.counts
         val summary = "Migración de uniones: ${c.seriesBefore} series antes, ${c.seriesAfter} después; ${c.separarDecisions} separaciones, ${c.unirDecisions} uniones y ${c.portadaDecisions} portadas; " +

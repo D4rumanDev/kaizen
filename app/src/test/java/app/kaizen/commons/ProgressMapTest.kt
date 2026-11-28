@@ -140,6 +140,30 @@ class ProgressMapTest {
         assertEquals(0, ProgressMap(entries) { now }.rekey { if (it == 10L) 11L else it })
     }
 
+    @Test fun `rekey con una cadena de ids no depende del orden en que se recorran las claves`() {
+        // Los ids 10 -> 11 y 11 -> 12 a la vez: el progreso de la serie 10 acaba en la 11 y el de la 11 en la 12, nunca el de la 10 en la 12.
+        val chain: (Long) -> Long = { when (it) { 10L -> 11L; 11L -> 12L; else -> it } }
+        for (insertion in listOf(listOf("s:10#1", "s:11#1"), listOf("s:11#1", "s:10#1"))) {
+            val entries = LinkedHashMap<String, String>()
+            val map = ProgressMap(entries) { now }
+            for (key in insertion) map.store(key, if (key == "s:10#1") "10000/1400000" else "11000/1400000", at = now - 10)
+            assertEquals(2, map.rekey(chain))
+            assertEquals("la serie 10 acaba en la 11", "10000/1400000", entries["s:11#1"])
+            assertEquals("la serie 11 acaba en la 12", "11000/1400000", entries["s:12#1"])
+            assertNull(entries["s:10#1"])
+        }
+    }
+
+    @Test fun `rekey con dos series que van a la misma gana el mas reciente sea cual sea el orden`() {
+        for (insertion in listOf(listOf("s:10#1", "s:11#1"), listOf("s:11#1", "s:10#1"))) {
+            val entries = LinkedHashMap<String, String>()
+            val map = ProgressMap(entries) { now }
+            for (key in insertion) map.store(key, if (key == "s:10#1") "10000/1400000" else "11000/1400000", at = if (key == "s:10#1") now - 100 else now - 5)
+            map.rekey { 12L }
+            assertEquals("11000/1400000", entries["s:12#1"])
+        }
+    }
+
     @Test fun `migrar dos veces no cambia nada`() {
         val entries = hashMapOf("p:a:x#1" to "1000/2000")
         assertEquals(1, ProgressMap(entries) { now }.migrateFichaKeys { _, _ -> 4L }.moved)

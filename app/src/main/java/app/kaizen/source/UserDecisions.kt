@@ -30,16 +30,17 @@ class UserDecisions(private val store: RuleStore, private val by: String, privat
         val fb = fichas(b)
         if (fa.toSet() == fb.toSet()) return@update rules
         val at = store.stampOf(rules)
-        var next = rules
         val separated = activePairs(rules, Decision.Kind.SEPARAR)
-        for (x in fa) for (y in fb) if (pair(id(x), id(y)) in separated) next = next.with(decide(Decision.Kind.SEPARAR, id(x), id(y), at, Decision.State.CLEARED))
-        next.with(decide(Decision.Kind.UNIR, id(smallest(fa)), id(smallest(fb)), at))
+        val out = ArrayList<Decision>()
+        for (x in fa) for (y in fb) if (pair(id(x), id(y)) in separated) out += decide(Decision.Kind.SEPARAR, id(x), id(y), at, Decision.State.CLEARED)
+        out += decide(Decision.Kind.UNIR, id(smallest(fa)), id(smallest(fb)), at)
+        rules.withAll(out)
     }
 
     /** Separa la ficha [x] de la serie de [from]: *separar* con cada ficha de esa serie y *quitar unir* en los pares que el usuario había unido. */
     fun separate(x: Pair<String, String>, from: Pair<String, String>): Boolean = store.update { rules ->
         val at = store.stampOf(rules)
-        separateFrom(rules, x, fichas(from), at)
+        rules.withAll(separateFrom(activePairs(rules, Decision.Kind.UNIR), x, fichas(from), at))
     }
 
     /**
@@ -51,11 +52,13 @@ class UserDecisions(private val store: RuleStore, private val by: String, privat
         if (list.size < 2) return true
         return store.update { rules ->
             val at = store.stampOf(rules)
+            val joined = activePairs(rules, Decision.Kind.UNIR)
             val rest = list.drop(1)
             val fromFirst = fichas(list.first())
-            var next = rest.fold(rules) { acc, o -> separateFrom(acc, o, fromFirst, at, rules) }
-            for (i in rest.indices) for (j in i + 1 until rest.size) next = separateFrom(next, rest[i], listOf(rest[j]), at, rules)
-            next
+            val out = ArrayList<Decision>()
+            for (o in rest) out += separateFrom(joined, o, fromFirst, at)
+            for (i in rest.indices) for (j in i + 1 until rest.size) out += separateFrom(joined, rest[i], listOf(rest[j]), at)
+            rules.withAll(out)
         }
     }
 
@@ -68,9 +71,10 @@ class UserDecisions(private val store: RuleStore, private val by: String, privat
         if (parts.size < 2) return 0
         val saved = store.update { rules ->
             val at = store.stampOf(rules)
-            var next = rules
-            for (i in parts.indices) for (j in i + 1 until parts.size) for (x in parts[i]) next = separateFrom(next, x, parts[j], at, rules)
-            next
+            val joined = activePairs(rules, Decision.Kind.UNIR)
+            val out = ArrayList<Decision>()
+            for (i in parts.indices) for (j in i + 1 until parts.size) for (x in parts[i]) out += separateFrom(joined, x, parts[j], at)
+            rules.withAll(out)
         }
         return if (saved) parts.size else 0
     }
@@ -85,12 +89,10 @@ class UserDecisions(private val store: RuleStore, private val by: String, privat
             val at = store.stampOf(rules)
             // Una portada que otra ficha de la serie hubiera recibido cuando la serie era otra deja de valer.
             val stale = rules.active().filter { it.kind == Decision.Kind.PORTADA && it.a != head && members.any { m -> id(m) == it.a } }
-            var next = stale.fold(rules) { acc, d -> acc.with(decide(Decision.Kind.PORTADA, d.a, null, at, Decision.State.CLEARED)) }
-            next = next.with(
+            val out = stale.map { decide(Decision.Kind.PORTADA, it.a, null, at, Decision.State.CLEARED) } +
                 if (clean == null) decide(Decision.Kind.PORTADA, head, null, at, Decision.State.CLEARED)
                 else decide(Decision.Kind.PORTADA, head, null, at, value = clean)
-            )
-            next
+            rules.withAll(out)
         }
     }
 
@@ -99,18 +101,17 @@ class UserDecisions(private val store: RuleStore, private val by: String, privat
         val joins = rules.active().filter { it.kind == Decision.Kind.UNIR }
         if (joins.isEmpty()) return@update rules
         val at = store.stampOf(rules)
-        joins.fold(rules) { acc, d -> acc.with(decide(Decision.Kind.UNIR, d.a, d.b, at, Decision.State.CLEARED)) }
+        rules.withAll(joins.map { decide(Decision.Kind.UNIR, it.a, it.b, at, Decision.State.CLEARED) })
     }
 
-    /** *Separar* [x] de cada ficha de [others] (menos él) y *quitar unir* en los pares que [before] tenía unidos. */
-    private fun separateFrom(rules: RuleSet, x: Pair<String, String>, others: List<Pair<String, String>>, at: Long, before: RuleSet = rules): RuleSet {
-        val joined = activePairs(before, Decision.Kind.UNIR)
-        var next = rules
+    /** *Separar* [x] de cada ficha de [others] (menos él) y *quitar unir* en los pares de [joined] (los que el usuario tenía unidos). */
+    private fun separateFrom(joined: Set<Pair<Long, Long>>, x: Pair<String, String>, others: List<Pair<String, String>>, at: Long): List<Decision> {
+        val out = ArrayList<Decision>()
         for (s in others) {
             if (s == x) continue
-            next = next.with(decide(Decision.Kind.SEPARAR, id(x), id(s), at))
-            if (pair(id(x), id(s)) in joined) next = next.with(decide(Decision.Kind.UNIR, id(x), id(s), at, Decision.State.CLEARED))
+            out += decide(Decision.Kind.SEPARAR, id(x), id(s), at)
+            if (pair(id(x), id(s)) in joined) out += decide(Decision.Kind.UNIR, id(x), id(s), at, Decision.State.CLEARED)
         }
-        return next
+        return out
     }
 }

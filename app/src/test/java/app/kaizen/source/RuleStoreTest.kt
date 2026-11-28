@@ -209,4 +209,103 @@ class RuleStoreTest {
         assertFalse(store.update { it.with(d(Decision.Kind.SEPARAR, 1, 2, now)) })
         assertEquals("basura", File(dir, "rules.json").readText())
     }
+    // ---- endurecimiento tras la auditoria -----------------------------------------------------------------------------------------
+
+    private fun many(n: Int, at: Long = now) = RuleSet.EMPTY.withAll((0 until n).map { Decision(Decision.Kind.SEPARAR, 1L + it, 1_000_000L + it, null, at, "x", Decision.State.SET) })
+
+    @Test
+    fun `el fichero local puede pasar del tope de los ficheros ajenos y se sigue leyendo`() {
+        val dir = tempDir()
+        val store = store(dir)
+        // 20 001 decisiones propias (por ejemplo tras fundir dos equipos): el fichero local sigue siendo legible y modificable.
+        assertTrue(store.update { many(RuleStore.MAX_DECISIONS + 1) })
+        assertEquals(RuleStore.MAX_DECISIONS + 1, store(dir).load().size)
+        assertTrue(store(dir).update { it.with(d(Decision.Kind.UNIR, 1, 2, now)) })
+        assertEquals(RuleStore.MAX_DECISIONS + 2, store(dir).load().size)
+        // Pero un fichero AJENO con mas del tope sigue rechazandose.
+        assertNull(RuleStore.parse(RuleStore.toJson(many(RuleStore.MAX_DECISIONS + 1), "otro"), now))
+    }
+
+    @Test
+    fun `una actualizacion que pasaria del tope local no se escribe ni estropea lo guardado`() {
+        val dir = tempDir()
+        val store = store(dir)
+        store.update { many(3) }
+        val before = File(dir, "rules.json").readText()
+        assertFalse(store.update { it.merge(many(RuleStore.MAX_LOCAL + 1)) })
+        assertEquals(before, File(dir, "rules.json").readText())
+        assertEquals(3, store.load().size)
+    }
+
+    @Test
+    fun `un fichero local ilegible se recupera de la copia anterior y la siguiente escritura lo arregla`() {
+        val dir = tempDir()
+        val store = store(dir)
+        store.update { it.with(d(Decision.Kind.SEPARAR, 1, 2, now)) }
+        store.update { it.with(d(Decision.Kind.SEPARAR, 3, 4, now)) } // ahora hay copia (.bak) con la primera
+        File(dir, "rules.json").writeText("basura") // la TV se desenchufo a medias
+        assertEquals(1, store(dir).load().active().size)
+        assertTrue(store(dir).update { it.with(d(Decision.Kind.UNIR, 5, 6, now)) })
+        assertEquals(2, store(dir).load().active().size)
+        assertTrue(File(dir, "rules.json").readText().startsWith("{"))
+    }
+
+    @Test
+    fun `una union de una ficha consigo misma no se acepta ni inutiliza el fichero`() {
+        val s = set(d(Decision.Kind.UNIR, 7, 7, 1), d(Decision.Kind.SEPARAR, 8, 8, 1))
+        assertEquals(0, s.size)
+        val dir = tempDir()
+        val store = store(dir)
+        assertTrue(store.update { it.with(d(Decision.Kind.UNIR, 9, 9, now)).with(d(Decision.Kind.SEPARAR, 1, 2, now)) })
+        assertEquals(1, store(dir).load().size)
+    }
+
+    @Test
+    fun `la marca no desborda con una decision en el limite`() {
+        val s = set(d(Decision.Kind.SEPARAR, 1, 2, at = Long.MAX_VALUE))
+        assertEquals(Long.MAX_VALUE, s.stamp(now))
+    }
+
+    @Test
+    fun `un texto enorme se rechaza antes de leerlo`() {
+        assertNull(RuleStore.parse(" ".repeat(RuleStore.MAX_REMOTE_TEXT + 1), now))
+    }
+
+    @Test
+    fun `dos almacenes sobre el mismo fichero no pierden cambios al escribir a la vez`() {
+        val dir = tempDir()
+        val a = store(dir)
+        val b = store(dir)
+        val threads = (0 until 2).map { t ->
+            Thread { repeat(40) { i -> (if (t == 0) a else b).update { it.with(d(Decision.Kind.SEPARAR, 1L + i + 100L * t, 5_000L + i + 100L * t, now)) } } }
+        }
+        threads.forEach { it.start() }
+        threads.forEach { it.join() }
+        assertEquals(80, store(dir).load().size)
+    }
+
+    @Test
+    fun `construir con muchas decisiones es lineal`() {
+        val start = System.nanoTime()
+        val s = many(20_000)
+        val text = RuleStore.toJson(s, "x")
+        assertEquals(20_000, RuleStore.parse(text, now)!!.size)
+        val seconds = (System.nanoTime() - start) / 1e9
+        assertTrue("tardo $seconds s", seconds < 5)
+    }
+    @Test
+    fun `la lapida de una portada, sin direccion, se escribe y se vuelve a leer sin perder las demas decisiones`() {
+        val dir = tempDir()
+        val store = store(dir)
+        assertTrue(store.update { it.with(d(Decision.Kind.SEPARAR, 1, 2, now)).with(d(Decision.Kind.PORTADA, 7, null, now, value = "https://x/c.jpg")) })
+        assertTrue(store.update { it.with(d(Decision.Kind.PORTADA, 7, null, now + 1, state = Decision.State.CLEARED)) })
+        val back = store(dir).load()
+        assertEquals(1, back.active().size)
+        assertEquals(Decision.Kind.SEPARAR, back.active().single().kind)
+        assertEquals(2, back.size) // la separacion vigente y la lapida de la portada
+        // Una portada VIGENTE sin direccion sigue siendo un fichero invalido.
+        val bad = JSONObject().put("version", 2).put("device", "x").put("decisions", JSONArray(listOf(
+            JSONObject().put("k", "p").put("a", "0000000000000007").put("b", JSONObject.NULL).put("v", JSONObject.NULL).put("at", now).put("by", "x").put("s", 1)))).toString()
+        assertNull(RuleStore.parse(bad, now))
+    }
 }

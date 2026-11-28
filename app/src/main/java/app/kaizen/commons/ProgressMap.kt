@@ -97,17 +97,26 @@ internal class ProgressMap(private val entries: MutableMap<String, String>, priv
         return Moved(moved, replaced)
     }
 
-    /** Pasa el progreso de series unidas a otra a la serie vigente ([resolve]). Devuelve cuántas claves movió. Idempotente. */
+    /**
+     * Pasa el progreso de series que cambian de id a su serie vigente ([resolve]). Devuelve cuántas claves movió. Idempotente. Todo se decide con
+     * las claves de antes y se aplica en dos fases (primero se sacan todas las que cambian, después entran): una cadena (10 → 11 y 11 → 12 a la vez)
+     * no depende del orden en que se recorran las claves. Si dos llegan a la misma, gana la más reciente ([KaizenProgress.takeIncoming]), en orden fijo.
+     */
     fun rekey(resolve: (Long) -> Long): Int {
-        var moved = 0
-        for (text in entries.keys.filter { it.startsWith(KEY_PREFIX) }) {
-            val key = KaizenProgress.Key.parse(text) ?: continue
+        class Lifted(val to: String, val value: String, val at: Long, val from: String)
+        val plan = entries.keys.filter { it.startsWith(KEY_PREFIX) }.sorted().mapNotNull { text ->
+            val key = KaizenProgress.Key.parse(text) ?: return@mapNotNull null
             val current = resolve(key.seriesId)
-            if (current == key.seriesId || text !in entries) continue
-            moveInto(text, KaizenProgress.Key(current, key.number).text)
-            moved++
+            if (current == key.seriesId) null else text to KaizenProgress.Key(current, key.number).text
         }
-        return moved
+        if (plan.isEmpty()) return 0
+        val lifted = plan.mapNotNull { (from, to) -> entries[from]?.let { Lifted(to, it, timeOf(from), from) } }
+        plan.forEach { (from, _) -> forget(from) }
+        for (item in lifted) {
+            val take = KaizenProgress.takeIncoming(entries[item.to], timeOf(item.to), item.value, item.at, now())
+            if (take) store(item.to, item.value, at = item.at)
+        }
+        return lifted.size
     }
 
     /** Mueve [from] a [to]; si [to] ya tenía progreso, se queda el que diga [KaizenProgress.takeIncoming]. true si sustituyó uno que ya había. */

@@ -21,6 +21,7 @@ class MigrationRunTest {
         var markerValue = 0
         var failApply = false
         var failMarker = false
+        var archiveOk = true
         var applied = 0
         var archived = false
         var rebased = 0
@@ -47,7 +48,7 @@ class MigrationRunTest {
         }
         override fun reportExists(name: String) = name in reports
         override fun writeReport(name: String, text: String) = true.also { reports[name] = text }
-        override fun archiveTitles() = true.also { archived = true; titlesText = null }
+        override fun archiveTitles() = archiveOk.also { if (it) { archived = true; titlesText = null } }
         override fun afterCommit() { rebased++ }
         override fun log(line: String) { logs += line }
     }
@@ -164,5 +165,30 @@ class MigrationRunTest {
         assertEquals(0, bad.markerValue)
         assertEquals(0, bad.applied)
         assertEquals("basura", File(dir, "rules.json").readText())
+    }
+    @Test
+    fun `una separacion entre dos series grandes supera el tope de los ficheros ajenos y la migracion sigue sana`() {
+        // 150 x 150 fichas = 22 500 decisiones de separar (el tope de un fichero AJENO es 20 000): el fichero local tiene que poder guardarlas y releerlas.
+        val left = (1..150).map { "a" to "izq-$it" }
+        val right = (1..150).map { "b" to "der-$it" }
+        val e = env(titlesText = """{"version":2,"splits":[["1","2"]]}""", series = mapOf(1L to left, 2L to right))
+        val outcome = MigrationRun.runIfNeeded(e)
+        assertTrue(outcome.toString(), outcome is MigrationRun.Outcome.Migrated)
+        assertEquals(22_500, e.rules.load().size)
+        assertEquals(2, e.markerValue)
+        // El agrupado final respeta todas: ningun grupo mezcla un lado con el otro.
+        assertTrue(e.lastGroups.none { g -> g.any { it.fuente == "a" } && g.any { it.fuente == "b" } })
+    }
+
+    @Test
+    fun `si la copia del fichero antiguo falla la migracion termina igual y avisa`() {
+        val e = env()
+        e.archiveOk = false
+        val outcome = MigrationRun.runIfNeeded(e)
+        assertTrue(outcome is MigrationRun.Outcome.Migrated)
+        assertEquals(2, e.markerValue)
+        assertEquals(1, e.rebased)
+        assertTrue(e.logs.any { it.contains("titles.json.v1") })
+        assertEquals(MigrationRun.Outcome.Skipped, MigrationRun.runIfNeeded(e))
     }
 }

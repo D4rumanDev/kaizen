@@ -27,7 +27,22 @@ data class Decision(val kind: Kind, val a: Long, val b: Long?, val value: String
  * marca más alta; con la misma marca, la vigente a la lápida, y después el equipo y el valor, para que el resultado nunca dependa del orden.
  */
 class RuleSet private constructor(private val byKey: Map<Decision.Key, Decision>) {
-    fun with(decision: Decision): RuleSet = merge(RuleSet(mapOf(decision.normalized().let { it.key to it })))
+    fun with(decision: Decision): RuleSet = withAll(listOf(decision))
+
+    /**
+     * Estas decisiones fundidas con las de ahora, copiando el conjunto una sola vez (en un bucle, `with` de una en una sería cuadrático). Una unión o una
+     * separación de una ficha consigo misma no es una decisión y se ignora: escrita, inutilizaría el fichero (la lectura la rechaza).
+     */
+    fun withAll(decisions: Iterable<Decision>): RuleSet {
+        val out = HashMap(byKey)
+        for (raw in decisions) {
+            val d = raw.normalized()
+            if (d.kind != Decision.Kind.PORTADA && d.a == d.b) continue
+            val current = out[d.key]
+            if (current == null || beats(d, current)) out[d.key] = d
+        }
+        return RuleSet(out)
+    }
 
     fun merge(other: RuleSet): RuleSet {
         if (other.byKey.isEmpty()) return this
@@ -47,7 +62,11 @@ class RuleSet private constructor(private val byKey: Map<Decision.Key, Decision>
         byKey.values.sortedWith(compareBy<Decision>({ it.at }, { it.kind.ordinal }, { it.a }, { it.b ?: 0L }))
 
     /** La marca para una decisión nueva: nunca anterior a una ya vista (regla de Lamport), aunque el reloj local vaya atrasado. */
-    fun stamp(now: Long): Long = maxOf(now, (byKey.values.maxOfOrNull { it.at } ?: Long.MIN_VALUE) + 1)
+    fun stamp(now: Long): Long {
+        val highest = byKey.values.maxOfOrNull { it.at } ?: return now
+        // Una marca en el límite no desborda a negativo (el fichero la rechazaría): se queda en el límite.
+        return maxOf(now, if (highest == Long.MAX_VALUE) highest else highest + 1)
+    }
 
     val size: Int get() = byKey.size
 
@@ -74,20 +93,23 @@ class RuleSet private constructor(private val byKey: Map<Decision.Key, Decision>
  * Lo que llega de otro equipo se valida entero ([parse]) y se rechaza completo y sin efecto si algo no cuadra.
  */
 class RuleStore(private val file: () -> File, private val clock: () -> Long, private val device: String) {
-    private val lock = Any()
-
-    /** Lo guardado; sin fichero, vacío. Un fichero ilegible también da vacío aquí, pero [update] no lo pisa. */
-    fun load(): RuleSet = loadOrNull() ?: RuleSet.EMPTY
+    /** Lo guardado; sin fichero, vacío. Un fichero ilegible también da vacío aquí (si no hay copia), pero [update] no lo pisa. */
+    fun load(): RuleSet = synchronized(LOCK) { state()?.first ?: RuleSet.EMPTY }
 
     /** La marca de una decisión nueva sobre [rules]. */
     fun stampOf(rules: RuleSet): Long = rules.stamp(clock())
 
-    /** Aplica [change] a lo guardado y lo escribe de forma atómica. False si no se pudo leer lo guardado o escribir (nada cambia). */
-    fun update(change: (RuleSet) -> RuleSet): Boolean = synchronized(lock) {
-        val current = loadOrNull() ?: return false // no se pisa lo que no se ha podido leer
+    /**
+     * Aplica [change] a lo guardado y lo escribe de forma atómica (con `fsync`, y dejando antes la versión anterior como `.bak`). False si no se pudo
+     * leer lo guardado (ni de la copia), si el resultado pasaría de [MAX_LOCAL] decisiones o si no se pudo escribir: nada cambia. Un solo cerrojo para todos
+     * los almacenes del proceso: dos gestos o una sincronización a la vez no se pisan.
+     */
+    fun update(change: (RuleSet) -> RuleSet): Boolean = synchronized(LOCK) {
+        val (current, fromMain) = state() ?: return false // no se pisa lo que no se ha podido leer
         val next = change(current)
-        if (next == current && file().isFile) return true
-        write(toJson(next, device))
+        if (next == current && file().isFile && fromMain) return true
+        if (next.size > MAX_LOCAL) return false
+        write(toJson(next, device), keepBackup = fromMain)
     }
 
     /** Funde el fichero de otro equipo. False (sin tocar nada) si no pasa la validación. */
@@ -99,25 +121,40 @@ class RuleStore(private val file: () -> File, private val clock: () -> Long, pri
     /** Las decisiones de un fichero de otro equipo con el reloj de aquí, o null si no cumple el contrato (ver [parse]). */
     fun parseRemote(text: String): RuleSet? = parse(text, clock())
 
-    private fun loadOrNull(): RuleSet? {
+    /** Lo guardado y si salió del fichero principal (false: salió de la copia `.bak` porque el principal no se pudo leer); null si ninguno se puede leer. */
+    private fun state(): Pair<RuleSet, Boolean>? {
         val f = file()
-        if (!f.isFile) return RuleSet.EMPTY
-        return runCatching { parse(f.readText(), clock(), local = true) }.getOrNull()
+        if (!f.isFile && !backup(f).isFile) return RuleSet.EMPTY to true
+        if (f.isFile) runCatching { parse(f.readText(), clock(), local = true) }.getOrNull()?.let { return it to true }
+        return runCatching { parse(backup(f).readText(), clock(), local = true) }.getOrNull()?.let { it to false }
     }
 
-    private fun write(text: String): Boolean = runCatching {
+    private fun backup(target: File) = File(target.parentFile, "${target.name}.bak")
+
+    private fun write(text: String, keepBackup: Boolean): Boolean = runCatching {
         val target = file()
         val temp = File(target.parentFile, "${target.name}.tmp")
-        temp.writeText(text)
-        if (!temp.renameTo(target)) {
-            target.delete()
-            check(temp.renameTo(target)) { "no se pudo guardar ${target.name}" }
+        java.io.FileOutputStream(temp).use { out ->
+            out.write(text.toByteArray(Charsets.UTF_8))
+            out.fd.sync() // sin esto, una TV que se desenchufa deja un fichero vacío tras el renombrado
+        }
+        // La versión anterior (que se leyó bien) queda como copia: si el principal se estropea, se recupera de ella.
+        if (keepBackup && target.isFile) runCatching { java.nio.file.Files.copy(target.toPath(), backup(target).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
+        try {
+            java.nio.file.Files.move(temp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } catch (e: java.nio.file.AtomicMoveNotSupportedException) {
+            java.nio.file.Files.move(temp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         }
     }.isSuccess
 
     companion object {
         const val VERSION = 2
+        /** Tope de un fichero AJENO (el contrato de la spec); el local puede llegar a [MAX_LOCAL] sumando lo de varios equipos. */
         const val MAX_DECISIONS = 20_000
+        const val MAX_LOCAL = 200_000
+        const val MAX_REMOTE_TEXT = 8_000_000
+        const val MAX_LOCAL_TEXT = 64_000_000
+        private val LOCK = Any()
         const val MAX_VALUE = 400
         const val MAX_BY = 64
         val FUTURE_MARGIN = 1.days
@@ -132,30 +169,33 @@ class RuleStore(private val file: () -> File, private val clock: () -> Long, pri
         }
 
         /**
-         * Las decisiones de [text], o null si no cumple el contrato (versión distinta de 2, más de [MAX_DECISIONS], id que no sea
+         * Las decisiones de [text], o null si no cumple el contrato (versión distinta de 2, más de [MAX_DECISIONS] (o [MAX_LOCAL] si es [local]), id que no sea
          * un hexadecimal de 16 de una ficha válida, valor fuera de tope o portada que no sea https, marca negativa o, si no es [local],
          * a más de un día por delante de [now]). Un solo defecto rechaza el fichero entero.
          */
         fun parse(text: String, now: Long, local: Boolean = false): RuleSet? = runCatching {
+            if (text.length > if (local) MAX_LOCAL_TEXT else MAX_REMOTE_TEXT) return null
             val json = JSONObject(text)
             if ((json.opt("version") as? Number)?.let { it is Int || it is Long } != true || json.getInt("version") != VERSION) return null
             val array = json.optJSONArray("decisions") ?: return null
-            if (array.length() > MAX_DECISIONS) return null
-            var rules = RuleSet.EMPTY
-            for (i in 0 until array.length()) rules = rules.with(decision(array.optJSONObject(i) ?: return null, now, local) ?: return null)
-            rules
+            if (array.length() > if (local) MAX_LOCAL else MAX_DECISIONS) return null
+            RuleSet.EMPTY.withAll(List(array.length()) { decision(array.optJSONObject(it) ?: return null, now, local) ?: return null })
         }.getOrNull()
 
         private fun decision(o: JSONObject, now: Long, local: Boolean): Decision? {
             val kind = Decision.Kind.values().firstOrNull { it.code == o.opt("k") } ?: return null
             val a = (o.opt("a") as? String)?.let(FichaId::parse) ?: return null
             val value = o.opt("v")
+            val state = Decision.State.values().firstOrNull { it.code == o.opt("s") } ?: return null
             val b: Long?
             if (kind == Decision.Kind.PORTADA) {
                 if (!o.isNull("b")) return null
                 b = null
-                val url = value as? String ?: return null
-                if (url.length > MAX_VALUE || !url.startsWith("https://")) return null
+                // Una portada vigente lleva su dirección https; la lápida de una portada quitada puede no llevarla (se escribe sin ella).
+                if (!(state == Decision.State.CLEARED && o.isNull("v"))) {
+                    val url = value as? String ?: return null
+                    if (url.length > MAX_VALUE || !url.startsWith("https://")) return null
+                }
             } else {
                 b = (o.opt("b") as? String)?.let(FichaId::parse) ?: return null
                 if (b == a || !o.isNull("v")) return null
@@ -164,7 +204,6 @@ class RuleStore(private val file: () -> File, private val clock: () -> Long, pri
             if (at < 0 || (!local && at > now + FUTURE_MARGIN.inWholeMilliseconds)) return null
             val by = o.opt("by") as? String ?: return null
             if (by.length > MAX_BY) return null
-            val state = Decision.State.values().firstOrNull { it.code == o.opt("s") } ?: return null
             return Decision(kind, a, b, value as? String, at, by, state)
         }
     }

@@ -165,6 +165,9 @@ object SeriesLedger {
     internal var userRows: () -> UserRows = { app.kaizen.database.UserDB.INSTANCE.userRowsDao() }
     internal var transaction: (() -> Unit) -> Unit = { app.kaizen.database.UserDB.INSTANCE.runInTransaction(it) }
 
+    /** Dónde espera el mapa de progreso que aún no se aplicó; las pruebas lo sustituyen. */
+    internal var pendingProgress: PendingProgress = PendingProgressFile
+
     /** Cómo sigue el progreso por serie a un cambio de ids ([app.kaizen.commons.KaizenProgress.rekey]); las pruebas lo sustituyen. */
     internal var progressFollow: ((Long) -> Long) -> Unit = { resolve -> app.kaizen.commons.KaizenProgress.rekey(resolve) }
 
@@ -335,6 +338,8 @@ object SeriesLedger {
      * Devuelve, por ficha que cambió, su id de antes (0 si no estaba) y el de ahora. Llamar desde un hilo de fondo.
      */
     fun apply(groups: List<List<FichaInput>>): Map<Pair<String, String>, Pair<Long, Long>> {
+        // Lo que un arranque anterior dejó sin terminar (el progreso de unos ids que ya cambiaron en la tabla) se termina antes de nada.
+        resumePendingProgress()
         val store = dao()
         val before = store.allMap().associate { (it.sourceId to it.slug) to it.seriesId }
         val moved = LinkedHashMap<Pair<String, String>, Pair<Long, Long>>()
@@ -347,11 +352,6 @@ object SeriesLedger {
             }
         }
         if (moved.isEmpty()) return moved
-        transaction {
-            store.putMap(moved.map { (key, change) -> SeriesMap(key.first, key.second, change.second) })
-            userRows().followLedger()
-        }
-        load()
         // El progreso: por cada id antiguo que se deja, adonde van sus fichas (las que no cambian de id cuentan como que se quedan).
         val leaving = moved.values.map { it.first }.filter { it != 0L }.toSet()
         val destination = before.entries.filter { it.value in leaving }.groupBy({ it.value }, { moved[it.key]?.second ?: it.value })
@@ -359,8 +359,41 @@ object SeriesLedger {
                 val counts = targets.groupingBy { it }.eachCount()
                 counts.entries.sortedWith(compareByDescending<Map.Entry<Long, Int>> { it.value }.thenBy { it.key }).first().key
             }
-        runCatching { progressFollow { id -> destination[id] ?: id } }.onFailure { runCatching { app.kaizen.commons.logError(it) } }
+        // El mapa se guarda ANTES de tocar la tabla y se borra al terminar: si el proceso muere entre la base y el progreso, el siguiente arranque lo termina
+        // (sin esto el reintento ve la tabla ya migrada y el progreso por serie se quedaba en ids que ya no existen).
+        val previous = pendingProgress.read()
+        val pending = composePending(previous, destination)
+        pendingProgress.write(pending)
+        try {
+            transaction {
+                store.putMap(moved.map { (key, change) -> SeriesMap(key.first, key.second, change.second) })
+                userRows().followLedger()
+            }
+        } catch (e: Throwable) {
+            // La tabla no cambió: el mapa de este intento no vale.
+            if (previous.isEmpty()) pendingProgress.clear() else pendingProgress.write(previous)
+            throw e
+        }
+        load()
+        resumePendingProgress()
         return moved
+    }
+
+    /** Aplica y borra el mapa de progreso que quedó pendiente (id antiguo → id vigente); sigue pendiente si falla. Devuelve cuántos ids tenía. */
+    internal fun resumePendingProgress(): Int {
+        val pending = runCatching { pendingProgress.read() }.getOrDefault(emptyMap())
+        if (pending.isEmpty()) return 0
+        val done = runCatching { progressFollow { id -> pending[id] ?: id } }.onFailure { runCatching { app.kaizen.commons.logError(it) } }.isSuccess
+        if (done) runCatching { pendingProgress.clear() }.onFailure { runCatching { app.kaizen.commons.logError(it) } }
+        return pending.size
+    }
+
+    /** Lo pendiente de antes seguido por lo nuevo: un id antiguo llega de una sola vez al final de la cadena (100 → 5 y luego 5 → 9 queda 100 → 9). */
+    private fun composePending(previous: Map<Long, Long>, next: Map<Long, Long>): Map<Long, Long> {
+        val out = LinkedHashMap<Long, Long>()
+        for ((from, to) in previous) out[from] = next[to] ?: to
+        for ((from, to) in next) out.putIfAbsent(from, to)
+        return out.filter { it.key != it.value }
     }
 
     /** Deshace todas las uniones (ver [SeriesIdDao.splitAllSeries]) y recarga la memoria. Llamar desde un hilo de fondo. */
@@ -418,6 +451,35 @@ object SeriesLedger {
         load()
         return id
     }
+}
+
+/** El mapa «id de serie antiguo → id vigente» del progreso por serie que aún no se aplicó tras cambiar los ids ([SeriesLedger.apply]). */
+internal interface PendingProgress {
+    fun read(): Map<Long, Long>
+    fun write(moves: Map<Long, Long>)
+    fun clear()
+}
+
+/** [PendingProgress] en `series-progress-pending.json` dentro del almacenamiento de la app (escrito a un temporal y renombrado). */
+internal object PendingProgressFile : PendingProgress {
+    private val file get() = java.io.File(app.kaizen.App.context.filesDir, "series-progress-pending.json")
+
+    override fun read(): Map<Long, Long> {
+        val f = file
+        if (!f.isFile) return emptyMap()
+        val array = org.json.JSONObject(f.readText()).optJSONArray("moves") ?: return emptyMap()
+        return buildMap { for (i in 0 until array.length()) array.optJSONArray(i)?.let { put(it.getLong(0), it.getLong(1)) } }
+    }
+
+    override fun write(moves: Map<Long, Long>) {
+        if (moves.isEmpty()) return clear()
+        val target = file
+        val temp = java.io.File(target.parentFile, "${target.name}.tmp")
+        temp.writeText(org.json.JSONObject().put("moves", org.json.JSONArray(moves.map { org.json.JSONArray(listOf(it.key, it.value)) })).toString())
+        if (!temp.renameTo(target)) { target.delete(); check(temp.renameTo(target)) { "no se pudo guardar ${target.name}" } }
+    }
+
+    override fun clear() { file.delete() }
 }
 
 /** El id de la serie de la ficha, o 0 si aún no lo tiene. Solo mira la memoria: sirve desde cualquier hilo. */
