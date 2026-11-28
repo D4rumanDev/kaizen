@@ -27,6 +27,13 @@ import kotlin.time.Duration.Companion.days
 object KaizenBackup {
     /** 2: las filas van sin ids locales de serie y [Data.groups] dice qué fichas son la misma serie; se siguen leyendo las copias de la versión 1. */
     private const val VERSION = 2
+
+    /**
+     * 3: las reglas del usuario viajan como decisiones sobre fichas en [Data.rules] (sin ids locales, con marca de tiempo y lápidas), y ya no hay
+     * `titles` ni `groups`. Se lee desde ya; se escribe cuando se conecta el formato nuevo ([RulesSync]). De una copia de versión menor, las reglas y
+     * los grupos no se usan nunca: solo favoritos, vistos, progreso, estados y lápidas.
+     */
+    const val RULES_FORMAT = 3
     private const val PREFIX = "kaizen-backup-"
     const val KEEP_DAYS = 7
     private const val MAX_FILES = 30
@@ -50,7 +57,9 @@ object KaizenBackup {
         /** Fichas «fuente:slug» que son la misma serie (solo los grupos de más de una); al importar se unen. */
         @SerializedName("groups") val groups: List<List<String>> = emptyList(),
         /** Lo que se quitó (clave portable → fecha), solo en las copias de sincronización entre dispositivos; ver [app.kaizen.commons.sync.Removals]. */
-        @SerializedName("removed") val removed: Map<String, Long> = emptyMap()
+        @SerializedName("removed") val removed: Map<String, Long> = emptyMap(),
+        /** Decisiones del usuario sobre fichas ([app.kaizen.source.RuleStore.toJson]) de la versión 3; vacío = ninguna. */
+        @SerializedName("rules") val rules: String = ""
     )
 
     /** Lo que Gson puede dejar a null si falta un campo en un fichero a mano o de otra versión. */
@@ -64,7 +73,8 @@ object KaizenBackup {
         @SerializedName("titles") val titles: String?,
         @SerializedName("statuses") val statuses: String?,
         @SerializedName("groups") val groups: List<List<String>?>?,
-        @SerializedName("removed") val removed: Map<String, Long?>?
+        @SerializedName("removed") val removed: Map<String, Long?>?,
+        @SerializedName("rules") val rules: String?
     )
 
     /** Lo que trajo una copia; [progressReplaced] y [statusesReplaced] cuentan lo de aquí que se sustituyó por algo más reciente de la copia. */
@@ -78,10 +88,10 @@ object KaizenBackup {
     fun decode(json: String): Data? {
         val raw = runCatching { SharedGson.gson.fromJson(json, Raw::class.java) }.getOrNull() ?: return null
         val version = raw.version ?: return null
-        if (version !in 2..VERSION) return null
+        if (version !in 2..RULES_FORMAT) return null
         return Data(version, raw.createdAt ?: 0L, raw.favorites.orEmpty().filter { (it as FavoriteAV1?)?.isValid() == true },
             raw.records.orEmpty().filter { (it as Record?)?.isValid() == true }, raw.progress.orEmpty(), raw.titles.orEmpty(), raw.statuses.orEmpty(),
-            raw.groups.orEmpty().map { group -> group.orEmpty().filterNotNull() }, app.kaizen.commons.sync.Removals.sanitize(raw.removed))
+            raw.groups.orEmpty().map { group -> group.orEmpty().filterNotNull() }, app.kaizen.commons.sync.Removals.sanitize(raw.removed), raw.rules.orEmpty())
     }
 
     val directory: File get() = File(App.context.getExternalFilesDir(null), "backups")
