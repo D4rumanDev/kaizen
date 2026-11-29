@@ -282,6 +282,19 @@ class FallbackDnsTest {
     }
 
     @Test
+    fun `dos hilos que preguntan el mismo nombre a la vez hacen una sola consulta`() {
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        FallbackDns.resolver = { asked.incrementAndGet(); Thread.sleep(200); cloudflare }
+        val start = java.util.concurrent.CountDownLatch(1)
+        val results = java.util.concurrent.ConcurrentLinkedQueue<Boolean>()
+        val threads = List(4) { Thread { start.await(); results += FallbackDns.prefer("animeav1.com") }.also(Thread::start) }
+        start.countDown()
+        threads.forEach(Thread::join)
+        assertEquals(1, asked.get())
+        assertEquals(listOf(true, true, true, true), results.toList())
+    }
+
+    @Test
     fun `forget devuelve el servidor al DNS de la red`() {
         FallbackDns.prefer("animeav1.com")
         assertTrue(FallbackDns.isPreferred("animeav1.com"))

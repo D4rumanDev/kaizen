@@ -56,8 +56,9 @@ object ClockCheck {
      * cabeceras `Date` no dicen que la hora está bien: un servidor con el certificado caducado de verdad no es culpa del reloj de la tele.
      */
     fun status(): Status {
-        val values = byHost.values.sorted()
-        val median = values.takeIf { it.size >= MIN_HOSTS }?.let { it[it.size / 2] }
+        // Mediana por distancia a cero y, si hay un número par, la inferior: con dos webs discordantes manda la que dice que la hora está bien.
+        val values = byHost.values.sortedBy { abs(it) }
+        val median = values.takeIf { it.size >= MIN_HOSTS }?.let { it[(it.size - 1) / 2] }
         val clockLooksRight = median != null && abs(median) <= TOLERANCE.inWholeMilliseconds
         if (clock() - certificateAt < CERT_FRESH.inWholeMilliseconds && !clockLooksRight) return Status(State.CERTIFICATE)
         if (median == null) return Status(State.UNKNOWN)

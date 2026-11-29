@@ -6,6 +6,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 /**
@@ -73,7 +75,11 @@ object ConnectionDoctor {
         Report(results, blocked, detourWasOff, warp)
     }
 
+    /** Comprueba todas las webs, como mucho [PARALLEL_CHECKS] a la vez: la lista de fuentes crece y la tele no debe abrir una conexión por cada una de golpe. */
     private suspend fun checkAll(hosts: List<String>): Map<String, HostGate.CheckResult> = coroutineScope {
-        hosts.map { host -> async { host to HostGate.check("https://$host/") } }.awaitAll().toMap()
+        val slots = Semaphore(PARALLEL_CHECKS)
+        hosts.map { host -> async { host to slots.withPermit { HostGate.check("https://$host/") } } }.awaitAll().toMap()
     }
+
+    private const val PARALLEL_CHECKS = 6
 }

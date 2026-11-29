@@ -63,6 +63,17 @@ class ClockCheckTest {
     }
 
     @Test
+    fun `con dos webs que discrepan no se acusa a la hora, ni adelantada ni atrasada`() {
+        note(2, "a.example")
+        note(5 * 3600, "raro.example")
+        assertEquals(ClockCheck.State.OK, ClockCheck.status().state)
+        ClockCheck.reset(); ClockCheck.clock = { now }
+        note(2, "a.example")
+        note(-5 * 3600, "raro.example")
+        assertEquals(ClockCheck.State.OK, ClockCheck.status().state)
+    }
+
+    @Test
     fun `una cabecera ilegible se ignora`() {
         repeat(5) { ClockCheck.note("ayer por la tarde", "a.example"); ClockCheck.note(null, "b.example") }
         assertEquals(ClockCheck.State.UNKNOWN, ClockCheck.status().state)

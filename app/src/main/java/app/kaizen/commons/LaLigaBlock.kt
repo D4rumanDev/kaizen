@@ -29,13 +29,6 @@ object LaLigaBlock {
     /** Las [hostIps] de una web que están en [blocked]. */
     internal fun blockedAmong(hostIps: Collection<String>, blocked: Set<String>): Set<String> = hostIps.filter { it in blocked }.toSet()
 
-    /** El DNS de la red y, solo si no resuelve el nombre, el de relevo de la app (Quad9 de fábrica; ver [FallbackDns.Provider]). */
-    private object RelayDns : okhttp3.Dns {
-        override fun lookup(hostname: String): List<InetAddress> =
-            runCatching { okhttp3.Dns.SYSTEM.lookup(hostname) }.getOrDefault(emptyList()).ifEmpty { FallbackDns.relayLookup(hostname) }
-                .ifEmpty { throw java.net.UnknownHostException(hostname) }
-    }
-
     private val IP = Regex("""^(\d{1,3}(\.\d{1,3}){3}|[0-9a-fA-F:]{2,39})$""")
 
     /** Hasta cuándo vale la última lectura para decidir al resolver un nombre (sin red ni esperas): pasado esto no se sabe y no se desvía nada de antemano. */
@@ -64,7 +57,7 @@ object LaLigaBlock {
         if (!force) cached?.takeIf { System.currentTimeMillis() - it.first < CACHE.inWholeMilliseconds }?.let { return@withContext it.second }
         runCatching {
             // Validación TLS estricta del sistema aunque el usuario haya puesto «permisiva» para las fuentes: es un servicio de un tercero.
-            val client = okhttp3.OkHttpClient.Builder().dns(RelayDns).callTimeout(8.seconds).build()
+            val client = okhttp3.OkHttpClient.Builder().callTimeout(8.seconds).build()
             client.newCall(Request.Builder().url(URL).build()).execute().use { response ->
                 if (!response.isSuccessful) return@use null
                 response.body?.source()?.let { source -> source.request(MAX_BYTES); source.buffer.readUtf8() }?.let(::parse)

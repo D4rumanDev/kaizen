@@ -140,12 +140,15 @@ fun LandingScreen(model: MainViewModel, activity: ComponentActivity, requested: 
     // Si la sección no tiene tarjetas el foco caería en la tira del borde y reabriría el panel: entonces pasa al menú lateral.
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     // [touch]: cerrado con el dedo (tableta). No hay mando que necesite un foco al que volver, y llevarlo al menú lo abriría.
+    // Un cierre que llega mientras otro termina lo releva: si no, el primero soltaría `stripClosing` con el segundo aún en marcha.
+    var closing by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val closeSidePanel = { touch: Boolean ->
         // Primero el foco a las tarjetas y luego se quita el panel: así no pasa por el menú lateral al desaparecer el panel.
         runCatching { content.requestFocus() }
         sidePanelOpen = false
         stripClosing = true
-        scope.launch {
+        closing?.cancel()
+        closing = scope.launch {
             delay(MENU_REFOCUS)
             // Sin tarjetas (p. ej. un filtro que no deja ninguna) el foco quedaría en el panel que se quita o en la tira: al menú (solo con mando).
             if (!touch && (stripFocused || !contentFocused)) runCatching { menuTarget()?.requestFocus() }

@@ -18,8 +18,8 @@ import kotlin.time.DurationUnit
  * pero no se consigue conectar, [prefer] busca otro camino: una IP alternativa de Cloudflare ([BlockDetour]) o, si no hay, las IP que da Quad9
  * (9.9.9.9, con bloqueo de malware y publicidad) por DNS sobre TLS (puerto 853, certificado comprobado contra `dns.quad9.net`). Durante
  * [PREFER] se resuelve así sin volver a probar el DNS de la red (que da la misma IP inalcanzable); pasado ese tiempo se vuelve al de la red.
- * Las consultas a Quad9 salen solo de este relevo (y solo con nombres de servidores de fuentes): con la red bien no se manda
- * ninguna. Llamar [prefer] desde un hilo de fondo: puede esperar hasta [CONNECT] + [READ] por servidor de Quad9.
+ * Las consultas a Quad9 salen solo del relevo ([prefer], tras un fallo de conexión) y del diagnóstico ([diagnose], solo cuando la red no resuelve; no se usa
+ * su respuesta para conectar), y solo con nombres de servidores de fuentes: con la red bien no se manda ninguna. Llamar [prefer] desde un hilo de fondo: puede esperar hasta [CONNECT] + [READ] por servidor de Quad9.
  */
 object FallbackDns : Dns {
     /**
@@ -110,9 +110,6 @@ object FallbackDns : Dns {
     /** [host] se está resolviendo por Quad9 (no por el DNS de la red). */
     fun isRelayed(host: String): Boolean = preferred[host]?.let { clock() < it } == true
 
-    /** Las IP de [host] según el DNS de relevo (para lo que no puede esperar a que falle la red, como consultar el estado de los bloqueos); vacío si no es un nombre de internet o no contesta. */
-    fun relayLookup(host: String): List<InetAddress> = if (eligible(host)) answerFor(host) else emptyList()
-
     /**
      * Busca otro camino a [host] tras un fallo de conexión; false si no merece la pena reintentar. Solo se intenta si **la red sí resolvió el nombre** (si
      * no lo resuelve, o da una dirección vacía como 0.0.0.0, es un filtro de la red y se respeta). Primero una IP alternativa de Cloudflare ([BlockDetour],
@@ -153,16 +150,29 @@ object FallbackDns : Dns {
         return listOf(".local", ".lan", ".internal", ".home", ".localdomain").none { name.endsWith(it) }
     }
 
+    /** Un candado por nombre: dos hilos que preguntan lo mismo a la vez no abren dos conexiones TLS (hasta 14 s cada una); el segundo espera y lee la respuesta del primero. */
+    private val inFlight = ConcurrentHashMap<String, Any>()
+
+    private fun cachedAnswer(host: String): List<InetAddress>? = answers[host]?.let { (at, found) ->
+        found.takeIf { clock() - at < (if (found.isEmpty()) NO_ANSWER.inWholeMilliseconds else ANSWER.inWholeMilliseconds) }
+    }
+
     private fun answerFor(host: String): List<InetAddress> {
-        answers[host]?.let { (at, found) ->
-            if (clock() - at < (if (found.isEmpty()) NO_ANSWER.inWholeMilliseconds else ANSWER.inWholeMilliseconds)) return found
+        cachedAnswer(host)?.let { return it }
+        val lock = inFlight.computeIfAbsent(host) { Any() }
+        try {
+            synchronized(lock) {
+                cachedAnswer(host)?.let { return it }
+                val found = runCatching { resolver(host) }.getOrDefault(emptyList())
+                if (answers.size >= MAX_NAMES) { val now = clock(); answers.entries.removeAll { now - it.value.first >= ANSWER.inWholeMilliseconds }; preferred.entries.removeAll { now >= it.value } }
+                if (answers.size >= MAX_NAMES) answers.clear()
+                if (preferred.size >= MAX_NAMES) preferred.clear()
+                answers[host] = clock() to found
+                return found
+            }
+        } finally {
+            inFlight.remove(host, lock)
         }
-        val found = runCatching { resolver(host) }.getOrDefault(emptyList())
-        if (answers.size >= MAX_NAMES) { val now = clock(); answers.entries.removeAll { now - it.value.first >= ANSWER.inWholeMilliseconds }; preferred.entries.removeAll { now >= it.value } }
-        if (answers.size >= MAX_NAMES) answers.clear()
-        if (preferred.size >= MAX_NAMES) preferred.clear()
-        answers[host] = clock() to found
-        return found
     }
 
     /** Consulta el registro A de [host] a Quad9 por TLS (la 9.9.9.9 y, si no contesta, la 149.112.112.112). */
@@ -251,16 +261,10 @@ object FallbackDns : Dns {
         }
     }
 
-    /** Una IPv4 de internet (ni local, ni privada, ni de la red de compartición 100.64/10, ni reservada); null si no. */
+    /** Una IPv4 de internet: ni privada ([PrivateAddress], la misma definición que el proxy) ni de la clase E reservada (240.0.0.0/4); null si no. */
     private fun publicIpv4(host: String, octets: IntArray): InetAddress? {
-        val first = octets[0]
-        val second = octets[1]
-        if (first == 0 || first == 10 || first == 127 || first >= 224) return null
-        if (first == 169 && second == 254) return null
-        if (first == 172 && second in 16..31) return null
-        if (first == 192 && second == 168) return null
-        if (first == 100 && second in 64..127) return null
+        if (octets[0] >= 240) return null
         // Con el nombre puesto, TLS y los registros no necesitan una consulta inversa al DNS de la red (que es el que falla).
-        return InetAddress.getByAddress(host, ByteArray(4) { octets[it].toByte() })
+        return InetAddress.getByAddress(host, ByteArray(4) { octets[it].toByte() }).takeUnless(PrivateAddress::isPrivate)
     }
 }
