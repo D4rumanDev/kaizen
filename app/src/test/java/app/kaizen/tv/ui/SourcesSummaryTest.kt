@@ -50,4 +50,12 @@ class SourcesSummaryTest {
         assertEquals(SourcesHealth.OK to "Sin bloqueo", laLigaSummary(true, emptySet(), 5))
         assertEquals(SourcesHealth.DOWN to "2 de 5 fuentes bloqueadas", laLigaSummary(true, setOf("a.net", "b.net"), 5))
     }
+
+    @Test
+    fun `la tarjeta de WARP invita a cambiar de modo y avisa de la NAS con el tunel subido`() {
+        assertTrue("pulsa para cambiar" in warpSummary(snap(WarpMode.OFF)).second)
+        assertTrue("pulsa para cambiar" in warpSummary(snap(WarpMode.ON_BLOCK)).second)
+        assertTrue("NAS" in warpSummary(snap(WarpMode.ALWAYS, up = true)).second)
+        assertTrue("NAS" !in warpSummary(snap(WarpMode.ON_BLOCK)).second)
+    }
 }

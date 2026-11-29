@@ -152,6 +152,16 @@ object WarpTunnel {
         DebugLog.info("WARP", "Túnel bajado")
     }
 
+    /**
+     * Cambia el modo y lo aplica: guarda [mode], pide el aviso de VPN de Android si hace falta y sube o baja el túnel. Es el único camino para cambiar el modo
+     * (Configuración y «Fuentes» lo usan); devuelve un aviso si había que subirlo y no se pudo.
+     */
+    suspend fun setMode(context: Context, mode: WarpMode): String? {
+        KaizenSettings.warpMode = mode.label
+        if (mode != WarpMode.OFF) app.kaizen.commons.warp.VpnConsentActivity.askIfNeeded(context)
+        return evaluate()
+    }
+
     /** Cómo está el túnel ahora: el modo elegido, el permiso de VPN, si hay cuenta de WARP registrada y si el túnel está subido. */
     data class Snapshot(val mode: WarpMode, val consent: Boolean, val account: Boolean, val up: Boolean)
 

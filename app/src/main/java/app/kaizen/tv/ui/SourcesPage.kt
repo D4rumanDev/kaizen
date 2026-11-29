@@ -281,13 +281,13 @@ internal fun SourcesPage() {
                 CloudflareLogo(health, size = 40.dp)
             }
         }
-        // WARP: si el túnel está activo. Pulsar aplica ahora el modo elegido (lo mismo que la app hace sola cada pocos minutos) y avisa si no pudo.
+        // WARP: si el túnel está activo. Pulsar cambia de modo (Apagado → Solo con bloqueo → Siempre) y lo aplica; avisa si no pudo subirlo.
         item {
             val (health, text) = warpSummary(warp)
             IconTextCard("WARP\n$text", {
                 // En AppScope, como al cambiar el modo en Configuración: salir de la pantalla a mitad no corta la subida ni el aviso.
                 app.kaizen.commons.AppScope.launch {
-                    app.kaizen.commons.runCatchingCoop { WarpTunnel.evaluate() }.onSuccess { it?.let(KaizenToast::toastLong) }.onFailure(::logError)
+                    app.kaizen.commons.runCatchingCoop { WarpTunnel.setMode(context, WarpMode.of(KaizenSettings.warpMode).next()) }.onSuccess { it?.let(KaizenToast::toastLong) }.onFailure(::logError)
                     warp = withContext(Dispatchers.IO) { runCatching { WarpTunnel.snapshot(context) }.getOrNull() }
                 }
             }) { NetworkBadge(health, size = 40.dp) }
@@ -340,10 +340,11 @@ private val WARP_REFRESH = 5.seconds
  */
 internal fun warpSummary(s: WarpTunnel.Snapshot?): Pair<SourcesHealth, String> = when {
     s == null -> SourcesHealth.CHECKING to "Comprobando…"
-    s.up -> SourcesHealth.OK to "Túnel activo · ${s.mode.label}"
-    s.mode == WarpMode.OFF -> SourcesHealth.CHECKING to "Apagado · el modo se elige en Configuración"
-    s.mode == WarpMode.ON_BLOCK && !s.consent -> SourcesHealth.PARTIAL to "En espera, pero falta el permiso de VPN"
-    s.mode == WarpMode.ON_BLOCK -> SourcesHealth.OK to "En espera · se activa si LaLiga bloquea"
+    // Con el túnel subido toda la red de la app va por él, la NAS incluida (mejora pendiente: excluir la red local): se avisa.
+    s.up -> SourcesHealth.OK to "Túnel activo · ${s.mode.label} · la NAS puede no sincronizar · pulsa para cambiar de modo"
+    s.mode == WarpMode.OFF -> SourcesHealth.CHECKING to "Apagado · pulsa para cambiar de modo"
+    s.mode == WarpMode.ON_BLOCK && !s.consent -> SourcesHealth.PARTIAL to "En espera, pero falta el permiso de VPN · pulsa para cambiar de modo"
+    s.mode == WarpMode.ON_BLOCK -> SourcesHealth.OK to "En espera · se activa si LaLiga bloquea · pulsa para cambiar de modo"
     !s.consent -> SourcesHealth.DOWN to "Siempre, pero falta el permiso de VPN"
     !s.account -> SourcesHealth.PARTIAL to "Siempre, sin cuenta registrada · pulsa para subirlo"
     else -> SourcesHealth.DOWN to "Siempre, pero el túnel está bajado · pulsa para subirlo"

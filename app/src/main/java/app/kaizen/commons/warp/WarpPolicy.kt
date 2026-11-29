@@ -12,6 +12,9 @@ enum class WarpMode(val label: String) {
     companion object {
         fun of(label: String?): WarpMode = entries.firstOrNull { it.label == label } ?: OFF
     }
+
+    /** El modo siguiente en el ciclo Apagado → Solo con bloqueo → Siempre → Apagado (la tarjeta WARP de «Fuentes»). */
+    fun next(): WarpMode = entries[(ordinal + 1) % entries.size]
 }
 
 enum class WarpAction { START, STOP, NONE }

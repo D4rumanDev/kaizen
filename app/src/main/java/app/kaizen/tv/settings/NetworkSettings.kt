@@ -12,7 +12,6 @@ import app.kaizen.commons.appString
 import app.kaizen.commons.findActivity
 import app.kaizen.commons.logError
 import app.kaizen.commons.runCatchingCoop
-import app.kaizen.commons.warp.VpnConsentActivity
 import app.kaizen.commons.warp.WarpMode
 import app.kaizen.commons.warp.WarpTunnel
 import app.kaizen.tv.ServerMemory
@@ -63,9 +62,7 @@ internal class NetworkSettingsItems(private val context: Context) {
         CheckItem("Rodear bloqueos cambiando de IP de Cloudflare", "Si el operador bloquea la IP de una fuente, se conecta por otra IP de Cloudflare libre (sin túnel). Respeta tu DNS (AdGuard): lo que filtra sigue filtrado", KaizenSettings::detourBlocks),
         // El túnel solo para Kaizen: elegir un modo pide, la primera vez, el aviso de VPN de Android (una pantalla con un botón).
         ChoiceItem("Evitar bloqueos (túnel solo para Kaizen)", WarpMode.entries.map { it.label }, { WarpMode.entries.indexOf(WarpMode.of(KaizenSettings.warpMode)).coerceAtLeast(0) }) { position ->
-            KaizenSettings.warpMode = WarpMode.entries[position].label
-            if (WarpMode.entries[position] != WarpMode.OFF) VpnConsentActivity.askIfNeeded(context)
-            AppScope.launch { runCatchingCoop { WarpTunnel.evaluate() }.onSuccess { it?.let(KaizenToast::toastLong) }.onFailure(::logError) }
+            AppScope.launch { runCatchingCoop { WarpTunnel.setMode(context, WarpMode.entries[position]) }.onSuccess { it?.let(KaizenToast::toastLong) }.onFailure(::logError) }
         }
     )
 

@@ -61,7 +61,7 @@ Los operadores bloquean por IP las direcciones de Cloudflare compartidas con web
 - **No se salta el filtro de la red:** actúa solo sobre lo que el DNS de la red ya resolvió; lo que AdGuard filtra sigue fallando. La lista de `hayahora` solo excluye IP, nunca elige destinos.
 - **TLS:** el certificado se valida contra el nombre real; con la validación permisiva el desvío no actúa. Una IP alternativa que no sirve se descarta 10 minutos.
 - **Ajuste:** Configuración › Servidores y red › Bloqueos › «Rodear bloqueos cambiando de IP de Cloudflare» (`desvio_bloqueos`, activado de fábrica).
-- **Pantalla Fuentes:** cada fuente dice su camino y la tarjeta «Arreglar conexión» ([`ConnectionDoctor`](../../app/src/main/java/app/kaizen/commons/ConnectionDoctor.kt)) enciende el desvío, relee los bloqueos, comprueba todas y, si alguna sigue bloqueada, pone WARP en «solo con bloqueo».
+- **Pantalla Fuentes:** cada fuente dice su camino y la tarjeta «Arreglar conexión» ([`ConnectionDoctor`](../../app/src/main/java/app/kaizen/commons/ConnectionDoctor.kt)) enciende el desvío, relee los bloqueos, comprueba todas y, si alguna sigue bloqueada, pone WARP en «solo con bloqueo». La tarjeta **WARP** cambia de modo al pulsarla (Apagado → Solo con bloqueo → Siempre) con `WarpTunnel.setMode`, el mismo camino que usa Configuración; con el túnel subido avisa de que la NAS puede no sincronizar.
 
 ## Cómo sale una petición a una fuente, paso a paso
 

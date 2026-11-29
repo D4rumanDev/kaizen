@@ -80,4 +80,11 @@ class WarpPolicyTest {
         assertFalse(long.isStale(1_000L + 3_500L + 400L))
         assertTrue(long.isStale(1_000L + 4_100L))
     }
+
+    @Test
+    fun `los modos giran en ciclo desde la tarjeta de Fuentes`() {
+        assertEquals(WarpMode.ON_BLOCK, WarpMode.OFF.next())
+        assertEquals(WarpMode.ALWAYS, WarpMode.ON_BLOCK.next())
+        assertEquals(WarpMode.OFF, WarpMode.ALWAYS.next())
+    }
 }
