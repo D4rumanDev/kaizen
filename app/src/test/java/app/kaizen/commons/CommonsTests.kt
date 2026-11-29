@@ -228,6 +228,8 @@ class FallbackDnsTest {
     fun setUp() {
         FallbackDns.reset()
         FallbackDns.clock = { now }
+        // Sin Android: el desvío de IP y la validación TLS se prueban aparte (BlockDetourTest); aquí solo el relevo.
+        BlockDetour.enabled = { false }; BlockDetour.permissive = { false }; BlockDetour.blocked = { null }
         FallbackDns.system = Dns { network }
         FallbackDns.resolver = { queries++; cloudflare }
     }
@@ -286,6 +288,27 @@ class FallbackDnsTest {
         FallbackDns.forget("animeav1.com")
         assertFalse(FallbackDns.isPreferred("animeav1.com"))
         assertEquals(network, FallbackDns.lookup("animeav1.com"))
+    }
+
+    @Test
+    fun `un nombre que la red filtra o no resuelve se respeta y no se pregunta a Quad9`() {
+        FallbackDns.system = Dns { throw java.net.UnknownHostException("filtrado") }
+        assertFalse(FallbackDns.prefer("animeav1.com"))
+        FallbackDns.system = Dns { listOf(ip(0, 0, 0, 0)) }
+        assertFalse(FallbackDns.prefer("animeav1.com"))
+        FallbackDns.system = Dns { listOf(ip(127, 0, 0, 1)) }
+        assertFalse(FallbackDns.prefer("animeav1.com"))
+        // Una reescritura de AdGuard a una IP de la red de casa también es un filtro.
+        FallbackDns.system = Dns { listOf(ip(192, 168, 1, 50)) }
+        assertFalse(FallbackDns.prefer("animeav1.com"))
+        assertEquals(0, queries)
+    }
+
+    @Test
+    fun `con la validacion TLS permisiva no se prueba otro camino`() {
+        BlockDetour.permissive = { true }
+        assertFalse(FallbackDns.prefer("animeav1.com"))
+        assertEquals(0, queries)
     }
 
     @Test

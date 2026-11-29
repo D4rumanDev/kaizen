@@ -6165,6 +6165,8 @@ class SourceHttpTest {
     @Before
     fun setUp() {
         SourceHttp.clientOverride = OkHttpClient()
+        // Sin Android: el desvío de IP de Cloudflare se prueba en BlockDetourTest; aquí solo el relevo de DNS.
+        app.kaizen.commons.BlockDetour.apply { enabled = { false }; permissive = { false }; blocked = { null } }
         server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/") { exchange ->
             lastRequestBody = exchange.requestBody.readBytes().toString(Charsets.UTF_8)
@@ -6302,6 +6304,7 @@ class SourceHttpTest {
     fun `si la IP de la red no conecta se reintenta con la de 1_1_1_1 y se aprende`() {
         // La red da 127.0.0.2 (nadie escucha en ese puerto: conexión rechazada) y 9.9.9.9 da 127.0.0.1, donde está el servidor.
         val host = "fuente.example.com"
+        FallbackDns.isSinkhole = { it.isAnyLocalAddress } // el servidor de la prueba está en el propio equipo
         FallbackDns.system = Dns { listOf(InetAddress.getByAddress(host, byteArrayOf(127, 0, 0, 2))) }
         var queries = 0
         FallbackDns.resolver = { queries++; listOf(InetAddress.getByAddress(host, byteArrayOf(127, 0, 0, 1))) }
@@ -6332,6 +6335,7 @@ class SourceHttpTest {
     @Test
     fun `si 1_1_1_1 tampoco responde se relanza el fallo original`() {
         val host = "fuente.example.com"
+        FallbackDns.isSinkhole = { it.isAnyLocalAddress } // el servidor de la prueba está en el propio equipo
         FallbackDns.system = Dns { listOf(InetAddress.getByAddress(host, byteArrayOf(127, 0, 0, 2))) }
         FallbackDns.resolver = { emptyList() }
 

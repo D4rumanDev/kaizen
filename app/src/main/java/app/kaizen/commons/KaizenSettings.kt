@@ -171,6 +171,8 @@ object KaizenSettings {
         set(value) = prefs.edit { putString("kaizen_dns_provider", value) }
     /** Consultar hayahora.futbol al abrir «Fuentes» para avisar de los bloqueos de LaLiga (envía a un tercero la petición, no datos tuyos); el modo WARP «solo con bloqueo» la necesita aunque esté apagado. */
     var laLigaWarning: Boolean by booleanPref("kaizen_laliga_warning", true)
+    /** Si un operador bloquea las IP de una web detrás de Cloudflare, conectar por otra IP de Cloudflare que no lo esté (ver [BlockDetour]). Respeta el DNS de la red; encendido de fábrica. */
+    var detourBlocks: Boolean by booleanPref("kaizen_detour_blocks", true)
 
     // --- Preparado para más adelante (sin efecto todavía). Las entradas de Configuración que los usan siguen ocultas (SettingsFlags).
 

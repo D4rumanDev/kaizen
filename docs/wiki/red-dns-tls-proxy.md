@@ -54,12 +54,57 @@ Falla cerrado: si cualquier comprobación falla, se borra el fichero y no se ins
 - **Límite de la defensa:** quien controle la release pero no la clave de firma no puede instalar nada (la huella la publica la misma cuenta, así que la comprobación de firma es la que protege). Quien tuviera la clave de firma sí podría. No hay revocación: una versión mala ya instalada solo se arregla publicando otra mayor.
 - **Límite de GitHub:** la API sin credenciales admite 60 peticiones por hora y IP; con una al día no se acerca.
 
+## Bloqueos de LaLiga: desvío de IP
+
+Los operadores bloquean por IP las direcciones de Cloudflare compartidas con webs pirata (lista en `hayahora.futbol`, que la app lee cada 5 minutos). [`BlockDetour`](../../app/src/main/java/app/kaizen/commons/BlockDetour.kt) rodea el bloqueo sin túnel: si el DNS de la red resolvió un nombre y **todas** sus IP son de Cloudflare ([`CloudflareRanges`](../../app/src/main/java/app/kaizen/commons/CloudflareRanges.kt)) y están bloqueadas, se conecta por otra IP de Cloudflare vista al resolver otros nombres (Cloudflare enruta por SNI).
+
+- **No se salta el filtro de la red:** actúa solo sobre lo que el DNS de la red ya resolvió; lo que AdGuard filtra sigue fallando. La lista de `hayahora` solo excluye IP, nunca elige destinos.
+- **TLS:** el certificado se valida contra el nombre real; con la validación permisiva el desvío no actúa. Una IP alternativa que no sirve se descarta 10 minutos.
+- **Ajuste:** Configuración › Servidores y red › Bloqueos › «Rodear bloqueos cambiando de IP de Cloudflare» (`desvio_bloqueos`, activado de fábrica).
+- **Pantalla Fuentes:** cada fuente dice su camino y la tarjeta «Arreglar conexión» ([`ConnectionDoctor`](../../app/src/main/java/app/kaizen/commons/ConnectionDoctor.kt)) enciende el desvío, relee los bloqueos, comprueba todas y, si alguna sigue bloqueada, pone WARP en «solo con bloqueo».
+
+## Cómo sale una petición a una fuente, paso a paso
+
+```
+ 0  HORA            ¿la fecha y hora de la tele son correctas?            [PROPUESTO]
+    │               Con la hora mal, todos los certificados fallan. Se compara con la
+    │               cabecera Date de cualquier respuesta; si difiere >5 min: aviso
+    ▼               «La hora de la tele está mal» y no se culpa a la fuente.
+ 1  CONEXIÓN        ¿hay red con salida? Wi-Fi / Ethernet / ninguna       [HECHO: NetworkState]
+    │               Sin salida: «Sin Internet», no se mide ni se pausa nada.
+    ▼               (Mostrar el tipo de red en la tarjeta Internet: propuesto.)
+ 2  DNS DE LA RED   el DNS de casa (AdGuard) resuelve el nombre           [HECHO: FallbackDns]
+    │               · no resuelve o da 0.0.0.0  → FILTRADO: se respeta y se dice
+    │                 «tu DNS no resuelve el nombre» (nunca se salta el filtro)
+    ▼               · resuelve → siguen las IP que dio la red.
+ 3  BLOQUEOS        ¿están esas IP en la lista de LaLiga? (hayahora, 5 min) [NUEVO: LaLigaBlock]
+    │               · no → se usan tal cual
+    ▼               · lista desconocida → se usan tal cual (se corrige en el paso 6)
+ 4  DESVÍO DE IP    ¿todas bloqueadas y de Cloudflare?                    [NUEVO: BlockDetour]
+    │               sí → otra IP de Cloudflare libre (el nombre y el certificado, los de la web)
+    ▼               no → las mismas IP.
+ 5  CONEXIÓN SEGURA TCP + TLS estricto contra el nombre real             [HECHO: TlsPolicy]
+    │               Con TLS «permisivo» el desvío y el relevo no actúan.
+    ▼
+ 6  SI FALLA        la red resolvió pero no conecta:                      [NUEVO]
+    │               1º otra IP de Cloudflare (forzada 2 min) → 2º DNS de relevo (Quad9, 2 min)
+    ▼               un nombre sin resolver NO pasa por aquí.
+ 7  RESPUESTA       Cloudflare pide verificación → bypass (WebView)       [HECHO: bypass]
+    │               HTTP 403/5xx seguidos → pausa de la fuente 2/5/10 min y 1 h
+    ▼
+ 8  ÚLTIMO RECURSO  si sigue bloqueada: túnel WARP «solo con bloqueo»     [HECHO, mejoras pendientes]
+    │
+    ▼
+ 9  PANEL FUENTES   por qué camino responde cada fuente (red, otra IP, relevo, WARP),
+                    la causa del fallo y «Arreglar conexión» (una pulsación).
+```
+
 ## DNS
 
-[`FallbackDns`](../../app/src/main/java/app/kaizen/commons/FallbackDns.kt) resuelve con el DNS de la red y solo recurre al de relevo si con él no se consigue conectar con un servidor:
+[`FallbackDns`](../../app/src/main/java/app/kaizen/commons/FallbackDns.kt) resuelve con el DNS de la red y solo recurre al de relevo si la red **resolvió** el nombre y no se consigue conectar (un nombre sin resolver o con `0.0.0.0` es un filtro de la red y se respeta; tampoco con TLS permisivo):
 
 - El relevo es DNS sobre TLS (puerto 853, certificado comprobado). De fábrica Quad9; Cloudflare y Google son alternativas (`FallbackDns.Provider`).
-- Un servidor pasado al relevo se resuelve así durante 10 minutos; las respuestas se recuerdan 5 minutos y una sin respuesta 30 segundos. Tope de 512 nombres.
+- Un servidor pasado al relevo se resuelve así durante 2 minutos; las respuestas se recuerdan 5 minutos y una sin respuesta 30 segundos. Tope de 512 nombres.
 - Solo acepta IPv4 públicas del relevo y descarta las demás. Solo consulta registros A.
 - `noRelay` en una petición respeta el filtro de la red (p. ej. AdGuard): lo que bloquea falla.
 - `diagnose` distingue «la red filtra el nombre» de «el servidor está caído», solo para avisar.

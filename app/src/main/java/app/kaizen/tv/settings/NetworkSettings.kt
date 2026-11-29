@@ -60,6 +60,7 @@ internal class NetworkSettingsItems(private val context: Context) {
 
     private fun blockItems() = listOf(
         CheckItem("Avisar de bloqueos de LaLiga", "Consulta hayahora.futbol al abrir Fuentes (no envía datos tuyos). Apagado: sin consulta, salvo con el túnel en «solo con bloqueo»", KaizenSettings::laLigaWarning),
+        CheckItem("Rodear bloqueos cambiando de IP de Cloudflare", "Si el operador bloquea la IP de una fuente, se conecta por otra IP de Cloudflare libre (sin túnel). Respeta tu DNS (AdGuard): lo que filtra sigue filtrado", KaizenSettings::detourBlocks),
         // El túnel solo para Kaizen: elegir un modo pide, la primera vez, el aviso de VPN de Android (una pantalla con un botón).
         ChoiceItem("Evitar bloqueos (túnel solo para Kaizen)", WarpMode.entries.map { it.label }, { WarpMode.entries.indexOf(WarpMode.of(KaizenSettings.warpMode)).coerceAtLeast(0) }) { position ->
             KaizenSettings.warpMode = WarpMode.entries[position].label

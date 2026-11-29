@@ -127,6 +127,8 @@ class TVMain : TVBaseActivity(), TVServersFactory.ServersInterface {
         checkCloudflare()
         // Túnel WARP solo para Kaizen (apagado de fábrica): al abrir la app y cada pocos minutos se mira si hay que subirlo o bajarlo.
         app.kaizen.commons.warp.WarpTunnel.watch()
+        // La lista de IP bloqueadas (hayahora.futbol) se lee al abrir y cada 5 minutos: la usan el desvío de IP, el túnel y «Fuentes».
+        app.kaizen.commons.LaLigaBlock.watch()
         // Programar los trabajos periódicos y migrar estados no hace falta para ver Inicio: carga diferida.
         val appContext = applicationContext
         app.kaizen.commons.AppScope.launch {

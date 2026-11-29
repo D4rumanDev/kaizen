@@ -129,15 +129,17 @@ internal object SourceHttp {
             app.kaizen.commons.RequestCounter.note(url)
             base.newCall(request).execute()
         } catch (e: IOException) {
-            // Sin respuesta: el DNS de la red pudo dar una IP que no se alcanza. Con las de 9.9.9.9 se reintenta una vez.
+            // Sin respuesta: el DNS de la red pudo dar una IP que no se alcanza (p. ej. bloqueada por un partido). Se reintenta una vez por otro camino
+            // (IP alternativa de Cloudflare o IP de 9.9.9.9), pero solo si la red resolvió el nombre: lo que filtra se respeta ([FallbackDns.prefer]).
             if (!options.relay || !isConnectFailure(e)) throw e
-            // Si ya iba por 9.9.9.9 y tampoco conecta, no se insiste: se vuelve al DNS de la red.
+            // Si ya iba por otro camino y tampoco conecta, no se insiste: se vuelve al DNS de la red.
             if (FallbackDns.isPreferred(host)) { FallbackDns.forget(host); throw e }
             if (!FallbackDns.prefer(host)) throw e
             try {
                 app.kaizen.commons.RequestCounter.note(url)
                 base.newCall(request).execute()
             } catch (retry: IOException) {
+                FallbackDns.forget(host)
                 retry.addSuppressed(e)
                 throw retry
             }

@@ -71,6 +71,7 @@ object AdbSettings {
             // Servidores y red
             bool("ultimo_servidor", KaizenSettings::autoServer),
             bool("aviso_laliga", KaizenSettings::laLigaWarning),
+            bool("desvio_bloqueos", KaizenSettings::detourBlocks),
             AdbSetting("servidor_preferido", AdbSetting.Kind.TEXT, emptyList(), { KaizenSettings.preferredServer ?: "" }, { KaizenSettings.preferredServer = it.ifBlank { null } }),
             AdbSetting("dns_relevo", AdbSetting.Kind.CHOICE, app.kaizen.commons.FallbackDns.Provider.entries.map { it.label }, { KaizenSettings.dnsProvider }, { KaizenSettings.dnsProvider = it }),
             AdbSetting("warp_modo", AdbSetting.Kind.CHOICE, app.kaizen.commons.warp.WarpMode.entries.map { it.label }, { KaizenSettings.warpMode }, { KaizenSettings.warpMode = it }),

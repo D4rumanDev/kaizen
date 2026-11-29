@@ -14,10 +14,10 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.DurationUnit
 
 /**
- * DNS de las fuentes: el de la red (el que dé el router o el servidor DNS de casa) y, solo si con él no se consigue conectar con
- * un servidor, las IP que da Quad9 (9.9.9.9, con bloqueo de malware y publicidad) por DNS sobre TLS
- * (puerto 853, certificado comprobado contra `dns.quad9.net`). [prefer] marca el servidor, y durante [PREFER] se resuelve con
- * Quad9 sin volver a probar el DNS de la red (que da la misma IP inalcanzable); pasado ese tiempo se vuelve al de la red.
+ * DNS de las fuentes: el de la red (el que dé el router o el servidor DNS de casa), que manda siempre sobre lo que filtra. Si el nombre se resolvió
+ * pero no se consigue conectar, [prefer] busca otro camino: una IP alternativa de Cloudflare ([BlockDetour]) o, si no hay, las IP que da Quad9
+ * (9.9.9.9, con bloqueo de malware y publicidad) por DNS sobre TLS (puerto 853, certificado comprobado contra `dns.quad9.net`). Durante
+ * [PREFER] se resuelve así sin volver a probar el DNS de la red (que da la misma IP inalcanzable); pasado ese tiempo se vuelve al de la red.
  * Las consultas a Quad9 salen solo de este relevo (y solo con nombres de servidores de fuentes): con la red bien no se manda
  * ninguna. Llamar [prefer] desde un hilo de fondo: puede esperar hasta [CONNECT] + [READ] por servidor de Quad9.
  */
@@ -42,7 +42,7 @@ object FallbackDns : Dns {
     private const val DOT_PORT = 853
     private val CONNECT = 3.seconds
     private val READ = 4.seconds
-    private val PREFER = 10.minutes
+    private val PREFER = 2.minutes
     private val ANSWER = 5.minutes
     private val NO_ANSWER = 30.seconds
     private const val MAX_MESSAGE_BYTES = 4096
@@ -58,16 +58,28 @@ object FallbackDns : Dns {
     @Volatile internal var system: Dns = Dns.SYSTEM
     @Volatile internal var clock: () -> Long = System::currentTimeMillis
 
+    /**
+     * Una dirección que un filtro de la red (AdGuard, Pi-hole) da en lugar de la verdadera: 0.0.0.0, el propio equipo o una IP de la red de casa (una
+     * reescritura DNS o una «IP personalizada»). Ninguna es un servidor de internet, así que no se busca otro camino. Las pruebas, que simulan servidores
+     * en el propio equipo, la cambian.
+     */
+    private val SINKHOLE: (InetAddress) -> Boolean = PrivateAddress::isPrivate
+    @Volatile internal var isSinkhole: (InetAddress) -> Boolean = SINKHOLE
+
     /** Tope de nombres recordados: los CDN con subdominios aleatorios (Voe) los llenarían sin fin. */
     private const val MAX_NAMES = 512
 
+    /**
+     * El DNS de la red manda: lo que filtra (AdGuard) falla aquí y no se sustituye nada. Solo con lo que la red resolvió, [BlockDetour] cambia las IP de
+     * Cloudflare que un operador bloquea por otras que no lo están.
+     */
     override fun lookup(hostname: String): List<InetAddress> {
         val until = preferred[hostname]
         if (until != null) {
             if (clock() < until) answerFor(hostname).takeIf { it.isNotEmpty() }?.let { return it }
-            else forget(hostname)
+            else { preferred.remove(hostname); answers.remove(hostname) }
         }
-        return system.lookup(hostname)
+        return BlockDetour.apply(hostname, system.lookup(hostname))
     }
 
     /** Qué pasa con un nombre que la red no resuelve, según Quad9 (solo se pregunta cuando ya ha fallado; no cambia cómo se resuelve nada). */
@@ -92,36 +104,45 @@ object FallbackDns : Dns {
         return if (answerFor(host).isNotEmpty()) Diagnosis.NETWORK_DNS_FAILS else Diagnosis.UNRESOLVED
     }
 
-    /** [host] ya se está resolviendo por Quad9. */
-    fun isPreferred(host: String): Boolean = preferred[host]?.let { clock() < it } == true
+    /** [host] ya va por un camino de relevo: IP alternativa de Cloudflare o resuelto por Quad9. */
+    fun isPreferred(host: String): Boolean = isRelayed(host) || BlockDetour.isForced(host) || BlockDetour.isDetoured(host)
+
+    /** [host] se está resolviendo por Quad9 (no por el DNS de la red). */
+    fun isRelayed(host: String): Boolean = preferred[host]?.let { clock() < it } == true
 
     /** Las IP de [host] según el DNS de relevo (para lo que no puede esperar a que falle la red, como consultar el estado de los bloqueos); vacío si no es un nombre de internet o no contesta. */
     fun relayLookup(host: String): List<InetAddress> = if (eligible(host)) answerFor(host) else emptyList()
 
     /**
-     * Pasa [host] a resolverse por Quad9; false si no merece la pena reintentar: nombre que no es de un servidor de internet,
-     * Quad9 sin respuesta, o IP que son las mismas que ya dio la red.
+     * Busca otro camino a [host] tras un fallo de conexión; false si no merece la pena reintentar. Solo se intenta si **la red sí resolvió el nombre** (si
+     * no lo resuelve, o da una dirección vacía como 0.0.0.0, es un filtro de la red y se respeta). Primero una IP alternativa de Cloudflare ([BlockDetour],
+     * sin consultar a nadie) y, si no hay, las IP de Quad9. Con la validación TLS permisiva no se prueba ninguno: el certificado es lo que garantiza el destino.
      */
     fun prefer(host: String): Boolean {
-        if (!eligible(host)) return false
-        val addresses = answerFor(host)
-        if (addresses.isEmpty()) return false
+        if (!eligible(host) || BlockDetour.permissive()) return false
         val network = runCatching { system.lookup(host) }.getOrDefault(emptyList())
-        if (addresses.all { it in network }) return false
+        if (network.isEmpty() || network.any(isSinkhole)) return false
+        if (BlockDetour.force(host, network)) return true
+        val addresses = answerFor(host)
+        if (addresses.isEmpty() || addresses.all { it in network }) return false
         preferred[host] = clock() + PREFER.inWholeMilliseconds
+        DebugLog.info("Bloqueos", "$host: la red resolvió pero no se conecta, se usa el DNS de relevo ${provider.label} durante ${PREFER.inWholeMinutes} min")
         return true
     }
 
-    /** Vuelve al DNS de la red para [host] (el relevo tampoco sirvió). */
+    /** Vuelve al camino normal para [host] (el relevo o la IP alternativa tampoco sirvieron). */
     fun forget(host: String) {
         preferred.remove(host)
         answers.remove(host)
+        BlockDetour.clear(host)
     }
 
     /** Olvida lo aprendido (las pruebas). */
     fun reset() {
         preferred.clear()
         answers.clear()
+        isSinkhole = SINKHOLE
+        BlockDetour.reset()
     }
 
     /** Solo nombres de servidores de internet: ni IP escritas, ni nombres de la red local. */

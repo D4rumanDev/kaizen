@@ -1,6 +1,7 @@
 package app.kaizen.commons
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.net.InetAddress
@@ -37,11 +38,30 @@ object LaLigaBlock {
 
     private val IP = Regex("""^(\d{1,3}(\.\d{1,3}){3}|[0-9a-fA-F:]{2,39})$""")
 
-    /** Las IPs bloqueadas ahora, o null si no se pudo saber. Se guarda 5 minutos. */
-    private suspend fun blockedIps(): Set<String>? = withContext(Dispatchers.IO) {
-        // Con el aviso apagado no se consulta nada, salvo que el túnel esté en «solo con bloqueo»: ese modo necesita saberlo.
+    /** Hasta cuándo vale la última lectura para decidir al resolver un nombre (sin red ni esperas): pasado esto no se sabe y no se desvía nada de antemano. */
+    private val STALE = 15.minutes
+
+    /** Las IP bloqueadas según la última lectura, si es reciente; null si no se sabe. Sin esperas: lo usa el DNS ([BlockDetour]) en cada resolución. */
+    fun cachedBlocked(): Set<String>? = cached?.takeIf { System.currentTimeMillis() - it.first < STALE.inWholeMilliseconds }?.second
+
+    private var watcher: kotlinx.coroutines.Job? = null
+
+    /** Lee la lista al abrir la app y cada [CACHE] mientras algo la necesite ([isWatching]); llamarla otra vez no abre otro bucle. */
+    @Synchronized fun watch() {
+        if (watcher?.isActive == true) return
+        watcher = AppScope.launch {
+            while (true) {
+                runCatchingCoop { blockedIps() }.onFailure(::logError)
+                kotlinx.coroutines.delay(CACHE)
+            }
+        }
+    }
+
+    /** Las IPs bloqueadas ahora, o null si no se pudo saber. Se guarda 5 minutos; [force] vuelve a leerla aunque la lectura sea reciente. */
+    private suspend fun blockedIps(force: Boolean = false): Set<String>? = withContext(Dispatchers.IO) {
+        // Con el aviso apagado no se consulta nada, salvo que el túnel esté en «solo con bloqueo» o el desvío de IP esté encendido: lo necesitan.
         if (!isWatching()) return@withContext null
-        cached?.takeIf { System.currentTimeMillis() - it.first < CACHE.inWholeMilliseconds }?.let { return@withContext it.second }
+        if (!force) cached?.takeIf { System.currentTimeMillis() - it.first < CACHE.inWholeMilliseconds }?.let { return@withContext it.second }
         runCatching {
             // Validación TLS estricta del sistema aunque el usuario haya puesto «permisiva» para las fuentes: es un servicio de un tercero.
             val client = okhttp3.OkHttpClient.Builder().dns(RelayDns).callTimeout(8.seconds).build()
@@ -52,12 +72,13 @@ object LaLigaBlock {
         }.getOrNull()?.also { cached = System.currentTimeMillis() to it }
     }
 
-    /** ¿Se está mirando el bloqueo? Con el aviso apagado y el túnel fuera del modo «solo con bloqueo» no se consulta nada. */
-    fun isWatching(): Boolean = KaizenSettings.laLigaWarning || app.kaizen.commons.warp.WarpMode.of(KaizenSettings.warpMode) == app.kaizen.commons.warp.WarpMode.ON_BLOCK
+    /** ¿Se está mirando el bloqueo? Con el aviso apagado, sin desvío de IP y con el túnel fuera del modo «solo con bloqueo» no se consulta nada. */
+    fun isWatching(): Boolean = KaizenSettings.laLigaWarning || KaizenSettings.detourBlocks ||
+        app.kaizen.commons.warp.WarpMode.of(KaizenSettings.warpMode) == app.kaizen.commons.warp.WarpMode.ON_BLOCK
 
     /** De [hosts], los que hoy resuelven a alguna IP bloqueada: vacío si no hay bloqueo; null si no se pudo saber (aviso apagado, o `hayahora.futbol` no responde o está filtrado). */
-    suspend fun blockedHostsOrNull(hosts: Collection<String>): Set<String>? {
-        val blocked = blockedIps() ?: return null
+    suspend fun blockedHostsOrNull(hosts: Collection<String>, force: Boolean = false): Set<String>? {
+        val blocked = blockedIps(force) ?: return null
         if (blocked.isEmpty()) return emptySet()
         return withContext(Dispatchers.IO) {
             hosts.filter { host ->

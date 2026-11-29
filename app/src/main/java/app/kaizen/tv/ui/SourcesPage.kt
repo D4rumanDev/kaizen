@@ -42,6 +42,8 @@ import app.kaizen.R
 import app.kaizen.bypass.BypassStatus
 import app.kaizen.bypass.launchBypass
 import app.kaizen.commons.findActivity
+import app.kaizen.commons.AppScope
+import app.kaizen.commons.ConnectionDoctor
 import app.kaizen.commons.HostGate
 import app.kaizen.commons.NetworkState
 import app.kaizen.commons.LaLigaBlock
@@ -200,6 +202,7 @@ internal fun SourcesPage() {
     /** Última comprobación manual por fuente. */
     val lastCheck = remember { mutableStateMapOf<String, HostGate.CheckResult>() }
     var checking by remember { mutableStateOf(false) }
+    var repairing by remember { mutableStateOf(false) }
     val bypass by BypassStatus.snapshot.collectAsStateWithLifecycle()
     // El estado de la red se ve al instante: sin esperar a ninguna medición.
     val network by NetworkState.mode.collectAsStateWithLifecycle()
@@ -258,7 +261,7 @@ internal fun SourcesPage() {
         item {
             // Cuántas de las fuentes activas responden bien, con lo ya medido.
             val summary = sourcesSummary(selected.map { source ->
-                sourceState(true, HostGate.downUntil(source.host), lastCheck[source.id], HostGate.recentFailure(source.host), probing, { timeFormat.format(Date(it)) }, source.host in laLigaHosts.orEmpty(), network)
+                sourceState(true, HostGate.downUntil(source.host), lastCheck[source.id], HostGate.recentFailure(source.host), probing, { timeFormat.format(Date(it)) }, source.host in laLigaHosts.orEmpty(), network, ConnectionDoctor.routeOf(source.host, warp?.up == true))
             })
             val offline = network != NetworkState.Mode.ONLINE
             val title = if (offline) "Reintentar conexión" else if (checking) "Comprobando…" else "Comprobar todas"
@@ -289,12 +292,26 @@ internal fun SourcesPage() {
                 }
             }) { NetworkBadge(health, size = 40.dp) }
         }
-        // LaLiga: cuántas fuentes activas tienen hoy la IP bloqueada. Pulsar vuelve a consultarlo.
+        // Arreglar conexión: una pulsación enciende el desvío de IP, vuelve a leer los bloqueos de LaLiga, comprueba todas las fuentes y, si alguna sigue bloqueada, prepara el túnel.
         item {
             val (health, text) = laLigaSummary(watching, laLigaHosts, selected.size)
-            IconTextCard("LaLiga\n$text", { scope.launch { laLigaHosts = runCatching { LaLigaBlock.blockedHostsOrNull(AnimeSources.selected.map { it.host }) }.getOrNull() } }) {
-                NetworkBadge(health, size = 40.dp)
-            }
+            IconTextCard("Arreglar conexión\n" + if (repairing) "Arreglando…" else text, {
+                if (!repairing) { repairing = true; AppScope.launch {
+                    try {
+                        val report = ConnectionDoctor.repair(AnimeSources.all.map { it.host })
+                        AnimeSources.all.forEach { source -> report.results[source.host]?.let { lastCheck[source.id] = it } }
+                        laLigaHosts = runCatching { LaLigaBlock.blockedHostsOrNull(AnimeSources.selected.map { it.host }) }.getOrNull()
+                        warp = withContext(Dispatchers.IO) { runCatching { WarpTunnel.snapshot(context) }.getOrNull() }
+                        KaizenToast.toastLong(report.summary())
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        logError(e)
+                    } finally {
+                        repairing = false
+                    }
+                } }
+            }) { NetworkBadge(health, size = 40.dp) }
         }
         // Segunda fila: todas las fuentes. Pulsar una la activa o la desactiva (como en los botones del reproductor); siempre queda al menos una.
         fullWidth { SectionTitle("Fuentes") }
@@ -305,7 +322,7 @@ internal fun SourcesPage() {
             val pausedUntil = HostGate.downUntil(source.host)
             val result = lastCheck[source.id]
             val failure = HostGate.recentFailure(source.host)
-            val state = sourceState(active, pausedUntil, result, failure, probing, { timeFormat.format(Date(it)) }, source.host in laLigaHosts.orEmpty(), network)
+            val state = sourceState(active, pausedUntil, result, failure, probing, { timeFormat.format(Date(it)) }, source.host in laLigaHosts.orEmpty(), network, ConnectionDoctor.routeOf(source.host, warp?.up == true))
             IconTextCard(if (state.text.isEmpty()) source.name else "${source.name}\n${state.text}", { setSourceActive(source.id, !active) },
                 background = if (active) ActiveCard else InactiveCard, contentColor = if (active) Color.White else InactiveContent) {
                 SourceLogo(source, size = 40.dp, disabled = !active, health = state.health)

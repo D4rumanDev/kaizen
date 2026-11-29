@@ -53,6 +53,18 @@ class SourceStatusTest {
     }
 
     @Test
+    fun `una fuente bloqueada que responde por otro camino lo dice y no figura como bloqueada`() {
+        val via = sourceState(true, 0L, ok(450), null, false, clock, laLiga = true, route = app.kaizen.commons.ConnectionDoctor.Route.DETOUR)
+        assertEquals(SourceState(SourcesHealth.OK, "Responde · 450 ms · por otra IP de Cloudflare"), via)
+        // Sin medir con éxito sigue diciendo que LaLiga la bloquea y qué pulsar.
+        val blocked = sourceState(true, 0L, HostGate.CheckResult(false, null, 6_000, "SocketTimeoutException"), null, false, clock, laLiga = true)
+        assertEquals(SourcesHealth.DOWN, blocked.health)
+        assertTrue("Arreglar conexión" in blocked.text)
+        // Un fallo de DNS se explica.
+        assertTrue("DNS" in state(result = HostGate.CheckResult(false, null, 10, "UnknownHostException")).text)
+    }
+
+    @Test
     fun `la pausa manda sobre la medicion y un fallo reciente avisa`() {
         assertEquals(SourceState(SourcesHealth.DOWN, "En pausa hasta 12:00"), state(pausedUntil = 5L, result = ok(100)))
         val failed = state(failure = 1L to "x".repeat(200))
