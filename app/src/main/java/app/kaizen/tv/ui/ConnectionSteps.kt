@@ -15,11 +15,8 @@ internal enum class StepId(val title: String) {
     WARP("6 · WARP")
 }
 
-/** Lo que hace pulsar la tarjeta de un paso: una sola cosa, la que comprueba y arregla ese paso. */
-internal enum class StepAction { OPEN_DATE_SETTINGS, RETRY_NETWORK, CHECK_DNS, REPAIR_BLOCKS, BYPASS, CYCLE_WARP }
-
-/** Un paso ya calculado: piloto, una línea de estado (como mucho dos en pantalla) y qué hace al pulsarlo. */
-internal data class StepState(val id: StepId, val health: SourcesHealth, val text: String, val action: StepAction)
+/** Un paso ya calculado: piloto y una línea de estado (como mucho dos en pantalla). */
+internal data class StepState(val id: StepId, val health: SourcesHealth, val text: String)
 
 /**
  * Todo lo que hace falta saber para pintar la ruta, sin Android: así se prueba. Lo que vale null es «aún sin medir» (o, en [blocked], «no se pudo consultar»).
@@ -47,54 +44,73 @@ internal data class ChainInput(
 internal fun buildSteps(input: ChainInput, now: Long = System.currentTimeMillis()): List<StepState> {
     val online = input.network == NetworkState.Mode.ONLINE
     val clockBad = input.clock.state == ClockCheck.State.SKEWED || input.clock.state == ClockCheck.State.CERTIFICATE
-    fun waiting(id: StepId, action: StepAction, reason: String) = StepState(id, SourcesHealth.WAITING, reason, action)
+    fun waiting(id: StepId, reason: String) = StepState(id, SourcesHealth.WAITING, reason)
 
     val clock = when (input.clock.state) {
-        ClockCheck.State.UNKNOWN -> StepState(StepId.CLOCK, SourcesHealth.CHECKING, "Sin medir todavía", StepAction.OPEN_DATE_SETTINGS)
-        ClockCheck.State.OK -> StepState(StepId.CLOCK, SourcesHealth.OK, ClockCheck.brief(input.clock), StepAction.OPEN_DATE_SETTINGS)
-        else -> StepState(StepId.CLOCK, SourcesHealth.DOWN, ClockCheck.brief(input.clock), StepAction.OPEN_DATE_SETTINGS)
+        ClockCheck.State.UNKNOWN -> StepState(StepId.CLOCK, SourcesHealth.CHECKING, "Sin medir todavía")
+        ClockCheck.State.OK -> StepState(StepId.CLOCK, SourcesHealth.OK, ClockCheck.brief(input.clock))
+        else -> StepState(StepId.CLOCK, SourcesHealth.DOWN, ClockCheck.brief(input.clock))
     }
     val (netHealth, netText) = networkSummary(input.network, input.transport)
-    val network = StepState(StepId.NETWORK, netHealth, netText, StepAction.RETRY_NETWORK)
+    val network = StepState(StepId.NETWORK, netHealth, netText)
 
     val dns = when {
-        !online -> waiting(StepId.DNS, StepAction.CHECK_DNS, "Esperando a la conexión")
-        input.dnsFailing == null -> StepState(StepId.DNS, SourcesHealth.CHECKING, "Sin comprobar", StepAction.CHECK_DNS)
-        input.dnsFailing.isEmpty() -> StepState(StepId.DNS, SourcesHealth.OK, "Tu DNS responde", StepAction.CHECK_DNS)
-        else -> StepState(StepId.DNS, SourcesHealth.PARTIAL, "No resuelve ${input.dnsFailing.first()}${if (input.dnsFailing.size > 1) " y ${input.dnsFailing.size - 1} más" else ""} (¿filtro o dominio caído?)", StepAction.CHECK_DNS)
+        !online -> waiting(StepId.DNS, "Esperando a la conexión")
+        input.dnsFailing == null -> StepState(StepId.DNS, SourcesHealth.CHECKING, "Sin comprobar")
+        input.dnsFailing.isEmpty() -> StepState(StepId.DNS, SourcesHealth.OK, "Tu DNS responde")
+        else -> StepState(StepId.DNS, SourcesHealth.PARTIAL, "No resuelve ${input.dnsFailing.first()}${if (input.dnsFailing.size > 1) " y ${input.dnsFailing.size - 1} más" else ""} (¿filtro o dominio caído?)")
     }
 
     val blocks = when {
-        !online -> waiting(StepId.BLOCKS, StepAction.REPAIR_BLOCKS, "Esperando a la conexión")
-        !input.watching -> StepState(StepId.BLOCKS, SourcesHealth.CHECKING, "Aviso apagado · pulsa para encenderlo y arreglar", StepAction.REPAIR_BLOCKS)
-        input.blocked == null -> StepState(StepId.BLOCKS, SourcesHealth.CHECKING, "No se pudo consultar (¿tu DNS filtra hayahora.futbol?)", StepAction.REPAIR_BLOCKS)
-        input.blocked.isEmpty() -> StepState(StepId.BLOCKS, SourcesHealth.OK, "Sin bloqueo en tus fuentes activas", StepAction.REPAIR_BLOCKS)
-        input.rescued >= input.blocked.size -> StepState(StepId.BLOCKS, SourcesHealth.PARTIAL, "${input.blocked.size} bloqueadas por LaLiga · todas responden por otro camino", StepAction.REPAIR_BLOCKS)
-        input.measured < input.blocked.size -> StepState(StepId.BLOCKS, SourcesHealth.PARTIAL, "${input.blocked.size} bloqueadas por LaLiga · pulsa para comprobarlas y arreglar", StepAction.REPAIR_BLOCKS)
-        else -> StepState(StepId.BLOCKS, SourcesHealth.DOWN, "${input.blocked.size - input.rescued} de ${input.blocked.size} bloqueadas sin respuesta", StepAction.REPAIR_BLOCKS)
+        !online -> waiting(StepId.BLOCKS, "Esperando a la conexión")
+        !input.watching -> StepState(StepId.BLOCKS, SourcesHealth.CHECKING, "Aviso apagado · pulsa para encenderlo y arreglar")
+        input.blocked == null -> StepState(StepId.BLOCKS, SourcesHealth.CHECKING, "No se pudo consultar (¿tu DNS filtra hayahora.futbol?)")
+        input.blocked.isEmpty() -> StepState(StepId.BLOCKS, SourcesHealth.OK, "Sin bloqueo en tus fuentes activas")
+        input.rescued >= input.blocked.size -> StepState(StepId.BLOCKS, SourcesHealth.PARTIAL, "${input.blocked.size} bloqueadas por LaLiga · todas responden por otro camino")
+        input.measured < input.blocked.size -> StepState(StepId.BLOCKS, SourcesHealth.PARTIAL, "${input.blocked.size} bloqueadas por LaLiga · pulsa para comprobarlas y arreglar")
+        else -> StepState(StepId.BLOCKS, SourcesHealth.DOWN, "${input.blocked.size - input.rescued} de ${input.blocked.size} bloqueadas sin respuesta")
     }
 
     val cloudflare = when {
-        !online -> waiting(StepId.CLOUDFLARE, StepAction.BYPASS, "Esperando a la conexión")
-        clockBad -> waiting(StepId.CLOUDFLARE, StepAction.BYPASS, "Esperando a que la hora sea correcta")
-        else -> bypassSummary(input.bypass, now).let { (health, text) -> StepState(StepId.CLOUDFLARE, health, text, StepAction.BYPASS) }
+        !online -> waiting(StepId.CLOUDFLARE, "Esperando a la conexión")
+        clockBad -> waiting(StepId.CLOUDFLARE, "Esperando a que la hora sea correcta")
+        else -> bypassSummary(input.bypass, now).let { (health, text) -> StepState(StepId.CLOUDFLARE, health, text) }
     }
 
-    val warp = warpSummary(input.warp).let { (health, text) -> StepState(StepId.WARP, health, text, StepAction.CYCLE_WARP) }
+    val warp = warpSummary(input.warp).let { (health, text) -> StepState(StepId.WARP, health, text) }
     return listOf(clock, network, dns, blocks, cloudflare, warp)
 }
 
 /** El primer paso que falla de verdad (rojo o sin conexión); un aviso o un paso en espera no cuenta. Null si todo va. */
 internal fun firstFailing(steps: List<StepState>): StepState? = steps.firstOrNull { it.health == SourcesHealth.DOWN || it.health == SourcesHealth.OFFLINE }
 
+/** Lo que ve el usuario: una línea de estado y, solo si algo falla o avisa, los pasos con su frase en lenguaje llano. Los pasos que van bien o esperan no salen. */
+internal data class ChainSummary(val headline: String, val problems: List<Pair<StepState, String>>) {
+    val hasProblems get() = problems.isNotEmpty()
+}
+
 /**
- * La banda de resultado de «Comprobar y solucionar todo»: dónde se paró y por qué; «Todo listo» solo si no hay ningún aviso y responden todas las fuentes activas;
- * si no, qué queda (el recorrido llega hasta el paso 4: Cloudflare y WARP se miran pulsando su tarjeta).
+ * Del detalle de [buildSteps] al resumen: «Conexión correcta · Ethernet», «Conexión funcionando, con avisos» (algo se rodea o se filtra, pero responde) o «Hay un
+ * problema con la conexión». La hora y el DNS no los arregla la app: se dicen y, si hay forma, cómo.
  */
-internal fun chainBanner(steps: List<StepState>, responding: Int, total: Int): String {
-    val failing = firstFailing(steps)
-    if (failing != null) return "Parado en el paso ${failing.id.ordinal + 1}: ${failing.text}"
-    val warning = steps.firstOrNull { it.health == SourcesHealth.PARTIAL }
-    return if (warning == null && responding >= total) "Todo listo: $responding de $total fuentes responden"
-    else "Sin fallos en los pasos 1 a 4 · $responding de $total fuentes responden" + (warning?.let { " · aviso en ${it.id.title.substringAfter(" · ")}" } ?: "")
+internal fun summarize(steps: List<StepState>, transport: String?): ChainSummary {
+    val problems = steps.filter { it.health == SourcesHealth.DOWN || it.health == SourcesHealth.OFFLINE || it.health == SourcesHealth.PARTIAL }
+        .map { it to plainLine(it) }
+    val failing = steps.any { it.health == SourcesHealth.DOWN || it.health == SourcesHealth.OFFLINE }
+    val headline = when {
+        failing -> "Hay un problema con la conexión"
+        problems.isNotEmpty() -> "Conexión funcionando, con avisos"
+        else -> listOfNotNull("Conexión correcta", transport).joinToString(" · ")
+    }
+    return ChainSummary(headline, problems)
+}
+
+/** La frase de un paso con problema: su nombre y su estado sin la invitación a pulsar (ya no hay una tarjeta por paso), y cómo arreglar lo que solo se arregla fuera. */
+private fun plainLine(step: StepState): String {
+    val name = step.id.title.substringAfter(" · ")
+    val body = step.text.substringBefore(" · pulsa").trim()
+    return when (step.id) {
+        StepId.CLOCK -> "$name: ${body.replaceFirstChar { it.lowercase() }}. Ajústala en Ajustes de Android › Fecha y hora"
+        else -> "$name: $body"
+    }
 }

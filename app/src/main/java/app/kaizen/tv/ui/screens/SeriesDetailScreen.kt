@@ -2,6 +2,7 @@
 
 package app.kaizen.tv.ui.screens
 
+import app.kaizen.tv.ui.touchClick
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.kaizen.tv.ui.valueOrNull
 import app.kaizen.tv.ui.rememberLoadable
@@ -542,7 +543,7 @@ private fun HeroButton(
     Button(
         onClick = onClick,
         // La altura sale del relleno: con una altura fija el contenido de tv-material queda arriba, no centrado.
-        modifier = modifier,
+        modifier = modifier.touchClick(onClick = onClick),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         shape = ButtonDefaults.shape(RoundedCornerShape(7.dp)),
         colors = colors,

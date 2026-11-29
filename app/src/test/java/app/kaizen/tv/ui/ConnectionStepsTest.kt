@@ -40,11 +40,9 @@ class ConnectionStepsTest {
         assertEquals("Hora correcta", step(steps, StepId.CLOCK).text)
         assertTrue("Ethernet" in step(steps, StepId.NETWORK).text)
         assertEquals(SourcesHealth.OK, step(steps, StepId.BLOCKS).health)
-        assertEquals("Todo listo: 7 de 7 fuentes responden", chainBanner(steps, 7, 7))
-        // Con menos fuentes respondiendo o con un aviso no se dice «todo listo».
-        assertTrue(chainBanner(steps, 3, 7).startsWith("Sin fallos en los pasos 1 a 4 · 3 de 7"))
-        val warned = buildSteps(input(dnsFailing = listOf("animeflv.net")))
-        assertEquals("Sin fallos en los pasos 1 a 4 · 7 de 7 fuentes responden · aviso en DNS de casa", chainBanner(warned, 7, 7))
+        val summary = summarize(steps, "Ethernet")
+        assertEquals("Conexión correcta · Ethernet", summary.headline)
+        assertTrue(summary.problems.isEmpty())
     }
 
     @Test
@@ -54,7 +52,11 @@ class ConnectionStepsTest {
         assertEquals(SourcesHealth.WAITING, step(steps, StepId.CLOUDFLARE).health)
         // El DNS y los bloqueos no dependen de la hora: se siguen midiendo.
         assertEquals(SourcesHealth.OK, step(steps, StepId.DNS).health)
-        assertTrue(chainBanner(steps, 0, 7).startsWith("Parado en el paso 1: Va 2 h 0 min adelantada"))
+        val summary = summarize(steps, "Ethernet")
+        assertEquals("Hay un problema con la conexión", summary.headline)
+        // Solo sale lo que falla, con cómo arreglarlo fuera de la app; Cloudflare, que espera, no se lista.
+        assertEquals(1, summary.problems.size)
+        assertEquals("Hora: va 2 h 0 min adelantada. Ajústala en Ajustes de Android › Fecha y hora", summary.problems.single().second)
     }
 
     @Test
@@ -98,12 +100,20 @@ class ConnectionStepsTest {
     }
 
     @Test
-    fun `cada paso tiene una sola accion y la tarjeta WARP cambia de modo`() {
-        val steps = buildSteps(input())
-        assertEquals(
-            listOf(StepAction.OPEN_DATE_SETTINGS, StepAction.RETRY_NETWORK, StepAction.CHECK_DNS, StepAction.REPAIR_BLOCKS, StepAction.BYPASS, StepAction.CYCLE_WARP),
-            steps.map { it.action }
-        )
+    fun `el resumen enseña una linea si todo va y solo los problemas si no`() {
+        val rescued = summarize(buildSteps(input(blocked = setOf("a", "b"), rescued = 2, measured = 2)), "Wi-Fi")
+        assertEquals("Conexión funcionando, con avisos", rescued.headline)
+        assertEquals(listOf(StepId.BLOCKS), rescued.problems.map { it.first.id })
+        assertTrue("pulsa" !in rescued.problems.single().second)
+        val offline = summarize(buildSteps(input(network = NetworkState.Mode.NO_INTERNET, transport = null)), null)
+        assertEquals("Hay un problema con la conexión", offline.headline)
+        // Los pasos que esperan a la conexión no se listan: el problema es uno solo.
+        assertEquals(listOf(StepId.NETWORK), offline.problems.map { it.first.id })
+        val dns = summarize(buildSteps(input(dnsFailing = listOf("animeflv.net"))), "Ethernet")
+        assertEquals("Conexión funcionando, con avisos", dns.headline)
+        assertTrue(dns.problems.single().second.startsWith("DNS de casa: No resuelve animeflv.net"))
+        // WARP apagado o en espera no es un problema.
+        assertTrue(summarize(buildSteps(input(warp = WarpTunnel.Snapshot(WarpMode.ON_BLOCK, true, true, false))), null).problems.isEmpty())
     }
 
     @Test

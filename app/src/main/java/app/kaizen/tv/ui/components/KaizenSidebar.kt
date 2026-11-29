@@ -2,6 +2,7 @@
 
 package app.kaizen.tv.ui.components
 
+import app.kaizen.tv.ui.touchClick
 import app.kaizen.tv.ui.theme.*
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -100,7 +101,9 @@ internal fun NavigationDrawerScope.KaizenSidebar(
                     if (header.id == MainSections.SOURCES) Led(health)
                     else Icon(painterResource(iconFor(header.id)), contentDescription = null, modifier = Modifier.size(IconSm))
                 },
+                // Con el dedo (tableta): TV Material solo atiende al mando, así que el toque se añade aparte (ver touchClick).
                 modifier = Modifier.focusRequester(headerRequesters.getValue(header.id))
+                    .touchClick { onSelect(header.id) }
                     .onFocusChanged { if (it.isFocused) onFocusedHeader(header.id) }
             ) { Text(header.title, fontSize = Text14, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }

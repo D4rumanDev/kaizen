@@ -9,6 +9,10 @@ import kotlin.coroutines.cancellation.CancellationException
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Alignment
@@ -220,9 +224,8 @@ internal fun SourcesPage() {
     var transport by remember { mutableStateOf<String?>(null) }
     var clockStatus by remember { mutableStateOf(ClockCheck.Status(ClockCheck.State.UNKNOWN)) }
     var dnsFailing by remember { mutableStateOf<List<String>?>(null) }
-    /** El paso que se está comprobando ahora (null si ninguno): mientras tanto otra pulsación se ignora. */
-    var running by remember { mutableStateOf<StepId?>(null) }
-    var ranAll by remember { mutableStateOf(false) }
+    /** «Arreglar conexión» en marcha: mientras tanto otra pulsación se ignora. */
+    var fixing by remember { mutableStateOf(false) }
     // Mientras dura la primera medición de las fuentes las tarjetas no ponen texto, solo el círculo vacío (antes ponían «Activa» y a los segundos cambiaban).
     var probing by remember { mutableStateOf(true) }
 
@@ -269,61 +272,30 @@ internal fun SourcesPage() {
         checkDns()
     }
 
-    /** Pulsar la tarjeta de un paso: comprueba ese paso y, si falla, lo arregla (lo que se pueda arreglar desde aquí). En AppScope: salir de la pantalla a mitad no corta nada. */
-    fun act(step: StepState) {
-        if (running != null) return
-        running = step.id
-        AppScope.launch {
-            try {
-                when (step.action) {
-                    StepAction.OPEN_DATE_SETTINGS -> {
-                        // Si la hora estaba mal se abren los ajustes y se olvidan las medidas viejas: al volver, el paso se mide de nuevo con respuestas nuevas.
-                        val wasBad = ClockCheck.status().state.let { it == ClockCheck.State.SKEWED || it == ClockCheck.State.CERTIFICATE }
-                        if (wasBad) { openDateSettings(context); ClockCheck.forget() }
-                        clockStatus = ClockCheck.status()
-                    }
-                    StepAction.RETRY_NETWORK -> retryNetwork()
-                    StepAction.CHECK_DNS -> checkDns()
-                    StepAction.REPAIR_BLOCKS -> repair()
-                    StepAction.BYPASS -> context.findActivity()?.launchBypass(app.kaizen.tv.ui.TVMain.BYPASS_REQUEST, force = true)
-                    StepAction.CYCLE_WARP -> {
-                        runCatchingCoop { WarpTunnel.setMode(context, WarpMode.of(KaizenSettings.warpMode).next()) }.onSuccess { it?.let(KaizenToast::toastLong) }.onFailure(::logError)
-                        readWarp()
-                    }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                logError(e)
-            } finally {
-                running = null
-            }
-        }
-    }
-
-    /** «Comprobar y solucionar todo»: recorre los pasos en orden y se para en el primero que falla de verdad (la banda dice cuál y por qué). */
-    fun runAll() {
-        if (running != null) return
-        // Antes de lanzar la corrutina, como en act(): dos pulsaciones seguidas no arrancan dos recorridos.
-        running = StepId.CLOCK
-        ranAll = true
+    /**
+     * «Arreglar conexión»: recorre los pasos en orden y se para en el primero que falla de verdad (la hora o la red, que no se arreglan desde aquí; el estado de
+     * arriba lo dice). Si todo va hasta los bloqueos, los arregla ([repair]). En AppScope: salir de la pantalla a mitad no corta nada.
+     */
+    fun fix() {
+        if (fixing) return
+        // Antes de lanzar la corrutina: dos pulsaciones seguidas no arrancan dos recorridos.
+        fixing = true
         AppScope.launch {
             try {
                 // Lo medido antes de arreglar la hora ya no vale: se vuelve a medir con las respuestas de este recorrido.
                 if (ClockCheck.status().state == ClockCheck.State.SKEWED) ClockCheck.forget()
                 clockStatus = ClockCheck.status(); delay(STEP_PAUSE)
                 if (clockStatus.state == ClockCheck.State.SKEWED || clockStatus.state == ClockCheck.State.CERTIFICATE) return@launch
-                running = StepId.NETWORK
                 if (NetworkState.mode.value != NetworkState.Mode.ONLINE) { retryNetwork(); delay(STEP_PAUSE) }
                 if (NetworkState.mode.value != NetworkState.Mode.ONLINE) return@launch
-                running = StepId.DNS; checkDns(); delay(STEP_PAUSE)
-                running = StepId.BLOCKS; repair()
+                checkDns()
+                repair()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 logError(e)
             } finally {
-                running = null
+                fixing = false
             }
         }
     }
@@ -334,25 +306,15 @@ internal fun SourcesPage() {
         val selected = AnimeSources.selected
         val all = AnimeSources.all
         val blockedSources = selected.filter { blocked != null && it.host in blocked.orEmpty() }
-        // Un paso que se está comprobando ahora sale como «midiendo», con su texto.
-        val steps = buildSteps(
-            ChainInput(clockStatus, network, transport, dnsFailing, blocked, watching, blockedSources.count { lastCheck[it.id]?.ok == true }, blockedSources.count { lastCheck[it.id] != null }, bypass, warp)
-        ).map { if (it.id == running) it.copy(health = SourcesHealth.CHECKING, text = "Comprobando…") else it }
+        val summary = summarize(
+            buildSteps(ChainInput(clockStatus, network, transport, dnsFailing, blocked, watching, blockedSources.count { lastCheck[it.id]?.ok == true }, blockedSources.count { lastCheck[it.id] != null }, bypass, warp)),
+            transport
+        )
 
-        // La ruta de la conexión, en el orden del diagrama: el primer paso que no está en verde es el problema. Una tarjeta, una acción.
-        fullWidth { SectionTitle("Ruta de la conexión", trailing = { ChainButton(running != null, ::runAll) }) }
-        fullWidth {
-            val line = when {
-                running != null -> "Comprobando paso a paso…"
-                ranAll -> chainBanner(steps, selected.count { lastCheck[it.id]?.ok == true }, selected.size)
-                else -> "Pulsa un paso para comprobarlo y solucionarlo, o «Comprobar y solucionar todo»"
-            }
-            Text(line, color = White70, fontSize = Text14, modifier = Modifier.padding(bottom = 4.dp))
-        }
-        items(steps.size, key = { steps[it].id }, contentType = { "step" }) { index ->
-            val step = steps[index]
-            IconTextCard(step.id.title, { act(step) }, summary = step.text) { NetworkBadge(step.health, size = 40.dp) }
-        }
+        // La conexión: una línea cuando todo va bien; si no, solo lo que falla y un botón. El detalle paso a paso queda en el registro y por ADB; el modo de WARP, en Configuración.
+        fullWidth { SectionTitle("Conexión", trailing = if (summary.hasProblems || fixing) { { FixButton(fixing, ::fix) } } else null) }
+        fullWidth { Text(if (fixing) "Arreglando la conexión…" else summary.headline, color = Color.White, fontSize = Text16, fontWeight = FontWeight.Bold) }
+        summary.problems.forEach { (step, line) -> fullWidth { ProblemLine(step.health, line) } }
         // Todas las fuentes. Pulsar una la activa o la desactiva (como en los botones del reproductor); siempre queda al menos una.
         fullWidth { SectionTitle("Fuentes") }
         items(all.size, key = { all[it].id }, contentType = { "source" }) { index ->
@@ -370,23 +332,27 @@ internal fun SourcesPage() {
     }
 }
 
-/** El botón de «Comprobar y solucionar todo», junto al título de la ruta. */
+/** El botón «Arreglar conexión», junto al título: solo aparece si hay algo que arreglar. */
 @Composable
-private fun ChainButton(busy: Boolean, onClick: () -> Unit) {
-    FocusCard(Modifier.size(360.dp, 48.dp), onClick) {
+private fun FixButton(busy: Boolean, onClick: () -> Unit) {
+    FocusCard(Modifier.size(280.dp, 48.dp), onClick) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(if (busy) "Comprobando…" else "⟳  Comprobar y solucionar todo", color = Color.White, fontSize = Text16, fontWeight = FontWeight.Bold)
+            Text(if (busy) "Arreglando…" else "Arreglar conexión", color = Color.White, fontSize = Text16, fontWeight = FontWeight.Bold)
         }
     }
 }
 
-/** Abre los ajustes de fecha y hora de Android; si esta tele no los ofrece, dice por dónde se llega. */
-private fun openDateSettings(context: android.content.Context) {
-    runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_DATE_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        .onFailure { KaizenToast.toastLong("Ajustes de Android › Preferencias del dispositivo › Fecha y hora") }
+/** Una línea de problema: el piloto (color y forma) y la frase. No se enfoca: el mando va directo del botón a las fuentes. */
+@Composable
+private fun ProblemLine(health: SourcesHealth, text: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Led(health, 22.dp)
+        Spacer(Modifier.width(10.dp))
+        Text(text, color = Color.White, fontSize = Text16)
+    }
 }
 
-/** Pausa corta entre pasos de «Comprobar y solucionar todo»: da tiempo a ver cada paso en «comprobando». */
+/** Pausa corta entre pasos de «Arreglar conexión»: da tiempo a que cada paso se mida con respuestas nuevas. */
 private val STEP_PAUSE = 400.milliseconds
 
 /** Cada cuánto se vuelve a leer el estado del túnel WARP mientras «Fuentes» está abierta. */

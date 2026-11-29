@@ -1,5 +1,6 @@
 package app.kaizen.tv.settings
 
+import app.kaizen.tv.ui.touchClick
 import app.kaizen.R
 import app.kaizen.commons.appString
 import androidx.compose.foundation.background
@@ -57,12 +58,14 @@ internal fun TextEditDialog(item: TextItem, onClose: () -> Unit) {
             TitleField(text, { text = it; error = null }, focus, item.hint, item.masked && !reveal)
             error?.let { Text(it, color = FailureRed, fontSize = Text14) }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = {
+                val save = {
                     val problem = item.validate(text.trim())
                     if (problem == null) { item.set(text.trim()); onClose() } else error = problem
-                }) { Text(appString(R.string.ui_guardar_texto)) }
-                if (item.masked) Button(onClick = { reveal = !reveal }) { Text(if (reveal) "Ocultar" else "Mostrar") }
-                Button(onClick = onClose) { Text(appString(R.string.ui_cancelar_texto)) }
+                }
+                // Con el dedo (tableta) TV Material no atiende el toque: touchClick lo añade a cada botón.
+                Button(onClick = save, modifier = Modifier.touchClick(onClick = save)) { Text(appString(R.string.ui_guardar_texto)) }
+                if (item.masked) Button(onClick = { reveal = !reveal }, modifier = Modifier.touchClick { reveal = !reveal }) { Text(if (reveal) "Ocultar" else "Mostrar") }
+                Button(onClick = onClose, modifier = Modifier.touchClick(onClick = onClose)) { Text(appString(R.string.ui_cancelar_texto)) }
             }
         }
     }

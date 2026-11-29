@@ -2,6 +2,7 @@
 
 package app.kaizen.tv.details
 
+import app.kaizen.tv.ui.touchClick
 import app.kaizen.tv.ui.theme.*
 
 import androidx.compose.foundation.background
@@ -71,7 +72,7 @@ fun FichaMenu(onSection: (Int) -> Unit, loading: Boolean = false, content: @Comp
                 rows.forEachIndexed { index, (id, title) ->
                     NavigationDrawerItem(
                         selected = false,
-                        modifier = if (index == entry) Modifier.focusRequester(first) else Modifier,
+                        modifier = (if (index == entry) Modifier.focusRequester(first) else Modifier).touchClick { onSection(id) },
                         onClick = { onSection(id) },
                         leadingContent = {
                             if (id == MainSections.SOURCES) Led(health) else Icon(painterResource(iconFor(id)), contentDescription = null)

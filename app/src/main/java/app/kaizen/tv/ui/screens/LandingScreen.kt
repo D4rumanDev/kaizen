@@ -2,6 +2,7 @@
 
 package app.kaizen.tv.ui.screens
 
+import app.kaizen.tv.ui.touchClick
 import app.kaizen.tv.ui.*
 import app.kaizen.tv.ui.components.*
 import app.kaizen.tv.ui.theme.*
@@ -275,7 +276,7 @@ private val INITIAL_FOCUS_DELAY = 250.milliseconds
 @Composable
 private fun TopIconButton(@androidx.annotation.DrawableRes icon: Int, description: String, selected: Boolean, onClick: () -> Unit) {
     androidx.tv.material3.IconButton(
-        onClick = onClick, modifier = Modifier.size(40.dp),
+        onClick = onClick, modifier = Modifier.size(40.dp).touchClick(onClick = onClick),
         colors = androidx.tv.material3.IconButtonDefaults.colors(
             containerColor = if (selected) Accent else SurfaceMuted, contentColor = androidx.compose.ui.graphics.Color.White,
             focusedContainerColor = androidx.compose.ui.graphics.Color.White, focusedContentColor = SurfaceDark

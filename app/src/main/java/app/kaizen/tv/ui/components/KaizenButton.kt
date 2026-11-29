@@ -2,6 +2,7 @@
 
 package app.kaizen.tv.ui.components
 
+import app.kaizen.tv.ui.touchClick
 import app.kaizen.tv.ui.theme.*
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.foundation.BorderStroke
@@ -32,7 +33,7 @@ internal fun KaizenButton(
 ) {
     androidx.tv.material3.Button(
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.touchClick(enabled, onClick),
         enabled = enabled,
         // El mismo redondeo que el borde del foco (y que el resto de la interfaz): antes el botón y el selector tenían esquinas distintas.
         shape = androidx.tv.material3.ButtonDefaults.shape(ShapePill),
