@@ -14,7 +14,7 @@ import java.util.zip.GZIPInputStream
  * sus años vienen de la fotografía del catálogo (más las fichas que solo estén en `anilist-links.json.gz`, sin año) y los enlaces con AniList son los aplicados.
  * No es una medida hecha en la tele: sustituye a `audit.py groups` mientras la copia no lleve los grupos. Escribe una carpeta con los grupos para `audit.py groups`.
  *
- * Variables: `REPRO_COPY` (carpeta de la copia, con `catalog-snapshot.json.gz`, `anilist-links.json.gz` y `kaizen-backup-*.json` v3), `REPRO_OUT` (carpeta de salida).
+ * Variables: `REPRO_LINKS` (opcional: carpeta de otra copia de la que tomar los enlaces, para comparar dos equipos a igualdad de enlaces), `REPRO_COPY` (carpeta de la copia, con `catalog-snapshot.json.gz`, `anilist-links.json.gz` y `kaizen-backup-*.json` v3), `REPRO_OUT` (carpeta de salida).
  */
 class PartitionDeCopiaTest {
     private fun gz(f: File) = GZIPInputStream(f.inputStream()).bufferedReader().readText()
@@ -33,7 +33,7 @@ class PartitionDeCopiaTest {
         }
         // Las fichas que había al migrar son las del libro de la fotografía (`map`); los años solo los trae `links`.
         for (o in snap["map"].asJsonArray.map { it.asJsonObject }) fichas.putIfAbsent(o["sourceId"].asString to o["slug"].asString, FichaInput(o["sourceId"].asString, o["slug"].asString, null))
-        val linkRows = JsonParser.parseString(gz(File(folder, "anilist-links.json.gz"))).asJsonObject["links"].asJsonArray.map { it.asJsonObject }
+        val linkRows = JsonParser.parseString(gz(File(System.getenv("REPRO_LINKS") ?: dir, "anilist-links.json.gz"))).asJsonObject["links"].asJsonArray.map { it.asJsonObject }
         val extra = linkRows.map { it["fuente"].asString to it["slug"].asString }.filter { it !in fichas }
         val atMigration = fichas.values.toList()
         for (key in extra) fichas[key] = FichaInput(key.first, key.second, null)
