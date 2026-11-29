@@ -21,8 +21,8 @@ enum class WarpAction { START, STOP, NONE }
 
 /** La decisión de subir o bajar el túnel, sin Android para probarla. */
 object WarpPolicy {
-    /** Con el bloqueo ya levantado el túnel se mantiene este tiempo: los partidos se alargan y el bloqueo va y viene. */
-    val KEEP_AFTER_CLEAR = 15.minutes
+    /** Con el bloqueo ya levantado el túnel se mantiene este tiempo (antes 15 min): lo justo para que el bloqueo que va y viene no lo suba y baje a cada lectura. */
+    val KEEP_AFTER_CLEAR = 5.minutes
 
     /**
      * [blocked]: alguna fuente activa resuelve ahora a una IP bloqueada. [up]: el túnel está subido. [clearSince]: desde cuándo no hay

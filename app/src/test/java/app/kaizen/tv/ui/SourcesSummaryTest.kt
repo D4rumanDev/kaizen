@@ -52,10 +52,10 @@ class SourcesSummaryTest {
     }
 
     @Test
-    fun `la tarjeta de WARP invita a cambiar de modo y avisa de la NAS con el tunel subido`() {
+    fun `la tarjeta de WARP invita a cambiar de modo y con el tunel subido ya no avisa de la NAS`() {
         assertTrue("pulsa para cambiar" in warpSummary(snap(WarpMode.OFF)).second)
         assertTrue("pulsa para cambiar" in warpSummary(snap(WarpMode.ON_BLOCK)).second)
-        assertTrue("NAS" in warpSummary(snap(WarpMode.ALWAYS, up = true)).second)
-        assertTrue("NAS" !in warpSummary(snap(WarpMode.ON_BLOCK)).second)
+        // El túnel deja fuera la red local (WarpRoutes): la NAS sincroniza con el túnel subido.
+        assertTrue("NAS" !in warpSummary(snap(WarpMode.ALWAYS, up = true)).second)
     }
 }

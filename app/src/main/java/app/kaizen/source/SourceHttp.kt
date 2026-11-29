@@ -129,6 +129,8 @@ internal object SourceHttp {
             app.kaizen.commons.RequestCounter.note(url)
             base.newCall(request).execute()
         } catch (e: IOException) {
+            // Un certificado fuera de fecha es casi siempre la hora de la tele, no la fuente: se anota (paso 0 de la red, ver ClockCheck).
+            app.kaizen.commons.ClockCheck.noteFailure(e)
             // Sin respuesta: el DNS de la red pudo dar una IP que no se alcanza (p. ej. bloqueada por un partido). Se reintenta una vez por otro camino
             // (IP alternativa de Cloudflare o IP de 9.9.9.9), pero solo si la red resolvió el nombre: lo que filtra se respeta ([FallbackDns.prefer]).
             if (!options.relay || !isConnectFailure(e)) throw e

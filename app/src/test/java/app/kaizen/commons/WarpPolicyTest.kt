@@ -29,12 +29,12 @@ class WarpPolicyTest {
     }
 
     @Test
-    fun `con bloqueo sube y se mantiene hasta quince minutos de calma`() {
+    fun `con bloqueo sube y se mantiene hasta cinco minutos de calma`() {
         assertEquals(WarpAction.START, WarpPolicy.decide(WarpMode.ON_BLOCK, blocked = true, up = false, clearSince = 0, now = 0))
         assertEquals(WarpAction.NONE, WarpPolicy.decide(WarpMode.ON_BLOCK, blocked = true, up = true, clearSince = 0, now = 0))
-        // Sin bloqueo desde hace 5 min: todavía no baja; a los 15, sí.
-        assertEquals(WarpAction.NONE, WarpPolicy.decide(WarpMode.ON_BLOCK, blocked = false, up = true, clearSince = 100 * min, now = 105 * min))
-        assertEquals(WarpAction.STOP, WarpPolicy.decide(WarpMode.ON_BLOCK, blocked = false, up = true, clearSince = 100 * min, now = 115 * min))
+        // Sin bloqueo desde hace 3 min: todavía no baja; a los 5, sí.
+        assertEquals(WarpAction.NONE, WarpPolicy.decide(WarpMode.ON_BLOCK, blocked = false, up = true, clearSince = 100 * min, now = 103 * min))
+        assertEquals(WarpAction.STOP, WarpPolicy.decide(WarpMode.ON_BLOCK, blocked = false, up = true, clearSince = 100 * min, now = 105 * min))
         // Sin bloqueo y bajado: nada que hacer.
         assertEquals(WarpAction.NONE, WarpPolicy.decide(WarpMode.ON_BLOCK, blocked = false, up = false, clearSince = 100 * min, now = 200 * min))
     }

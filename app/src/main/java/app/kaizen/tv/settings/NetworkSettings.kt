@@ -63,6 +63,14 @@ internal class NetworkSettingsItems(private val context: Context) {
         // El túnel solo para Kaizen: elegir un modo pide, la primera vez, el aviso de VPN de Android (una pantalla con un botón).
         ChoiceItem("Evitar bloqueos (túnel solo para Kaizen)", WarpMode.entries.map { it.label }, { WarpMode.entries.indexOf(WarpMode.of(KaizenSettings.warpMode)).coerceAtLeast(0) }) { position ->
             AppScope.launch { runCatchingCoop { WarpTunnel.setMode(context, WarpMode.entries[position]) }.onSuccess { it?.let(KaizenToast::toastLong) }.onFailure(::logError) }
+        },
+        // La clave del túnel no tiene por qué ser permanente: se olvida la cuenta (y se baja el túnel) y se registra otra la próxima vez que haga falta.
+        ActionItem("Renovar la cuenta de WARP", { "Olvida la cuenta y su clave; se registra otra al subir el túnel" }) {
+            AppScope.launch {
+                runCatchingCoop { WarpTunnel.renewAccount(); WarpTunnel.evaluate() }
+                    .onSuccess { warning -> if (warning != null) KaizenToast.toastLong(warning) else KaizenToast.toast("Cuenta de WARP olvidada: se registrará otra al subir el túnel") }
+                    .onFailure(::logError)
+            }
         }
     )
 

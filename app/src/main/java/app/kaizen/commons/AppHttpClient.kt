@@ -27,6 +27,7 @@ object AppHttpClient {
             .sslSocketFactory(socketFactory, TlsPolicy.trustManager)
             .hostnameVerifier(TlsPolicy.hostnameVerifier)
             .addInterceptor(userAgentInterceptor)
+            .addNetworkInterceptor(ClockCheck.interceptor)
             .build()
     }
     private val base: OkHttpClient by baseLazy
@@ -50,6 +51,7 @@ object AppHttpClient {
             .connectTimeout(seconds.seconds)
             .readTimeout(seconds.seconds)
             .addInterceptor(userAgentInterceptor)
+            .addNetworkInterceptor(ClockCheck.interceptor)
             .build()
     }
 

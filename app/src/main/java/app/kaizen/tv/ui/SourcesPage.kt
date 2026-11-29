@@ -43,6 +43,11 @@ import app.kaizen.bypass.BypassStatus
 import app.kaizen.bypass.launchBypass
 import app.kaizen.commons.findActivity
 import app.kaizen.commons.AppScope
+import app.kaizen.commons.ClockCheck
+import app.kaizen.commons.DnsCheck
+import app.kaizen.commons.runCatchingCoop
+import app.kaizen.tv.ui.components.FocusCard
+import kotlin.time.Duration.Companion.milliseconds
 import app.kaizen.commons.ConnectionDoctor
 import app.kaizen.commons.HostGate
 import app.kaizen.commons.NetworkState
@@ -81,7 +86,9 @@ enum class SourcesHealth(val color: Color, val label: String) {
     /** Aún sin medir (solo en la tarjeta de una fuente): círculo vacío, ni bueno ni malo. */
     CHECKING(Color.Gray, "Midiendo"),
     /** Sin Internet (detectado o modo sin conexión): no es culpa de las fuentes, que ni se consultan. Icono de wifi tachado. */
-    OFFLINE(Color(0xFF8AB4F8), "Sin Internet");
+    OFFLINE(Color(0xFF8AB4F8), "Sin Internet"),
+    /** Un paso de la ruta que espera a otro anterior que falla: no se mide hasta entonces. Guion gris, para no confundirlo con «midiendo». */
+    WAITING(Color.Gray, "Esperando");
 
     companion object {
         fun current(): SourcesHealth {
@@ -114,6 +121,7 @@ internal fun Led(health: SourcesHealth, size: androidx.compose.ui.unit.Dp = 24.d
             }, health.color)
             SourcesHealth.CHECKING -> drawCircle(health.color, radius = radius, style = androidx.compose.ui.graphics.drawscope.Stroke(width = radius / 3f))
             SourcesHealth.DOWN -> drawRect(health.color, topLeft = Offset(middle.x - radius, middle.y - radius), size = Size(radius * 2, radius * 2))
+            SourcesHealth.WAITING -> drawLine(health.color, Offset(middle.x - radius, middle.y), Offset(middle.x + radius, middle.y), strokeWidth = radius / 2.5f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
             // Wifi tachado: punto, dos arcos y una raya en diagonal (forma propia: no depende solo del color).
             SourcesHealth.OFFLINE -> {
                 val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = radius / 3.2f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
@@ -198,27 +206,54 @@ internal fun SourcesPage() {
     // Se recompone al cambiar las fuentes marcadas o las pausas.
     val changes by remember { KaizenSettings.sourceIdsFlow.combine(HostGate.down) { ids, down -> ids to down }.combine(HostGate.failureVersion) { pair, failures -> pair to failures } }
         .collectAsStateWithLifecycle(initialValue = null)
-    val scope = rememberCoroutineScope()
-    /** Última comprobación manual por fuente. */
+    /** Última comprobación por fuente. */
     val lastCheck = remember { mutableStateMapOf<String, HostGate.CheckResult>() }
-    var checking by remember { mutableStateOf(false) }
-    var repairing by remember { mutableStateOf(false) }
     val bypass by BypassStatus.snapshot.collectAsStateWithLifecycle()
     // El estado de la red se ve al instante: sin esperar a ninguna medición.
     val network by NetworkState.mode.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    // Al abrir se mide cada fuente sin tocar pausas (probe): así se ven los tiempos sin pulsar nada.
-    // Fuentes cuya IP está bloqueada ahora por un partido de LaLiga (hayahora.futbol); vacío si no hay bloqueo o no se pudo saber.
-    var laLigaHosts by remember { mutableStateOf<Set<String>?>(null) }
-    LaunchedEffect(Unit) { laLigaHosts = runCatching { LaLigaBlock.blockedHostsOrNull(AnimeSources.selected.map { it.host }) }.getOrNull() }
-    // El túnel WARP: se lee fuera del hilo principal al abrir y cada pocos segundos (sube o baja solo según el modo).
+    // Los datos de cada paso de la ruta (ver [buildSteps]): se leen fuera del hilo principal al abrir y cada pocos segundos.
+    var blocked by remember { mutableStateOf<Set<String>?>(null) }
     var warp by remember { mutableStateOf<WarpTunnel.Snapshot?>(null) }
-    // Si el aviso de LaLiga se enciende o apaga en Configuración, la tarjeta lo recoge en la siguiente lectura.
     var watching by remember { mutableStateOf(LaLigaBlock.isWatching()) }
-    LaunchedEffect(Unit) { while (true) { warp = withContext(Dispatchers.IO) { runCatching { WarpTunnel.snapshot(context) }.getOrNull() }; watching = LaLigaBlock.isWatching(); delay(WARP_REFRESH) } }
-    // Mientras dura esa primera medición las tarjetas no ponen texto, solo el círculo vacío (antes ponían «Activa» y a los segundos cambiaban).
+    var transport by remember { mutableStateOf<String?>(null) }
+    var clockStatus by remember { mutableStateOf(ClockCheck.Status(ClockCheck.State.UNKNOWN)) }
+    var dnsFailing by remember { mutableStateOf<List<String>?>(null) }
+    /** El paso que se está comprobando ahora (null si ninguno): mientras tanto otra pulsación se ignora. */
+    var running by remember { mutableStateOf<StepId?>(null) }
+    var ranAll by remember { mutableStateOf(false) }
+    // Mientras dura la primera medición de las fuentes las tarjetas no ponen texto, solo el círculo vacío (antes ponían «Activa» y a los segundos cambiaban).
     var probing by remember { mutableStateOf(true) }
+
+    // Los bloqueos y la reparación miran las fuentes activas (las que el usuario usa): una desactivada y bloqueada no debe parar la ruta ni salir en rojo.
+    suspend fun readBlocked(force: Boolean = false) { blocked = runCatchingCoop { LaLigaBlock.blockedHostsOrNull(AnimeSources.selected.map { it.host }, force) }.getOrNull() }
+    suspend fun readWarp() { warp = withContext(Dispatchers.IO) { runCatching { WarpTunnel.snapshot(context) }.getOrNull() } }
+    /** Reintentar la red: borra las pruebas de «sin Internet» y hace una sonda real, para que el estado salga de lo que responde y no solo de borrar. */
+    suspend fun retryNetwork() {
+        NetworkState.retry()
+        AnimeSources.selected.firstOrNull()?.let { source -> withContext(Dispatchers.IO) { runCatchingCoop { HostGate.probe("https://${source.host}/") } } }
+    }
+    suspend fun checkDns() { dnsFailing = withContext(Dispatchers.IO) { DnsCheck.failing(AnimeSources.selected.map { it.host }) } }
+
+    /** «Arreglar conexión»: enciende el desvío de IP, relee los bloqueos, comprueba todas las fuentes y, si alguna sigue bloqueada, prepara el túnel. */
+    suspend fun repair() {
+        val report = ConnectionDoctor.repair(AnimeSources.selected.map { it.host })
+        AnimeSources.selected.forEach { source -> report.results[source.host]?.let { lastCheck[source.id] = it } }
+        readBlocked(); readWarp()
+        KaizenToast.toastLong(report.summary())
+    }
+
+    LaunchedEffect(Unit) { readBlocked() }
+    LaunchedEffect(Unit) {
+        while (true) {
+            readWarp()
+            watching = LaLigaBlock.isWatching()
+            transport = withContext(Dispatchers.IO) { NetworkState.transportLabel() }
+            clockStatus = ClockCheck.status()
+            delay(WARP_REFRESH)
+        }
+    }
     // Sin conexión no se mide nada; al volver la red se mide (la clave cambia y se relanza).
     LaunchedEffect(network == NetworkState.Mode.ONLINE) {
         if (network != NetworkState.Mode.ONLINE) { probing = false; return@LaunchedEffect }
@@ -231,24 +266,64 @@ internal fun SourcesPage() {
         } finally {
             probing = false
         }
+        checkDns()
     }
 
-    /** Comprueba ahora las fuentes (aunque estén en pausa): las que responden vuelven a usarse. */
-    fun check(sources: List<AnimeSource>) {
-        if (checking) return
-        checking = true
-        scope.launch {
+    /** Pulsar la tarjeta de un paso: comprueba ese paso y, si falla, lo arregla (lo que se pueda arreglar desde aquí). En AppScope: salir de la pantalla a mitad no corta nada. */
+    fun act(step: StepState) {
+        if (running != null) return
+        running = step.id
+        AppScope.launch {
             try {
-                val results = withContext(Dispatchers.IO) {
-                    coroutineScope { sources.map { source -> async { source to HostGate.check("https://${source.host}/") } }.awaitAll() }
+                when (step.action) {
+                    StepAction.OPEN_DATE_SETTINGS -> {
+                        // Si la hora estaba mal se abren los ajustes y se olvidan las medidas viejas: al volver, el paso se mide de nuevo con respuestas nuevas.
+                        val wasBad = ClockCheck.status().state.let { it == ClockCheck.State.SKEWED || it == ClockCheck.State.CERTIFICATE }
+                        if (wasBad) { openDateSettings(context); ClockCheck.forget() }
+                        clockStatus = ClockCheck.status()
+                    }
+                    StepAction.RETRY_NETWORK -> retryNetwork()
+                    StepAction.CHECK_DNS -> checkDns()
+                    StepAction.REPAIR_BLOCKS -> repair()
+                    StepAction.BYPASS -> context.findActivity()?.launchBypass(app.kaizen.tv.ui.TVMain.BYPASS_REQUEST, force = true)
+                    StepAction.CYCLE_WARP -> {
+                        runCatchingCoop { WarpTunnel.setMode(context, WarpMode.of(KaizenSettings.warpMode).next()) }.onSuccess { it?.let(KaizenToast::toastLong) }.onFailure(::logError)
+                        readWarp()
+                    }
                 }
-                results.forEach { (source, result) -> lastCheck[source.id] = result }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 logError(e)
             } finally {
-                checking = false
+                running = null
+            }
+        }
+    }
+
+    /** «Comprobar y solucionar todo»: recorre los pasos en orden y se para en el primero que falla de verdad (la banda dice cuál y por qué). */
+    fun runAll() {
+        if (running != null) return
+        // Antes de lanzar la corrutina, como en act(): dos pulsaciones seguidas no arrancan dos recorridos.
+        running = StepId.CLOCK
+        ranAll = true
+        AppScope.launch {
+            try {
+                // Lo medido antes de arreglar la hora ya no vale: se vuelve a medir con las respuestas de este recorrido.
+                if (ClockCheck.status().state == ClockCheck.State.SKEWED) ClockCheck.forget()
+                clockStatus = ClockCheck.status(); delay(STEP_PAUSE)
+                if (clockStatus.state == ClockCheck.State.SKEWED || clockStatus.state == ClockCheck.State.CERTIFICATE) return@launch
+                running = StepId.NETWORK
+                if (NetworkState.mode.value != NetworkState.Mode.ONLINE) { retryNetwork(); delay(STEP_PAUSE) }
+                if (NetworkState.mode.value != NetworkState.Mode.ONLINE) return@launch
+                running = StepId.DNS; checkDns(); delay(STEP_PAUSE)
+                running = StepId.BLOCKS; repair()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logError(e)
+            } finally {
+                running = null
             }
         }
     }
@@ -257,72 +332,36 @@ internal fun SourcesPage() {
         // Leer el valor aquí suscribe la rejilla: se rehace al cambiar las fuentes marcadas o las pausas.
         changes
         val selected = AnimeSources.selected
-        // Primera fila, el diagnóstico: comprobar, Internet, Cloudflare, WARP y LaLiga. Debajo, solo las fuentes.
-        item {
-            // Cuántas de las fuentes activas responden bien, con lo ya medido.
-            val summary = sourcesSummary(selected.map { source ->
-                sourceState(true, HostGate.downUntil(source.host), lastCheck[source.id], HostGate.recentFailure(source.host), probing, { timeFormat.format(Date(it)) }, source.host in laLigaHosts.orEmpty(), network, ConnectionDoctor.routeOf(source.host, warp?.up == true))
-            })
-            val offline = network != NetworkState.Mode.ONLINE
-            val title = if (offline) "Reintentar conexión" else if (checking) "Comprobando…" else "Comprobar todas"
-            // Sin conexión no hay nada que comprobar: reintentar borra las pruebas de «sin Internet» y la siguiente petición lo decide de nuevo.
-            IconTextCard(title + if (summary.isNotEmpty()) "\n$summary" else "", { if (offline) NetworkState.retry() else check(selected) }) { TintedIcon(R.drawable.ic_sync) }
-        }
-        // Internet: solo indica si hay conexión (el «Modo sin conexión» se cambia en Configuración › Datos y caché); pulsarla no hace nada.
-        item {
-            val (health, text) = networkSummary(network)
-            IconTextCard("Internet\n$text", {}) {
-                NetworkBadge(health, size = 40.dp)
-            }
-        }
-        item {
-            val (health, text) = bypassSummary(bypass)
-            IconTextCard("Bypass Cloudflare\n$text", { context.findActivity()?.launchBypass(app.kaizen.tv.ui.TVMain.BYPASS_REQUEST, force = true) }) {
-                CloudflareLogo(health, size = 40.dp)
-            }
-        }
-        // WARP: si el túnel está activo. Pulsar cambia de modo (Apagado → Solo con bloqueo → Siempre) y lo aplica; avisa si no pudo subirlo.
-        item {
-            val (health, text) = warpSummary(warp)
-            IconTextCard("WARP\n$text", {
-                // En AppScope, como al cambiar el modo en Configuración: salir de la pantalla a mitad no corta la subida ni el aviso.
-                app.kaizen.commons.AppScope.launch {
-                    app.kaizen.commons.runCatchingCoop { WarpTunnel.setMode(context, WarpMode.of(KaizenSettings.warpMode).next()) }.onSuccess { it?.let(KaizenToast::toastLong) }.onFailure(::logError)
-                    warp = withContext(Dispatchers.IO) { runCatching { WarpTunnel.snapshot(context) }.getOrNull() }
-                }
-            }) { NetworkBadge(health, size = 40.dp) }
-        }
-        // Arreglar conexión: una pulsación enciende el desvío de IP, vuelve a leer los bloqueos de LaLiga, comprueba todas las fuentes y, si alguna sigue bloqueada, prepara el túnel.
-        item {
-            val (health, text) = laLigaSummary(watching, laLigaHosts, selected.size)
-            IconTextCard("Arreglar conexión\n" + if (repairing) "Arreglando…" else text, {
-                if (!repairing) { repairing = true; AppScope.launch {
-                    try {
-                        val report = ConnectionDoctor.repair(AnimeSources.all.map { it.host })
-                        AnimeSources.all.forEach { source -> report.results[source.host]?.let { lastCheck[source.id] = it } }
-                        laLigaHosts = runCatching { LaLigaBlock.blockedHostsOrNull(AnimeSources.selected.map { it.host }) }.getOrNull()
-                        warp = withContext(Dispatchers.IO) { runCatching { WarpTunnel.snapshot(context) }.getOrNull() }
-                        KaizenToast.toastLong(report.summary())
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        logError(e)
-                    } finally {
-                        repairing = false
-                    }
-                } }
-            }) { NetworkBadge(health, size = 40.dp) }
-        }
-        // Segunda fila: todas las fuentes. Pulsar una la activa o la desactiva (como en los botones del reproductor); siempre queda al menos una.
-        fullWidth { SectionTitle("Fuentes") }
         val all = AnimeSources.all
+        val blockedSources = selected.filter { blocked != null && it.host in blocked.orEmpty() }
+        // Un paso que se está comprobando ahora sale como «midiendo», con su texto.
+        val steps = buildSteps(
+            ChainInput(clockStatus, network, transport, dnsFailing, blocked, watching, blockedSources.count { lastCheck[it.id]?.ok == true }, blockedSources.count { lastCheck[it.id] != null }, bypass, warp)
+        ).map { if (it.id == running) it.copy(health = SourcesHealth.CHECKING, text = "Comprobando…") else it }
+
+        // La ruta de la conexión, en el orden del diagrama: el primer paso que no está en verde es el problema. Una tarjeta, una acción.
+        fullWidth { SectionTitle("Ruta de la conexión", trailing = { ChainButton(running != null, ::runAll) }) }
+        fullWidth {
+            val line = when {
+                running != null -> "Comprobando paso a paso…"
+                ranAll -> chainBanner(steps, selected.count { lastCheck[it.id]?.ok == true }, selected.size)
+                else -> "Pulsa un paso para comprobarlo y solucionarlo, o «Comprobar y solucionar todo»"
+            }
+            Text(line, color = White70, fontSize = Text14, modifier = Modifier.padding(bottom = 4.dp))
+        }
+        items(steps.size, key = { steps[it].id }, contentType = { "step" }) { index ->
+            val step = steps[index]
+            IconTextCard(step.id.title, { act(step) }, summary = step.text) { NetworkBadge(step.health, size = 40.dp) }
+        }
+        // Todas las fuentes. Pulsar una la activa o la desactiva (como en los botones del reproductor); siempre queda al menos una.
+        fullWidth { SectionTitle("Fuentes") }
         items(all.size, key = { all[it].id }, contentType = { "source" }) { index ->
             val source = all[index]
             val active = source in selected
             val pausedUntil = HostGate.downUntil(source.host)
             val result = lastCheck[source.id]
             val failure = HostGate.recentFailure(source.host)
-            val state = sourceState(active, pausedUntil, result, failure, probing, { timeFormat.format(Date(it)) }, source.host in laLigaHosts.orEmpty(), network, ConnectionDoctor.routeOf(source.host, warp?.up == true))
+            val state = sourceState(active, pausedUntil, result, failure, probing, { timeFormat.format(Date(it)) }, blocked.orEmpty().contains(source.host), network, ConnectionDoctor.routeOf(source.host, warp?.up == true))
             IconTextCard(if (state.text.isEmpty()) source.name else "${source.name}\n${state.text}", { setSourceActive(source.id, !active) },
                 background = if (active) ActiveCard else InactiveCard, contentColor = if (active) Color.White else InactiveContent) {
                 SourceLogo(source, size = 40.dp, disabled = !active, health = state.health)
@@ -330,6 +369,25 @@ internal fun SourcesPage() {
         }
     }
 }
+
+/** El botón de «Comprobar y solucionar todo», junto al título de la ruta. */
+@Composable
+private fun ChainButton(busy: Boolean, onClick: () -> Unit) {
+    FocusCard(Modifier.size(360.dp, 48.dp), onClick) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(if (busy) "Comprobando…" else "⟳  Comprobar y solucionar todo", color = Color.White, fontSize = Text16, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+/** Abre los ajustes de fecha y hora de Android; si esta tele no los ofrece, dice por dónde se llega. */
+private fun openDateSettings(context: android.content.Context) {
+    runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_DATE_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        .onFailure { KaizenToast.toastLong("Ajustes de Android › Preferencias del dispositivo › Fecha y hora") }
+}
+
+/** Pausa corta entre pasos de «Comprobar y solucionar todo»: da tiempo a ver cada paso en «comprobando». */
+private val STEP_PAUSE = 400.milliseconds
 
 /** Cada cuánto se vuelve a leer el estado del túnel WARP mientras «Fuentes» está abierta. */
 private val WARP_REFRESH = 5.seconds
@@ -340,14 +398,13 @@ private val WARP_REFRESH = 5.seconds
  */
 internal fun warpSummary(s: WarpTunnel.Snapshot?): Pair<SourcesHealth, String> = when {
     s == null -> SourcesHealth.CHECKING to "Comprobando…"
-    // Con el túnel subido toda la red de la app va por él, la NAS incluida (mejora pendiente: excluir la red local): se avisa.
-    s.up -> SourcesHealth.OK to "Túnel activo · ${s.mode.label} · la NAS puede no sincronizar · pulsa para cambiar de modo"
+    s.up -> SourcesHealth.OK to "Túnel activo · ${s.mode.label} · pulsa para cambiar de modo"
     s.mode == WarpMode.OFF -> SourcesHealth.CHECKING to "Apagado · pulsa para cambiar de modo"
     s.mode == WarpMode.ON_BLOCK && !s.consent -> SourcesHealth.PARTIAL to "En espera, pero falta el permiso de VPN · pulsa para cambiar de modo"
     s.mode == WarpMode.ON_BLOCK -> SourcesHealth.OK to "En espera · se activa si LaLiga bloquea · pulsa para cambiar de modo"
     !s.consent -> SourcesHealth.DOWN to "Siempre, pero falta el permiso de VPN"
-    !s.account -> SourcesHealth.PARTIAL to "Siempre, sin cuenta registrada · pulsa para subirlo"
-    else -> SourcesHealth.DOWN to "Siempre, pero el túnel está bajado · pulsa para subirlo"
+    !s.account -> SourcesHealth.PARTIAL to "Siempre, sin cuenta registrada · pulsa para cambiar de modo"
+    else -> SourcesHealth.DOWN to "Siempre, pero el túnel está bajado · pulsa para cambiar de modo"
 }
 
 /**
@@ -362,8 +419,10 @@ internal fun laLigaSummary(watching: Boolean, blocked: Set<String>?, active: Int
 }
 
 /** Estado y texto de la tarjeta «Red» de «Fuentes», que es solo un indicador: con conexión, círculo verde; sin ella, el motivo. */
-internal fun networkSummary(mode: NetworkState.Mode): Pair<SourcesHealth, String> = when (mode) {
-    NetworkState.Mode.ONLINE -> SourcesHealth.OK to "Con conexión"
+internal fun networkSummary(mode: NetworkState.Mode, transport: String? = null, clock: ClockCheck.Status = ClockCheck.Status(ClockCheck.State.UNKNOWN)): Pair<SourcesHealth, String> = when (mode) {
+    // Con conexión se dice cómo (Wi-Fi o Ethernet) y si la hora es de fiar: con la hora mal los certificados fallan y parece que caen todas las fuentes.
+    NetworkState.Mode.ONLINE -> (if (clock.state == ClockCheck.State.SKEWED || clock.state == ClockCheck.State.CERTIFICATE) SourcesHealth.PARTIAL else SourcesHealth.OK) to
+        listOfNotNull("Con conexión", transport, ClockCheck.describe(clock).takeIf { it.isNotEmpty() }).joinToString(" · ")
     NetworkState.Mode.NO_INTERNET -> SourcesHealth.OFFLINE to "Sin Internet (detectado)"
     NetworkState.Mode.OFFLINE_MANUAL -> SourcesHealth.OFFLINE to "Modo sin conexión (se cambia en Configuración › Datos y caché)"
 }

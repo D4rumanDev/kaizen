@@ -175,6 +175,22 @@ object NetworkState {
         }
     }
 
+    /** Cómo está conectada la tele ahora: «Wi-Fi», «Ethernet» o «datos móviles»; null si no se sabe. No cuenta el túnel WARP (es una VPN encima de la conexión real). */
+    fun transportLabel(): String? = runCatching {
+        val cm = App.context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        @Suppress("DEPRECATION")
+        cm.allNetworks.mapNotNull { cm.getNetworkCapabilities(it) }
+            .filter { it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && it.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) }
+            .firstNotNullOfOrNull {
+                when {
+                    it.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
+                    it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+                    it.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "datos móviles"
+                    else -> null
+                }
+            }
+    }.getOrNull()
+
     /** Para pruebas: vuelve al estado de fábrica. */
     internal fun reset() {
         failures.clear()

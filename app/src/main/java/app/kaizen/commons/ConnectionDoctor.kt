@@ -35,6 +35,7 @@ object ConnectionDoctor {
         "UnknownHostException" -> "tu DNS no resuelve el nombre: filtro o dominio caído"
         "SocketTimeoutException" -> "tiempo agotado"
         "ConnectException", "NoRouteToHostException" -> "no se puede conectar"
+        "CertificateNotYetValidException", "CertificateExpiredException" -> "certificado fuera de fecha: revisa la hora de la tele"
         "SSLHandshakeException", "SSLPeerUnverifiedException" -> "certificado no válido"
         else -> error
     }
