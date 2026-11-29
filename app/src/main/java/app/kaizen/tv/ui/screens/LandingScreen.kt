@@ -138,15 +138,18 @@ fun LandingScreen(model: MainViewModel, activity: ComponentActivity, requested: 
     }
     // Al cerrar el panel de la derecha el foco vuelve a las tarjetas.
     // Si la sección no tiene tarjetas el foco caería en la tira del borde y reabriría el panel: entonces pasa al menú lateral.
-    val closeSidePanel = {
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    // [touch]: cerrado con el dedo (tableta). No hay mando que necesite un foco al que volver, y llevarlo al menú lo abriría.
+    val closeSidePanel = { touch: Boolean ->
         // Primero el foco a las tarjetas y luego se quita el panel: así no pasa por el menú lateral al desaparecer el panel.
         runCatching { content.requestFocus() }
         sidePanelOpen = false
         stripClosing = true
         scope.launch {
             delay(MENU_REFOCUS)
-            // Sin tarjetas (p. ej. un filtro que no deja ninguna) el foco quedaría en el panel que se quita o en la tira: al menú.
-            if (stripFocused || !contentFocused) runCatching { menuTarget()?.requestFocus() }
+            // Sin tarjetas (p. ej. un filtro que no deja ninguna) el foco quedaría en el panel que se quita o en la tira: al menú (solo con mando).
+            if (!touch && (stripFocused || !contentFocused)) runCatching { menuTarget()?.requestFocus() }
+            else if (touch && stripFocused) focusManager.clearFocus()
             delay(MENU_REFOCUS)
             stripClosing = false
         }
@@ -155,7 +158,7 @@ fun LandingScreen(model: MainViewModel, activity: ComponentActivity, requested: 
     // Un solo manejador de Atrás (el último registrado gana): primero cierra el panel de la derecha si está abierto.
     BackHandler {
         when {
-            sidePanelOpen -> closeSidePanel()
+            sidePanelOpen -> closeSidePanel(false)
             contentFocused -> runCatching { menuTarget()?.requestFocus() }
             else -> onBackAtMenu()
         }
@@ -181,8 +184,14 @@ fun LandingScreen(model: MainViewModel, activity: ComponentActivity, requested: 
             modifier = Modifier.edgeSwipes(
                 onOpenMenu = { runCatching { menuTarget()?.requestFocus() } },
                 onOpenPanel = { if (sortStates[current] != null && !stripClosing) sidePanelOpen = true },
-                onCloseMenu = { if (menuFocused) runCatching { content.requestFocus() } },
-                onClosePanel = { if (sidePanelOpen) closeSidePanel() }
+                onCloseMenu = {
+                    if (menuFocused) {
+                        runCatching { content.requestFocus() }
+                        // Sin tarjetas a las que dar el foco el menú seguiría abierto: se suelta el foco.
+                        scope.launch { delay(MENU_REFOCUS); if (menuFocused) focusManager.clearFocus() }
+                    }
+                },
+                onClosePanel = { if (sidePanelOpen) closeSidePanel(true) }
             ),
             drawerContent = {
                 KaizenSidebar(headers, current, health, headerRequesters, onMenuFocus = { menuFocused = it },
@@ -211,7 +220,7 @@ fun LandingScreen(model: MainViewModel, activity: ComponentActivity, requested: 
                     // Panel de orden (y filtro) oculto a la derecha, solo en las secciones con tarjetas que se pueden ordenar.
                     sortStates[current]?.let { sort ->
                         Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight()) {
-                            SidePanel(sort, sidePanelOpen, enabled = panelArmed, onOpen = { if (!stripClosing) sidePanelOpen = true }, onClose = closeSidePanel, onStripFocus = { stripFocused = it }, showSeen = current == MainSections.HOME)
+                            SidePanel(sort, sidePanelOpen, enabled = panelArmed, onOpen = { if (!stripClosing) sidePanelOpen = true }, onClose = { closeSidePanel(false) }, onStripFocus = { stripFocused = it }, showSeen = current == MainSections.HOME)
                         }
                     }
                 }
