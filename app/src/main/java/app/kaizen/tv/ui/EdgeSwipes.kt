@@ -1,9 +1,9 @@
 package app.kaizen.tv.ui
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -24,7 +24,8 @@ private val MIN_SWIPE = 64.dp
  * el panel de orden ([onOpenPanel]); en cualquier otro punto, hacia la izquierda cierra el menú ([onCloseMenu]) y hacia la derecha cierra el
  * panel ([onClosePanel]). Solo observa los toques (pasada inicial, sin consumirlos): las tarjetas, el desplazamiento y los botones siguen igual.
  */
-internal fun Modifier.edgeSwipes(onOpenMenu: () -> Unit, onOpenPanel: () -> Unit, onCloseMenu: () -> Unit, onClosePanel: () -> Unit): Modifier = composed {
+@Composable
+internal fun Modifier.edgeSwipes(onOpenMenu: () -> Unit, onOpenPanel: () -> Unit, onCloseMenu: () -> Unit, onClosePanel: () -> Unit): Modifier {
     val density = LocalDensity.current
     val leftEdge = with(density) { LEFT_EDGE.toPx() }
     val rightEdge = with(density) { RIGHT_EDGE.toPx() }
@@ -33,7 +34,7 @@ internal fun Modifier.edgeSwipes(onOpenMenu: () -> Unit, onOpenPanel: () -> Unit
     val openPanel by rememberUpdatedState(onOpenPanel)
     val closeMenu by rememberUpdatedState(onCloseMenu)
     val closePanel by rememberUpdatedState(onClosePanel)
-    pointerInput(leftEdge, rightEdge, minSwipe) {
+    return pointerInput(leftEdge, rightEdge, minSwipe) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             while (true) {

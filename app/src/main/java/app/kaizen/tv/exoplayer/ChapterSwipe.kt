@@ -2,10 +2,10 @@ package app.kaizen.tv.exoplayer
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -30,11 +30,12 @@ internal fun verticalSwipe(dx: Float, dy: Float, min: Float): Int = when {
  * abajo la cierra ([onDown]). Observa los toques en la pasada inicial sin consumirlos mientras no sea un deslizamiento (los botones, la barra de tiempo y el toque que muestra u
  * oculta los controles siguen igual); al reconocerlo, consume el resto del gesto para que no cuente además como un toque.
  */
-internal fun Modifier.chapterSwipes(onUp: () -> Unit, onDown: () -> Unit): Modifier = composed {
+@Composable
+internal fun Modifier.chapterSwipes(onUp: () -> Unit, onDown: () -> Unit): Modifier {
     val minSwipe = with(LocalDensity.current) { MIN_SWIPE.toPx() }
     val up by rememberUpdatedState(onUp)
     val down by rememberUpdatedState(onDown)
-    pointerInput(minSwipe) {
+    return pointerInput(minSwipe) {
         awaitEachGesture {
             val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             while (true) {

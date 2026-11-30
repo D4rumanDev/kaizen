@@ -111,10 +111,8 @@ class App : Application(), Configuration.Provider {
         createChannels()
     }
 
-
-    /** Mantenimiento que no hace falta para pintar la pantalla principal: espera a que ya tenga contenido. */
+    /** Mantenimiento que no hace falta para pintar la pantalla principal: espera a que ya tenga contenido (carga diferida). */
     private fun scheduleLazyMaintenance() {
-        // Mantenimiento que no hace falta para pintar la pantalla principal: espera a que ya tenga contenido (carga diferida).
         AppScope.launch {
             delay(LAZY_START_DELAY)
             runCatchingCoop { app.kaizen.commons.RecordSourceRepair.runOnce() }.onFailure(::logError)
@@ -162,9 +160,8 @@ class App : Application(), Configuration.Provider {
         }
     }
 
-    /** Filas de la pantalla de inicio de Android TV (Continuar viendo y Capítulos recientes). */
+    /** Filas de la pantalla de inicio de Android TV (Continuar viendo y Capítulos recientes): no hacen falta para pintar Inicio. */
     private fun startHomeChannels() {
-        // Filas de la pantalla de inicio de Android TV (Continuar viendo y Capítulos recientes): no hacen falta para pintar Inicio.
         AppScope.launch {
             awaitHomeReady()
             // Sin `timed` aquí: keepInSync se queda escuchando para siempre y la cifra sería «hasta que se cancela»; mide solo el volcado inicial (dentro).
@@ -172,9 +169,8 @@ class App : Application(), Configuration.Provider {
         }
     }
 
-    /** Fuentes por fichero: mira el repositorio de fuentes. */
+    /** Fuentes por fichero: mira el repositorio de fuentes (como mucho cada 12 h); lo nuevo se usa en el siguiente arranque. */
     private fun refreshSpecSources() {
-        // Fuentes por fichero: mira el repositorio de fuentes (como mucho cada 12 h); lo nuevo se usa en el siguiente arranque.
         AppScope.launch(Dispatchers.IO) {
             AnimeSources.all
             delay(LAZY_START_DELAY)
@@ -182,9 +178,8 @@ class App : Application(), Configuration.Provider {
         }
     }
 
-    /** Aviso de versiones nuevas, lejos del arranque. */
+    /** Aviso de versiones nuevas (solo avisa, como mucho cada 24 h y si el ajuste está en «Avisar»): lejos del arranque, en segundo plano. */
     private fun startUpdateCheck() {
-        // Aviso de versiones nuevas (solo avisa, como mucho cada 24 h y si el ajuste está en «Avisar»): lejos del arranque, en segundo plano.
         AppScope.launch(Dispatchers.IO) {
             // Lo guardado de la última vez (la etiqueta de Inicio) y lo que dejara una instalación a medias, antes de esperar.
             app.kaizen.commons.UpdateChecker.refreshAvailable()
@@ -194,10 +189,11 @@ class App : Application(), Configuration.Provider {
         }
     }
 
-    /** Instala a mano el perfil de arranque (el InitializationProvider de androidx.startup está quitado del manifiesto). */
+    /**
+     * El InitializationProvider de androidx.startup está quitado del manifiesto, así que el perfil de arranque (assets/dexopt/baseline.prof) se instala a mano;
+     * ART lo compila en la próxima optimización en reposo.
+     */
     private fun installBaselineProfile() {
-        // El InitializationProvider de androidx.startup está quitado del manifiesto, así que el perfil de arranque
-        // (assets/dexopt/baseline.prof) se instala a mano; ART lo compila en la próxima optimización en reposo.
         AppScope.launch {
             delay(PROFILE_INSTALL_DELAY)
             runCatchingCoop { ProfileInstaller.writeProfile(this@App) }.onFailure(::logError)

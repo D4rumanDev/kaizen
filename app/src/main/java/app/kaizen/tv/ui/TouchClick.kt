@@ -3,10 +3,10 @@ package app.kaizen.tv.ui
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -18,10 +18,11 @@ import kotlin.math.abs
  * baja y sube sobre el componente sin moverse más que el margen del sistema llama a [onClick]. Observa en la pasada inicial y **consume el «subir»** del toque que reconoce, de
  * modo que si el componente ya atendiera el toque por su cuenta no se ejecuta dos veces; el mando sigue pasando por el `onClick` del propio componente.
  */
-internal fun Modifier.touchClick(enabled: Boolean = true, onClick: () -> Unit): Modifier = composed {
+@Composable
+internal fun Modifier.touchClick(enabled: Boolean = true, onClick: () -> Unit): Modifier {
     val current by rememberUpdatedState(onClick)
     val slop = LocalViewConfiguration.current.touchSlop
-    pointerInput(enabled, slop) {
+    return pointerInput(enabled, slop) {
         if (!enabled) return@pointerInput
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
