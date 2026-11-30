@@ -85,6 +85,11 @@ object CardMenu {
         }
     }
 
+    /** La ficha de la serie de [item], sin reproducir nada (la selección con el dedo en una tableta). */
+    fun openFicha(activity: ComponentActivity, item: Any?) {
+        item?.let(::targetFor)?.let { TVAnimesDetails.start(activity, it.animeUrl) }
+    }
+
     /** Menú de pulsación larga de [item]; [onDismiss] lo cierra (también tras elegir una opción). */
     @Composable
     fun Menu(item: Any, onDismiss: () -> Unit) {

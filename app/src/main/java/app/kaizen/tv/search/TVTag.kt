@@ -68,7 +68,7 @@ class TVTag : TVBaseActivity() {
         var panelArmed by remember { mutableStateOf(false) }
         var menuItem by remember { mutableStateOf<Any?>(null) }
         val content = remember { FocusRequester() }
-        val actions = remember { CardActions(open = { CardMenu.open(this@TVTag, it) }, menu = { menuItem = it }) }
+        val actions = remember { CardActions(open = { CardMenu.open(this@TVTag, it) }, menu = { menuItem = it }, ficha = { CardMenu.openFicha(this@TVTag, it) }) }
         val armPanel = remember { { panelArmed = true } }
         val closePanel = { runCatching { content.requestFocus() }; panelOpen = false; Unit }
         BackHandler(panelOpen) { closePanel() }

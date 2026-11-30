@@ -22,7 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -48,10 +47,11 @@ internal fun WideCard(
     detailLines: Int = 1,
     coverWidth: Dp = 90.dp,
     height: Dp = 130.dp,
-    progress: Float? = null
+    progress: Float? = null,
+    onFicha: (() -> Unit)? = null
 ) {
     // [height] es el alto de la imagen y el texto; el margen del borde del foco ([CardInset]) va por fuera, como en las tarjetas de serie y de capítulo.
-    FocusCard(modifier.height(height + CardInset * 2), onClick, onLongClick) {
+    FocusCard(modifier.height(height + CardInset * 2), onClick, onLongClick, onFicha = onFicha) {
         Row(Modifier.fillMaxSize().clip(CardImageShape).background(White10)) {
             Cover(covers, Modifier.width(coverWidth).fillMaxHeight())
             Column(
@@ -60,8 +60,8 @@ internal fun WideCard(
             ) {
                 Column {
                     if (label != null) Text(label, color = AccentLight, fontSize = Text14, maxLines = 1)
-                    Text(title, color = Color.White, fontSize = Text15, fontWeight = FontWeight.Bold, maxLines = titleLines, overflow = TextOverflow.Ellipsis)
-                    details.forEach { (text, color) -> Text(text, color = color, fontSize = Text14, maxLines = detailLines, overflow = TextOverflow.Ellipsis) }
+                    CardText(title, Color.White, Text15, fontWeight = FontWeight.Bold, lines = titleLines)
+                    details.forEach { (text, color) -> CardText(text, color, Text14, lines = detailLines) }
                 }
                 if (progress != null) CardProgressBar(progress, Modifier.clip(RoundedCornerShape(2.dp)))
             }

@@ -26,6 +26,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -71,38 +74,56 @@ internal fun FocusCard(
     onLongClick: (() -> Unit)? = null,
     background: Color = CardColor,
     onFocusChange: ((Boolean) -> Unit)? = null,
+    /** Abrir la ficha de la serie: si hay, en una tableta el primer toque selecciona la tarjeta y muestra «Reproducir» y «Ficha». */
+    onFicha: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
     val onCardFocus = LocalOnCardFocus.current
+    // Con el dedo (tableta) el primer toque selecciona la tarjeta de capítulo y el segundo la activa (ver [tapAction]); en la tele no cambia nada.
+    val context = LocalContext.current
+    val television = remember(context) { isTelevision(context) }
+    val token = remember { Any() }
+    val selected = TouchSelection.current === token
+    DisposableEffect(token) { onDispose { if (TouchSelection.current === token) TouchSelection.current = null } }
+    val lit = focused || selected
     // El ajuste se lee en cada cambio de foco, no una sola vez al crear la tarjeta: con la ventana de Configuración abierta las tarjetas de detrás siguen creadas y conservaban el zoom aunque se apagara.
-    val scale by animateFloatAsState(if (focused && KaizenSettings.focusZoom) 1.06f else 1f, animationSpec = Motion.spec(150), label = "focusScale")
-    Column(
-        modifier
-            // La escala se lee al dibujar: la animación no recompone la tarjeta entera en cada fotograma.
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+    val scale by animateFloatAsState(if (lit && KaizenSettings.focusZoom) 1.06f else 1f, animationSpec = Motion.spec(150), label = "focusScale")
+    val click = { if (tapAction(television, onFicha != null, selected) == TapAction.SELECT) TouchSelection.current = token else onClick() }
+    val card = modifier
+        // La escala se lee al dibujar: la animación no recompone la tarjeta entera en cada fotograma.
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .onFocusChanged { focused = it.isFocused; onFocusChange?.invoke(it.isFocused); if (it.isFocused) onCardFocus() }
+        .shadow(if (lit) 8.dp else 0.dp, CardShape, clip = false)
+        .clip(CardShape)
+        .background(if (lit) CardColorFocused else background)
+        .then(if (lit) Modifier.border(BorderStroke(3.dp, AccentLight), CardShape) else Modifier)
+        // El contenido queda dentro del borde del foco: ni la imagen ni el texto quedan bajo la línea azul.
+        .padding(CardInset)
+        // La tecla Menú del mando abre el menú de la tarjeta sin tener que mantener OK pulsado.
+        .onKeyEvent { event ->
+            if (onLongClick != null && event.key == Key.Menu) {
+                if (event.type == KeyEventType.KeyUp) onLongClick()
+                true
+            } else {
+                false
             }
-            .onFocusChanged { focused = it.isFocused; onFocusChange?.invoke(it.isFocused); if (it.isFocused) onCardFocus() }
-            .shadow(if (focused) 8.dp else 0.dp, CardShape, clip = false)
-            .clip(CardShape)
-            .background(if (focused) CardColorFocused else background)
-            .then(if (focused) Modifier.border(BorderStroke(3.dp, AccentLight), CardShape) else Modifier)
-            // El contenido queda dentro del borde del foco: ni la imagen ni el texto quedan bajo la línea azul.
-            .padding(CardInset)
-            // La tecla Menú del mando abre el menú de la tarjeta sin tener que mantener OK pulsado.
-            .onKeyEvent { event ->
-                if (onLongClick != null && event.key == Key.Menu) {
-                    if (event.type == KeyEventType.KeyUp) onLongClick()
-                    true
-                } else {
-                    false
-                }
-            }
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        content = content
-    )
+        }
+        .combinedClickable(onClick = click, onLongClick = onLongClick)
+    // Los textos de dentro (títulos que se desplazan, panel de datos) leen el foco de la tarjeta de aquí, sin recomponer el resto del contenido.
+    val body: @Composable ColumnScope.() -> Unit = { CompositionLocalProvider(LocalCardFocused provides lit) { content() } }
+    if (onFicha != null) {
+        // Con ficha, el contenedor es siempre el mismo (al seleccionar solo se añaden los botones): así la portada no se recrea ni se recarga.
+        Box(card) {
+            Column(Modifier.fillMaxSize(), content = body)
+            if (selected) SelectionActions(onPlay = onClick, onFicha = { TouchSelection.current = null; onFicha() })
+        }
+    } else {
+        Column(card, content = body)
+    }
 }
 
 /** Lo que AniList da de la serie para su tarjeta (nota, portada, romaji y panel), de la base local; null si no está enlazada o el ajuste está apagado. Un solo sitio para todas las lecturas. */
@@ -234,17 +255,18 @@ internal fun MediaCard(
     /** Una serie que empieza: la etiqueta NUEVA arriba a la izquierda (solo el capítulo 1 en la lista de recientes). */
     isNew: Boolean = false,
     /** El número del capítulo que enseña la tarjeta: si es el último que AniList da para la serie, lleva la etiqueta FINAL. */
-    chapterNumber: Double? = null
+    chapterNumber: Double? = null,
+    /** Abrir la ficha desde la selección con el dedo (solo las tarjetas de capítulo, que al tocarlas se reproducen). */
+    onFicha: (() -> Unit)? = null
 ) {
     val width = LocalCardWidth.current
     val status = statusOfSeries(title, source, slug)
     val anilist = rememberAnilistCard(source, slug)
     val shown = romajiOr(anilist, title)
-    var focused by remember { mutableStateOf(false) }
     val coverTier = remember(favorite, anilist) { coverTierOf(favorite, anilist) }
     val total = anilist?.info?.episodes
     val isFinal = !isNew && chapterNumber != null && total != null && total > 1 && chapterNumber == total.toDouble()
-    FocusCard(Modifier.size(width, posterHeight(width)), onClick, onLongClick, background = Color.Transparent, onFocusChange = { focused = it }) {
+    FocusCard(Modifier.size(width, posterHeight(width)), onClick, onLongClick, background = Color.Transparent, onFicha = onFicha) {
         // Con la barra de lo visto pegada debajo, la imagen solo redondea arriba para que no haya muescas.
         val imageShape = if (progress != null) RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp) else CardImageShape
         // Como en el diseño: el estado arriba a la izquierda, el corazón arriba a la derecha, el capítulo abajo a la izquierda y el check de visto abajo a la derecha.
@@ -263,7 +285,7 @@ internal fun MediaCard(
             if (resuming) ResumeBadge(Modifier.align(Alignment.BottomEnd)) else if (seen) SeenBadge(Modifier.align(Alignment.BottomEnd))
             // Con el foco quieto, los datos de AniList sobre la portada (solo si la serie está enlazada; ver [FocusInfoPanel]).
             val info = anilist?.info
-            if (focused && info != null && KaizenSettings.focusPanel) {
+            if (LocalCardFocused.current && info != null && KaizenSettings.focusPanel) {
                 FocusInfoPanel(info, anilist?.score, Modifier.fillMaxSize(), synopsisLines = if (width < NarrowCardWidth) 3 else 6, status = status)
             }
         }
@@ -286,16 +308,16 @@ internal fun RecordCard(record: Record, onClick: () -> Unit, onLongClick: (() ->
 
 /** «Seguir viendo», compacta: portada pequeña a la izquierda y, a la derecha, título, capítulo con el porcentaje visto y la barra de progreso. */
 @Composable
-internal fun ContinueCard(record: Record, onClick: () -> Unit, onLongClick: (() -> Unit)?, line: String, progress: Float?) {
+internal fun ContinueCard(record: Record, onClick: () -> Unit, onLongClick: (() -> Unit)?, line: String, progress: Float?, onFicha: (() -> Unit)? = null) {
     val covers = rememberCovers(record.source, record.slug, remember(record.aid, record.slug) { coverCandidates(record.aid, record.slug, record.imageUrl()) })
-    WideCard(covers, record.name, onClick, Modifier.fillMaxWidth(), onLongClick, details = listOf(line to AccentLight), titleLines = 1, coverWidth = 52.dp, height = 68.dp, progress = progress)
+    WideCard(covers, record.name, onClick, Modifier.fillMaxWidth(), onLongClick, details = listOf(line to AccentLight), titleLines = 1, coverWidth = 52.dp, height = 68.dp, progress = progress, onFicha = onFicha)
 }
 
 /** Capítulo reciente: el ojo sigue a Room (por [app.kaizen.tv.ui.SeenChapters], una suscripción para todas), así que se actualiza al marcarlo o desmarcarlo desde cualquier pantalla. */
 @Composable
-internal fun RecentCard(data: RecentEpisode, onClick: () -> Unit, onLongClick: (() -> Unit)?) {
+internal fun RecentCard(data: RecentEpisode, onClick: () -> Unit, onLongClick: (() -> Unit)?, onFicha: (() -> Unit)? = null) {
     // Empezado y sin acabar: la barra de lo visto y el triángulo azul, no el check verde (la misma regla que en la ficha y el reproductor).
     val watch = rememberChapterWatch(data.source, data.slug, data.number, data.eid)
     val covers = rememberCovers(data.source, data.slug, remember(data.aid, data.slug) { coverCandidates(data.aid, data.slug, data.animeImageUrl) })
-    MediaCard(covers, data.name, data.chapter, onClick, onLongClick, seen = watch.state == CardWatch.SEEN, progress = watch.started?.fraction?.toFloat(), resuming = watch.state == CardWatch.RESUMING, favorite = isFavoriteSeries(data.name, data.aid, data.source, data.slug), source = data.source, slug = data.slug, isNew = data.number == 1.0, chapterNumber = data.number)
+    MediaCard(covers, data.name, data.chapter, onClick, onLongClick, seen = watch.state == CardWatch.SEEN, progress = watch.started?.fraction?.toFloat(), resuming = watch.state == CardWatch.RESUMING, favorite = isFavoriteSeries(data.name, data.aid, data.source, data.slug), source = data.source, slug = data.slug, isNew = data.number == 1.0, chapterNumber = data.number, onFicha = onFicha)
 }

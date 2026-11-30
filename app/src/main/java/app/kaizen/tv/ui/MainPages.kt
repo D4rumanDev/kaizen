@@ -72,7 +72,7 @@ import app.kaizen.tv.settings.SettingsPage
 import app.kaizen.commons.appString
 
 /** Qué hacer con una tarjeta: pulsarla ([open]) o abrir su menú de pulsación larga ([menu]). */
-internal class CardActions(val open: (Any) -> Unit, val menu: (Any) -> Unit)
+internal class CardActions(val open: (Any) -> Unit, val menu: (Any) -> Unit, val ficha: (Any) -> Unit = {})
 
 /**
  * Kaizen: cada cabecera del menú lateral carga su propia página: las secciones de tarjetas son rejillas y Directorio,
@@ -154,15 +154,17 @@ internal fun LazyGridScope.fullWidth(content: @Composable () -> Unit) =
 internal fun ItemCard(item: Any, actions: CardActions) {
     val open = { actions.open(item) }
     val menu = { actions.menu(item) }
+    // Con el dedo, las tarjetas de capítulo se seleccionan antes de reproducirse y desde ahí se abre la ficha (ver [tapAction]).
+    val ficha = { actions.ficha(item) }
     when (item) {
         is ContinueItem -> {
             val progress = item.progress
             // «E6 · 32 %»: el capítulo y lo visto (la barra va debajo).
             val line = shortChapter(item.record.chapter()) + (if (progress.durationMs > 0) " · ${(progress.fraction.coerceIn(0.0, 1.0) * 100).toInt()} %" else " · " + KaizenProgress.formatTime(progress.positionMs))
-            ContinueCard(item.record, open, menu, line, progress.fraction.toFloat().coerceIn(0f, 1f).takeIf { progress.durationMs > 0 })
+            ContinueCard(item.record, open, menu, line, progress.fraction.toFloat().coerceIn(0f, 1f).takeIf { progress.durationMs > 0 }, ficha)
         }
         is Record -> RecordCard(item, open, menu)
-        is RecentEpisode -> RecentCard(item, open, menu)
+        is RecentEpisode -> RecentCard(item, open, menu, ficha)
         // Los favoritos no guardan nota: se pide al pintar la tarjeta, como en el resto de tarjetas sin nota.
         is FavoriteAV1 -> SeriesCard(item.aid, item.slug, item.imageUrl(), item.name, null, item.source, open, menu, markFavorite = false, isFavorite = true)
         is Recommended -> RecommendedCard(item, open, menu)

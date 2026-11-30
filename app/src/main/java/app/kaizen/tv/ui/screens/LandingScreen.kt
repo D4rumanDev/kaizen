@@ -186,7 +186,8 @@ fun LandingScreen(model: MainViewModel, activity: ComponentActivity, requested: 
                     else -> CardMenu.open(activity, item)
                 }
             },
-            menu = { menuItem = it }
+            menu = { menuItem = it },
+            ficha = { CardMenu.openFicha(activity, it) }
         )
     }
 

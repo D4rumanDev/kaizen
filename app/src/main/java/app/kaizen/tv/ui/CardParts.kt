@@ -57,10 +57,8 @@ internal fun focusPanelDelayMs(): Long = app.kaizen.commons.KaizenSettings.focus
  */
 @Composable
 internal fun ColumnScope.CardTexts(title: String, detail: String? = null, detailColor: Color = White60, titleLines: Int = 1) {
-    Text(title, color = Color.White, fontSize = PosterTitleText, minLines = titleLines, maxLines = titleLines, overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(start = CardTextInset, end = CardTextInset, top = 6.dp, bottom = if (detail == null) 6.dp else 0.dp))
-    if (detail != null) Text(detail, color = detailColor, fontSize = PosterSubtitleText, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(start = CardTextInset, end = CardTextInset, top = 2.dp, bottom = 6.dp))
+    CardText(title, Color.White, PosterTitleText, Modifier.padding(start = CardTextInset, end = CardTextInset, top = 6.dp, bottom = if (detail == null) 6.dp else 0.dp), lines = titleLines)
+    if (detail != null) CardText(detail, detailColor, PosterSubtitleText, Modifier.padding(start = CardTextInset, end = CardTextInset, top = 2.dp, bottom = 6.dp))
 }
 
 
