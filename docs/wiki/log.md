@@ -14,6 +14,13 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 
 ---
 
+## 2026-11-30 (tarde) — Release 6.3.2: títulos que se desplazan y selección con el dedo (auditado)
+
+- **Títulos que se desplazan:** con el foco quieto en una tarjeta, tras el mismo retardo que el panel de datos (`focusPanelDelay`), el título de una línea se desplaza (`CardText` en `CardMarquee.kt`, `LocalCardFocused` publicado por `FocusCard`). Sin movimiento con «Animaciones: desactivadas». Visto en la tableta; **sin ver en una tele con mando**.
+- **Tableta, seleccionar antes de reproducir:** tocar una tarjeta de capítulo (Recientes, Seguir viendo) reproducía al instante y la ficha solo salía por la pulsación larga. Ahora el primer toque la selecciona (marco, panel de datos, título que se desplaza) con «Reproducir» y «Ficha»; el segundo reproduce (`TouchSelection.kt`, `tapAction`). En la tele OK sigue activando a la primera.
+- **Auditoría independiente:** sin bloqueantes. Corregido: la portada no se recrea al seleccionar, `isTelevision` con `remember`, «Ficha» limpia la selección. Sin hacer (no bloqueantes): limpiar la selección al volver del reproductor o tocar fuera, hacer obligatorio `CardActions.ficha`.
+- **Pendiente:** sugerencias de búsqueda (§2 de `plan-titulos-y-sugerencias.md`); botón de actualización de release más pequeño (petición del usuario, como SmartTube).
+
 ## 2026-11-30 — Release 6.3.0, tableta y limpieza (compilado y probado; sin commit ni auditoría)
 
 - **Release v6.3.0 publicado** (commit `a1f8bf4`, APK `738129ee…9001`, hash y certificado verificados en GitHub). `tools/release.js` gana `release-only --tag --notes`: crea el release de un commit ya publicado (árbol de `app/` limpio, HEAD igual a `origin/main`, etiqueta nueva en local y remoto, pruebas y APK recompilados; no instala). Auditado dos veces (la primera dio NO APROBADO: una etiqueta Git existente sin release hacía que `gh` ignorase `--target`). El cambio de `release.js` sigue sin confirmar.
