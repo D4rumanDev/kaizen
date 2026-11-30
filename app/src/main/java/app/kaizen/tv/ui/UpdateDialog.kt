@@ -19,14 +19,7 @@ import app.kaizen.commons.UpdateFlow
 import app.kaizen.commons.UpdateInstall
 import app.kaizen.commons.appString
 import app.kaizen.tv.ui.components.KaizenButton
-import app.kaizen.tv.ui.theme.Accent
 import app.kaizen.tv.ui.theme.Text14
-
-/** La etiqueta de Inicio, junto a la hora: se enfoca con el mando y abre el diálogo de actualizar. */
-@Composable
-internal fun UpdateBadge(release: UpdateChecker.Release, onClick: () -> Unit) {
-    KaizenButton("${appString(R.string.ui_update_badge)} ${release.version}", onClick = onClick, container = Accent, fontSize = Text14)
-}
 
 /**
  * Descargar e instalar la versión nueva: un solo diálogo que sigue el estado de [UpdateFlow]. Con una descarga en marcha, «Atrás» la cancela. Nada se instala sin que el

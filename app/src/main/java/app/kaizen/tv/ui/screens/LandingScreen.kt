@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import app.kaizen.R
+import app.kaizen.commons.appString
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -312,8 +313,8 @@ private fun TopBar(current: Int, searchVisible: Boolean, @Suppress("UNUSED_PARAM
     Column(Modifier.fillMaxWidth().padding(start = ContentPaddingHorizontal, end = ContentPaddingHorizontal, top = 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Spacer(Modifier.weight(1f))
-            // Solo si hay una versión nueva (y el ajuste está en «Avisar»): pulsarla abre el diálogo de actualizar.
-            update?.let { release -> UpdateBadge(release, onClick = { onUpdate(release) }) }
+            // Solo si hay una versión nueva (y el ajuste está en «Avisar»): un icono de descarga, como el de SmartTube; pulsarlo abre el diálogo de actualizar.
+            update?.let { release -> TopIconButton(R.drawable.header_ic_update, "${appString(R.string.ui_update_badge)} ${release.version}", selected = true) { onUpdate(release) } }
             if (searchVisible) TopIconButton(R.drawable.header_ic_search, "Buscar", current == MainSections.SEARCH) { onSelect(MainSections.SEARCH) }
             TopIconButton(R.drawable.header_bottom_settings, "Configuración", current == MainSections.TOOLS) { onSelect(MainSections.TOOLS) }
             Spacer(Modifier.width(8.dp))

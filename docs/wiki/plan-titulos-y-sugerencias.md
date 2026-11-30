@@ -10,7 +10,7 @@ updated: 2026-11-30
 
 # Plan: títulos que se desplazan y sugerencias de búsqueda
 
-Decidido el 30-nov-2026 tras comparar la interfaz de Kaizen con la de SmartTube (por los nombres de sus clases; sin leer su código). **Aceptado:** títulos que se desplazan y sugerencias en la búsqueda. **Descartado por el usuario:** búsqueda por voz, hora de fin e imagen en imagen (no aporta si no se pueden leer los subtítulos). Estado (30-nov): **§1 implementado** (`CardMarquee.kt`, `CardText`, `LocalCardFocused` en `FocusCard`; compila, 1 448 pruebas en verde, arranca en la tableta sin fallos; **falta verlo en una tele con mando**: el teclado por ADB no llegó de forma fiable a una tarjeta en la tableta). §2 sin empezar.
+Decidido el 30-nov-2026 tras comparar la interfaz de Kaizen con la de SmartTube (por los nombres de sus clases; sin leer su código). **Aceptado:** títulos que se desplazan y sugerencias en la búsqueda. **Descartado por el usuario:** búsqueda por voz, hora de fin e imagen en imagen (no aporta si no se pueden leer los subtítulos). Estado (30-nov): **§1 implementado y publicado en la 6.3.2** (`CardMarquee.kt`, `CardText`, `LocalCardFocused` publicado por `FocusCard`; el diseño real difiere del descrito abajo, que era el inicial). Visto en la tableta con una tarjeta seleccionada con el dedo; **falta verlo en una tele con mando**. §2 sin empezar.
 
 ## 1. Títulos que se desplazan
 
@@ -22,7 +22,7 @@ Decidido el 30-nov-2026 tras comparar la interfaz de Kaizen con la de SmartTube 
 - `CardTexts` (`CardParts.kt:59`) recibe `focused: Boolean` (por defecto `false`). Con foco y texto que no cabe: `maxLines = 1`, sin elipsis, `Modifier.basicMarquee(initialDelayMillis = focusPanelDelayMs(), repeatDelayMillis = 1500, velocity = 40.dp)`. Sin foco, igual que ahora.
 - Las tarjetas que lo usan: `KaizenPosterCard.kt:272` (`CardTexts(shown)`, ya tiene `focused`) y `KaizenEpisodeCard.kt:85` (título y línea de detalle). **Primer paso: listar todas** las tarjetas con título cortado (`grep "TextOverflow.Ellipsis"` en `tv/ui/components` y `tv/cards`) y decidir cuáles entran (probable: serie, capítulo y las anchas de «Seguir viendo»).
 - **Movimiento reducido:** si las animaciones están desactivadas (`KaizenSettings.animationScale <= 0f`, Configuración › Pantalla › Animaciones) no hay desplazamiento y se queda la elipsis. Una función pura `marqueeActive(focused, animationScale, overflows)` decide, con prueba.
-- **Tableta (sin foco):** no se aplica. El título entero está en la ficha. Queda como límite conocido.
+- **Tableta (sin foco):** al seleccionar una tarjeta con el dedo (primer toque, ver `TouchSelection.kt`) cuenta como foco y el título se desplaza; sin selección no hay movimiento.
 
 **Comprobación:** pruebas de `marqueeActive`. El efecto en pantalla solo se ve en un equipo: en la Shield (mando, esperar el retardo con el foco quieto y capturar) y comprobar que la Bravia, el equipo más lento, no baja de fotogramas (`dumpsys gfxinfo` antes y después). Mover teclas por ADB en una tele pide el aviso del usuario.
 
