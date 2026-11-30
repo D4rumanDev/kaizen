@@ -44,19 +44,4 @@ object WarpRoutes {
     /** Las redes IPv4 y IPv6 que van por el túnel, en el formato de WireGuard (`a.b.c.d/n`). */
     fun allowed(): List<String> =
         (subtract(v4("0.0.0.0/0"), EXCLUDED_V4) + subtract(v6("::/0"), EXCLUDED_V6)).map { it.toString() }
-
-    private fun parse(cidr: String): Net = if (cidr.contains(':')) v6(cidr) else v4(cidr)
-
-    /** ¿Va [address] por el túnel? Para probarlo: dentro de alguna de las redes de [allowed] de su misma familia. */
-    internal fun routed(address: String): Boolean {
-        val bytes = java.net.InetAddress.getByName(address).address
-        val ip = BigInteger(1, bytes)
-        val total = bytes.size * 8
-        return allowed().map(::parse).any { it.total == total && ip >= it.base && ip <= it.last }
-    }
-
-    /** Cuántas direcciones IPv4 llevan las redes de [allowed] (para comprobar que no sobra ni falta ninguna). */
-    internal fun v4Count(): BigInteger = allowed().filter { !it.contains(':') }.fold(BigInteger.ZERO) { acc, cidr -> acc + v4(cidr).size }
-
-    internal fun excludedV4Count(): BigInteger = EXCLUDED_V4.fold(BigInteger.ZERO) { acc, net -> acc + net.size }
 }

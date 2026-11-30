@@ -23,10 +23,10 @@ class SourceStatusTest {
     }
 
     @Test
-    fun `sin medir y sin resultado invita a comprobar`() {
+    fun `sin medir y sin resultado no afirma nada ni manda a un boton que no existe`() {
         val s = state()
         assertEquals(SourcesHealth.CHECKING, s.health)
-        assertTrue("Comprobar" in s.text)
+        assertEquals("Sin medir todavía", s.text) // «Fuentes» mide todas al abrirse: no hay botón de «Comprobar todas»
     }
 
     @Test
@@ -82,7 +82,6 @@ class SourceStatusTest {
         assertEquals(SourceState(SourcesHealth.OFFLINE, "Modo sin conexión · se usa lo guardado"), manual)
         // Una fuente desactivada sigue diciendo que está desactivada.
         assertEquals("✖ Desactivada", sourceState(false, 0L, null, null, false, clock, network = net).text)
-        assertEquals("Sin conexión: se usa lo guardado", sourcesSummary(listOf(s, s)))
     }
 
     @Test
@@ -98,16 +97,5 @@ class SourceStatusTest {
     @Test
     fun `una fuente desactivada no se mide`() {
         assertEquals("✖ Desactivada", state(active = false, measuring = true, result = ok(100)).text)
-    }
-
-    @Test
-    fun `el resumen cuenta las que responden bien de las medidas`() {
-        val good = SourceState(SourcesHealth.OK, "")
-        val slow = SourceState(SourcesHealth.PARTIAL, "")
-        val pending = SourceState(SourcesHealth.CHECKING, "")
-        assertEquals("", sourcesSummary(emptyList()))
-        assertEquals("", sourcesSummary(listOf(pending, pending)))
-        assertEquals("2 de 3 responden bien", sourcesSummary(listOf(good, good, slow)))
-        assertEquals("1 de 3 responden bien", sourcesSummary(listOf(good, slow, pending)))
     }
 }

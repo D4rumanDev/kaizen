@@ -76,6 +76,9 @@ object DebugLog {
 
     fun detail(tag: String, message: String) = write(DETAIL, "D", tag, null) { message }
 
+    /** Igual, pero el texto solo se construye si el nivel elegido lo pide: para las mediciones, que no cuestan nada con el registro en «Información» o menos. */
+    fun detail(tag: String, message: () -> String) = write(DETAIL, "D", tag, null, message)
+
     // shortcut: se escribe en el hilo que llama (una línea corta); pasar a un hilo propio si el nivel «Detalle» ralentiza algo.
     private fun write(level: Int, letter: String, tag: String, fields: Fields?, message: () -> String) {
         // Un fallo al registrar nunca debe romper lo que se estaba registrando (ni en pruebas sin contexto de Android).

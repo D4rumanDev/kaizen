@@ -27,6 +27,11 @@ internal val Scrim = Color(0xCC000000)
 internal val StatusOk = Color(0xFF55C994)
 internal val StatusWarn = Color(0xFFF3B95F)
 internal val StatusDown = Color(0xFFFF647C)
+/** Sin Internet (detectado o modo sin conexión): azul claro, para no confundirlo con un fallo de las fuentes. */
+internal val StatusOffline = Color(0xFF8AB4F8)
+/** Degradado de los paneles flotantes oscuros (arriba y abajo). */
+internal val PanelGradientTop = Color(0xFF202020)
+internal val PanelGradientBottom = Color(0xFF080808)
 
 /** Fondo de logos y huecos de imagen. */
 internal val SurfaceMuted = Color(0xFF1C2D47)

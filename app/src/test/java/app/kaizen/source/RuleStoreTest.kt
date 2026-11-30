@@ -189,16 +189,18 @@ class RuleStoreTest {
     }
 
     @Test
-    fun `mergeRemote rechaza un fichero malo sin tocar lo guardado y funde uno bueno`() {
+    fun `un fichero remoto malo no se lee y no toca lo guardado, y uno bueno se funde`() {
+        // Los dos pasos que da RulesSync.apply: leer el fichero ajeno (parseRemote) y fundirlo (update + merge).
         val dir = tempDir()
         val store = store(dir)
         store.update { it.with(d(Decision.Kind.SEPARAR, 1, 2, now)) }
         val before = File(dir, "rules.json").readText()
-        assertFalse(store.mergeRemote(file(listOf(dec(a = "no")))))
+        assertNull(store.parseRemote(file(listOf(dec(a = "no")))))
         assertEquals(before, File(dir, "rules.json").readText())
-        assertTrue(store.mergeRemote(file(listOf(dec(a = "0000000000000003", b = "0000000000000004")))))
+        val good = store.parseRemote(file(listOf(dec(a = "0000000000000003", b = "0000000000000004"))))!!
+        assertTrue(store.update { it.merge(good) })
         assertEquals(2, store.load().active().size)
-        assertFalse(store.mergeRemote(file(listOf(dec()), version = 1)))
+        assertNull(store.parseRemote(file(listOf(dec()), version = 1)))
     }
 
     @Test

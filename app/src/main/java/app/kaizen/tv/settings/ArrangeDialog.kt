@@ -222,7 +222,7 @@ private fun PlayerPreview(buttons: List<PlayerButton>, marked: PlayerButton?) {
     val remainingWidth = with(density) { measurer.measure(appString(R.string.ui_restante_ejemplo), TextStyle(fontSize = PlayerTimeText)).size.width.toDp() }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp).clip(ShapeXl)
-            .background(Brush.verticalGradient(listOf(Color(0xFF202020), Color(0xFF080808)))).padding(vertical = 12.dp),
+            .background(Brush.verticalGradient(listOf(PanelGradientTop, PanelGradientBottom))).padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(appString(R.string.ui_asi_se_vera_en_el_reproductor), color = White70, fontSize = Text14, modifier = Modifier.padding(start = 24.dp))

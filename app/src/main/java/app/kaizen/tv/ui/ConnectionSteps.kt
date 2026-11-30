@@ -96,9 +96,8 @@ internal data class ChainSummary(val headline: String, val problems: List<Pair<S
 internal fun summarize(steps: List<StepState>, transport: String?): ChainSummary {
     val problems = steps.filter { it.health == SourcesHealth.DOWN || it.health == SourcesHealth.OFFLINE || it.health == SourcesHealth.PARTIAL }
         .map { it to plainLine(it) }
-    val failing = steps.any { it.health == SourcesHealth.DOWN || it.health == SourcesHealth.OFFLINE }
     val headline = when {
-        failing -> "Hay un problema con la conexión"
+        firstFailing(steps) != null -> "Hay un problema con la conexión"
         problems.isNotEmpty() -> "Conexión funcionando, con avisos"
         else -> listOfNotNull("Conexión correcta", transport).joinToString(" · ")
     }

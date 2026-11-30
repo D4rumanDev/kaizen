@@ -127,6 +127,8 @@ fun PlayerScreen(controller: PlaybackController) {
         .focusRequester(root)
         // Pantalla táctil (tablet): un toque en el vídeo muestra u oculta los controles. Los botones consumen su toque antes.
         .pointerInput(controller) { detectTapGestures { controller.toggleControlsByTouch() } }
+        // Y deslizar hacia arriba abre la fila de capítulos (en la tele, flecha abajo desde la barra de tiempo); hacia abajo la cierra.
+        .chapterSwipes(onUp = { controller.swipeChapters(true) }, onDown = { controller.swipeChapters(false) })
         .onFocusChanged { rootHasFocus = it.hasFocus; rootIsFocused = it.isFocused }
         .onPreviewKeyEvent { event ->
             // Con los controles a la vista pero sin ningún botón enfocado, OK (pausa/reanuda) o arriba/abajo llevan el foco a «reproducir».
@@ -450,7 +452,7 @@ private fun SeekBar(controller: PlaybackController, onUp: () -> Unit, onDown: ()
                 ranges.forEach { range ->
                     val from = size.width * (range.first.toFloat() / controller.durationMs).coerceIn(0f, 1f)
                     val to = size.width * (range.last.toFloat() / controller.durationMs).coerceIn(0f, 1f)
-                    drawRect(Color(0xFFF3B95F), topLeft = androidx.compose.ui.geometry.Offset(from, 0f), size = androidx.compose.ui.geometry.Size((to - from).coerceAtLeast(2f), size.height))
+                    drawRect(StatusWarn, topLeft = androidx.compose.ui.geometry.Offset(from, 0f), size = androidx.compose.ui.geometry.Size((to - from).coerceAtLeast(2f), size.height))
                 }
             })
             // Con la barra enfocada, un círculo marca dónde va la reproducción.

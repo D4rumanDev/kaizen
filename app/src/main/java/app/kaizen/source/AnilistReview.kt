@@ -394,7 +394,7 @@ internal object AnilistLinkCheck {
         val start = System.nanoTime()
         var loads = 0
         val doubtful = inconsistent(rows, fichas.titles().associateBy { it.anilistId }, { f, s -> web.get(f, s)?.malId }, { id -> loads++; fichas.get(id) }).map { it.fuente to it.slug }.toSet()
-        app.kaizen.commons.DebugLog.info("Medición", "Enlaces dudosos: ${rows.size} filas, ${doubtful.size} dudosos, $loads fichas leídas enteras, ${(System.nanoTime() - start) / 1_000_000} ms")
+        app.kaizen.commons.DebugLog.detail("Medición") { "Enlaces dudosos: ${rows.size} filas, ${doubtful.size} dudosos, $loads fichas leídas enteras, ${(System.nanoTime() - start) / 1_000_000} ms" }
         return doubtful
     }
 

@@ -136,12 +136,6 @@ class RuleStore(private val file: () -> File, private val clock: () -> Long, pri
         write(toJson(next, device), keepBackup = fromMain)
     }
 
-    /** Funde el fichero de otro equipo. False (sin tocar nada) si no pasa la validación. */
-    fun mergeRemote(text: String): Boolean {
-        val remote = parseRemote(text) ?: return false
-        return update { it.merge(remote) }
-    }
-
     /** Las decisiones de un fichero de otro equipo con el reloj de aquí, o null si no cumple el contrato (ver [parse]). */
     fun parseRemote(text: String): RuleSet? = parse(text, clock())
 

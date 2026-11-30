@@ -83,16 +83,47 @@ class App : Application(), Configuration.Provider {
             app.kaizen.commons.AppErrors.record(app.kaizen.domain.ConnectionStats.Cause.STORAGE, app.kaizen.commons.AppErrors.Area.STORAGE, "El registro de depuración no se puede escribir: $reason")
         }
         TlsPolicy.install()
+        scheduleLazyMaintenance()
+        if (!WorkManager.isInitialized()) {
+            WorkManager.initialize(this, Configuration.Builder().build())
+        }
+        AppScope.launch { delay(LAZY_START_DELAY); removeLeftoversOnce() }
+        startSeriesLedger()
+        startHomeChannels()
+        refreshSpecSources()
+        startUpdateCheck()
+        installBaselineProfile()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val processName = getProcessName()
+            if (packageName != processName) {
+                WebView.setDataDirectorySuffix(processName)
+            }
+        }
+        OkHttp.initialize(this)
+        // Los ajustes de medida (esperas, días, tamaños) llegan a los módulos que no leen preferencias.
+        app.kaizen.commons.Tuning.apply()
+        // ¿Hay Internet de verdad? Sigue los cambios de red al instante (lo enseña «Fuentes») y el interruptor «Modo sin conexión».
+        app.kaizen.commons.NetworkState.start(this)
+        configureImageLoader()
+        // Después del cargador de imágenes: un restablecimiento automático vacía su caché.
+        CrashGuard.install()
+        AppCompatDelegate.setDefaultNightMode(KaizenSettings.themeOption.toInt())
+        createChannels()
+    }
+
+
+    /** Mantenimiento que no hace falta para pintar la pantalla principal: espera a que ya tenga contenido. */
+    private fun scheduleLazyMaintenance() {
         // Mantenimiento que no hace falta para pintar la pantalla principal: espera a que ya tenga contenido (carga diferida).
         AppScope.launch {
             delay(LAZY_START_DELAY)
             runCatchingCoop { app.kaizen.commons.RecordSourceRepair.runOnce() }.onFailure(::logError)
             runCatchingCoop { app.kaizen.source.ApiCache.purgeOld() }.onFailure { logError(it, app.kaizen.commons.AppErrors.Area.CACHE) }
         }
-        if (!WorkManager.isInitialized()) {
-            WorkManager.initialize(this, Configuration.Builder().build())
-        }
-        AppScope.launch { delay(LAZY_START_DELAY); removeLeftoversOnce() }
+    }
+
+    /** Ids de serie en memoria y lo que depende de ellos (migraciones, reagrupado, emparejado con AniList), con reintentos. */
+    private fun startSeriesLedger() {
         // Ids de serie en memoria: las pantallas los leen desde el hilo principal sin tocar la base de datos. Si la lectura falla se
         // reintenta (sin ellos los favoritos y lo visto solo se reconocen por aid y las reglas del usuario no se aplican).
         AppScope.launch(Dispatchers.IO) {
@@ -129,18 +160,30 @@ class App : Application(), Configuration.Provider {
                 if (attempt < LEDGER_ATTEMPTS - 1) delay(LEDGER_RETRY * (attempt + 1))
             }
         }
+    }
+
+    /** Filas de la pantalla de inicio de Android TV (Continuar viendo y Capítulos recientes). */
+    private fun startHomeChannels() {
         // Filas de la pantalla de inicio de Android TV (Continuar viendo y Capítulos recientes): no hacen falta para pintar Inicio.
         AppScope.launch {
             awaitHomeReady()
             // Sin `timed` aquí: keepInSync se queda escuchando para siempre y la cifra sería «hasta que se cancela»; mide solo el volcado inicial (dentro).
             runCatchingCoop { app.kaizen.tv.HomeChannels.keepInSync(this@App) }.onFailure(::logError)
         }
+    }
+
+    /** Fuentes por fichero: mira el repositorio de fuentes. */
+    private fun refreshSpecSources() {
         // Fuentes por fichero: mira el repositorio de fuentes (como mucho cada 12 h); lo nuevo se usa en el siguiente arranque.
         AppScope.launch(Dispatchers.IO) {
             AnimeSources.all
             delay(LAZY_START_DELAY)
             SpecSources.refresh()
         }
+    }
+
+    /** Aviso de versiones nuevas, lejos del arranque. */
+    private fun startUpdateCheck() {
         // Aviso de versiones nuevas (solo avisa, como mucho cada 24 h y si el ajuste está en «Avisar»): lejos del arranque, en segundo plano.
         AppScope.launch(Dispatchers.IO) {
             // Lo guardado de la última vez (la etiqueta de Inicio) y lo que dejara una instalación a medias, antes de esperar.
@@ -149,28 +192,16 @@ class App : Application(), Configuration.Provider {
             delay(UPDATE_CHECK_DELAY)
             runCatchingCoop { app.kaizen.commons.UpdateChecker.check(force = false) { app.kaizen.tv.ui.KaizenToast.toastLong(it) } }.onFailure(::logError)
         }
+    }
+
+    /** Instala a mano el perfil de arranque (el InitializationProvider de androidx.startup está quitado del manifiesto). */
+    private fun installBaselineProfile() {
         // El InitializationProvider de androidx.startup está quitado del manifiesto, así que el perfil de arranque
         // (assets/dexopt/baseline.prof) se instala a mano; ART lo compila en la próxima optimización en reposo.
         AppScope.launch {
             delay(PROFILE_INSTALL_DELAY)
             runCatchingCoop { ProfileInstaller.writeProfile(this@App) }.onFailure(::logError)
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val processName = getProcessName()
-            if (packageName != processName) {
-                WebView.setDataDirectorySuffix(processName)
-            }
-        }
-        OkHttp.initialize(this)
-        // Los ajustes de medida (esperas, días, tamaños) llegan a los módulos que no leen preferencias.
-        app.kaizen.commons.Tuning.apply()
-        // ¿Hay Internet de verdad? Sigue los cambios de red al instante (lo enseña «Fuentes») y el interruptor «Modo sin conexión».
-        app.kaizen.commons.NetworkState.start(this)
-        configureImageLoader()
-        // Después del cargador de imágenes: un restablecimiento automático vacía su caché.
-        CrashGuard.install()
-        AppCompatDelegate.setDefaultNightMode(KaizenSettings.themeOption.toInt())
-        createChannels()
     }
 
     /**

@@ -44,13 +44,6 @@ class SourcesSummaryTest {
         assertEquals(SourcesHealth.CHECKING, warpSummary(null).first)
     }
 
-    @Test fun `LaLiga distingue apagado, no se sabe, sin bloqueo y bloqueo`() {
-        assertEquals("Aviso apagado", laLigaSummary(false, emptySet(), 5).second)
-        assertEquals(SourcesHealth.CHECKING, laLigaSummary(true, null, 5).first)
-        assertEquals(SourcesHealth.OK to "Sin bloqueo", laLigaSummary(true, emptySet(), 5))
-        assertEquals(SourcesHealth.DOWN to "2 de 5 fuentes bloqueadas", laLigaSummary(true, setOf("a.net", "b.net"), 5))
-    }
-
     @Test
     fun `la tarjeta de WARP invita a cambiar de modo y con el tunel subido ya no avisa de la NAS`() {
         assertTrue("pulsa para cambiar" in warpSummary(snap(WarpMode.OFF)).second)

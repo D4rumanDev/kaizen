@@ -4,6 +4,7 @@
  * seis pasos a mano, sin saltarse ninguna de las barreras de `tools/ship.js` (pruebas, escaneo de datos, SHA auditado, push sin force, verificación con ls-remote).
  *
  *   node tools/release.js prepare [--add ruta]... [--exclude ruta]... [--prev SHA_ANTERIOR]
+ *   node tools/release.js release-only --tag vX.Y.Z --notes "novedades" [--title t]   (release de un commit YA publicado: HEAD == origin/main, etiqueta nueva, pruebas y APK recompilado; no instala)
  *   node tools/release.js ship --audited SHA -m "mensaje" --tag vX.Y.Z [--notes "novedades"] [--title t] [--devices IP:5555,IP:5555] [--no-release] [--no-install] [--trailer "Co-Authored-By: …"]
  *
  * prepare  Ejecuta `ship.js check` (pruebas, compilación, escaneo de IPs/secretos) y genera el diff para el auditor (`audit-diff.js`, con delta si pasas --prev). Imprime el SHA y la ruta del
@@ -217,6 +218,50 @@ function ship() {
   console.log(`\n[release] TERMINADO\n  - ${done.join('\n  - ')}`);
 }
 
+// ---------------------------------------------------------------------------------------------- release-only
+/**
+ * Release de un commit que YA está publicado (sin lote nuevo que auditar). Barreras: el árbol rastreado está limpio, HEAD es exactamente origin/main (comprobado con ls-remote),
+ * la etiqueta NO existe (solo crea, nunca sustituye un release), el APK se recompila desde HEAD con las pruebas unitarias en verde y `release()` comprueba certificado y hash.
+ * No instala en ninguna tele.
+ */
+function releaseOnly() {
+  const tag = opt('--tag');
+  if (!tag || !/^v?\d[\w.\-]*$/.test(tag)) die('falta --tag con formato válido (ejemplo: v6.3.0)');
+  if (!opt('--notes')) die('falta --notes "novedades" para crear la release');
+  const done = [];
+  // Sin --untracked-files=no: un fichero nuevo en app/ entraría en el APK sin estar en el commit publicado. Fuera de app/ (docs) no afecta al APK.
+  const status = run('git', ['status', '--porcelain', '--', 'app', 'build.gradle', 'settings.gradle', 'gradle']);
+  if (status.status !== 0) die('`git status` falló: no puedo comprobar que el árbol está limpio');
+  if (status.stdout.trim()) die(`hay cambios sin confirmar en el código de la app; el APK no saldría de un commit publicado:\n${status.stdout.trim()}`);
+  const headOf = () => {
+    const head = run('git', ['rev-parse', 'HEAD']);
+    const ls = run('git', ['ls-remote', 'origin', 'main']);
+    if (head.status !== 0 || ls.status !== 0) die('no puedo leer HEAD u origin/main (git rev-parse / ls-remote fallaron)');
+    const commit = head.stdout.trim();
+    const remote = (ls.stdout || '').split(/\s/)[0];
+    if (remote !== commit) die(`origin/main (${remote.slice(0, 9)}) no es HEAD (${commit.slice(0, 9)}): publica primero con ship o push`);
+    return commit;
+  };
+  const commit = headOf();
+  done.push(`HEAD ${commit.slice(0, 9)} verificado igual a origin/main`);
+  // Una etiqueta Git sin release haría que `gh release create` ignorase --target y el APK quedaría asociado a otro commit: se exige que no exista ni en local ni en el remoto.
+  const remoteTag = run('git', ['ls-remote', '--tags', 'origin', `refs/tags/${tag}`, `refs/tags/${tag}^{}`]);
+  if (remoteTag.status !== 0) die('no puedo consultar las etiquetas del remoto (ls-remote falló)', done);
+  if (remoteTag.stdout.trim() || run('git', ['rev-parse', '-q', '--verify', `refs/tags/${tag}`]).status === 0) die(`la etiqueta Git ${tag} ya existe (local o remota): release-only solo crea sobre una etiqueta nueva`, done);
+  if (run('gh', ['release', 'view', tag, '--json', 'tagName']).status === 0) die(`la release ${tag} ya existe: release-only solo crea, no sustituye`, done);
+  const gradle = path.join(ROOT, process.platform === 'win32' ? 'gradlew.bat' : 'gradlew');
+  for (const task of [':app:testDebugUnitTest', ':app:assembleTv']) {
+    step(`gradle ${task}`);
+    const r = run(gradle, ['--no-daemon', task], { stdio: ['ignore', 'inherit', 'inherit'], shell: process.platform === 'win32' });
+    if (r.status !== 0) die(`gradle ${task} falló: no se sube nada`, done);
+    done.push(`gradle ${task} en verde`);
+  }
+  if (headOf() !== commit) die('HEAD cambió mientras compilaba: repite el proceso', done);
+  release(tag, commit, done);
+  console.log(`\n[release] TERMINADO\n  - ${done.join('\n  - ')}`);
+}
+
 if (cmd === 'prepare') prepare();
 else if (cmd === 'ship') ship();
-else die('uso: node tools/release.js prepare [--add f]... [--exclude f]... [--prev SHA]  |  ship --audited SHA -m "msg" --tag vX.Y.Z [--notes "novedades"] [--title t] [--devices IP:5555,IP:5555] [--no-release] [--no-install]');
+else if (cmd === 'release-only') releaseOnly();
+else die('uso: node tools/release.js prepare [--add f]... [--exclude f]... [--prev SHA]  |  ship --audited SHA -m "msg" --tag vX.Y.Z [--notes "novedades"] [--title t] [--devices IP:5555,IP:5555] [--no-release] [--no-install]  |  release-only --tag vX.Y.Z --notes "novedades" [--title t]');

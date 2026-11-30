@@ -43,7 +43,7 @@ internal object BestTop {
         val top = tops.items
         val linksOf = links.all().filter { it.estado == AnimeFuente.APLICADO && it.anilistId != null }.groupBy({ it.anilistId!! }, { it.fuente to it.slug })
         val picks = resolve(top, linksOf, seriesOf, enabled)
-        DebugLog.info("Medición", "Mejores ${kind.name.lowercase()}: ${top.size} animes recibidos de ${kind.count}, ${picks.size} resueltos, ${top.size - picks.size} sin serie con enlace aplicado en una fuente activa")
+        DebugLog.detail("Medición") { "Mejores ${kind.name.lowercase()}: ${top.size} animes recibidos de ${kind.count}, ${picks.size} resueltos, ${top.size - picks.size} sin serie con enlace aplicado en una fuente activa" }
         val cards = picks.map { pick ->
             SeriesSummary(aidOf(pick.source, pick.slug), pick.anime.title, pick.slug, category = 1, source = pick.source, score = pick.anime.score?.let { it / 10.0 }, votes = 0, year = pick.anime.year)
         }

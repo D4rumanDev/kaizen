@@ -44,18 +44,8 @@ internal fun sourceState(
     failure != null -> SourceState(SourcesHealth.PARTIAL, "⚠ Fallo a las ${clock(failure.first)}: ${failure.second.take(80)}")
     // Midiendo: sin texto (el círculo vacío basta; un «Midiendo…» que desaparece a los segundos solo distrae).
     measuring -> SourceState(SourcesHealth.CHECKING, "")
-    else -> SourceState(SourcesHealth.CHECKING, "Sin medir · pulsa «Comprobar todas»")
+    else -> SourceState(SourcesHealth.CHECKING, "Sin medir todavía")
 }
 
 /** « · por otra IP de Cloudflare»: por qué camino se llega, si no es la red tal cual (así se ve que un bloqueo se está rodeando); vacío si va por la red. */
 private fun via(route: ConnectionDoctor.Route) = if (route == ConnectionDoctor.Route.NETWORK) "" else " · ${route.label}"
-
-/** Resumen de todas las fuentes activas para la tarjeta «Comprobar todas»: cuántas responden bien de las que se han medido. */
-internal fun sourcesSummary(states: List<SourceState>): String {
-    if (states.any { it.health == SourcesHealth.OFFLINE }) return "Sin conexión: se usa lo guardado"
-    val measured = states.filter { it.health != SourcesHealth.CHECKING }
-    if (states.isEmpty()) return ""
-    if (measured.isEmpty()) return ""
-    val good = measured.count { it.health == SourcesHealth.OK }
-    return "$good de ${states.size} responden bien"
-}

@@ -126,19 +126,25 @@ fun LandingScreen(model: MainViewModel, activity: ComponentActivity, requested: 
     var verifyHost by remember { mutableStateOf<String?>(null) }
     var updateRelease by remember { mutableStateOf<app.kaizen.commons.UpdateChecker.Release?>(null) }
 
-    // Se abre con el foco en el menú lateral, en la sección de inicio: el contenido (que tarda en cargar) no lo reclama ni abre paneles.
-    LaunchedEffect(Unit) {
-        // Se reintenta hasta que el foco esté en el menú o el usuario ya haya entrado en el contenido (entonces no se le quita).
-        repeat(INITIAL_FOCUS_TRIES) {
-            withFrameNanos { }
-            if (contentFocused || menuFocused) return@LaunchedEffect
-            runCatching { menuTarget()?.requestFocus() }
-            delay(INITIAL_FOCUS_DELAY)
-        }
-    }
+    // Con mando (televisión) se abre con el foco en el menú lateral, en la sección de inicio: el contenido (que tarda en cargar) no lo reclama ni abre paneles.
+    // Sin mando (tableta) ese foco abriría el menú y lo dejaría abierto: se abre con el dedo, deslizando desde el borde (ver [initialFocus]).
+    val television = remember { isTelevision(activity) }
     // Al cerrar el panel de la derecha el foco vuelve a las tarjetas.
     // Si la sección no tiene tarjetas el foco caería en la tira del borde y reabriría el panel: entonces pasa al menú lateral.
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    // Se reintenta hasta que el foco esté donde toca o el usuario ya haya entrado en el contenido (entonces no se le quita). La decisión de cada intento es [initialFocus].
+    LaunchedEffect(Unit) {
+        repeat(initialFocusTries(television)) {
+            withFrameNanos { }
+            when (initialFocus(television, contentFocused, menuFocused)) {
+                InitialFocus.DONE -> return@LaunchedEffect
+                InitialFocus.REQUEST_MENU -> runCatching { menuTarget()?.requestFocus() }
+                InitialFocus.CLEAR_MENU -> { focusManager.clearFocus(); return@LaunchedEffect }
+                InitialFocus.WAIT -> Unit
+            }
+            delay(INITIAL_FOCUS_DELAY)
+        }
+    }
     // [touch]: cerrado con el dedo (tableta). No hay mando que necesite un foco al que volver, y llevarlo al menú lo abriría.
     // Un cierre que llega mientras otro termina lo releva: si no, el primero soltaría `stripClosing` con el segundo aún en marcha.
     var closing by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -151,8 +157,11 @@ fun LandingScreen(model: MainViewModel, activity: ComponentActivity, requested: 
         closing = scope.launch {
             delay(MENU_REFOCUS)
             // Sin tarjetas (p. ej. un filtro que no deja ninguna) el foco quedaría en el panel que se quita o en la tira: al menú (solo con mando).
-            if (!touch && (stripFocused || !contentFocused)) runCatching { menuTarget()?.requestFocus() }
-            else if (touch && stripFocused) focusManager.clearFocus()
+            when (panelCloseFocus(touch, stripFocused, contentFocused)) {
+                PanelCloseFocus.MENU -> runCatching { menuTarget()?.requestFocus() }
+                PanelCloseFocus.CLEAR -> focusManager.clearFocus()
+                PanelCloseFocus.NONE -> Unit
+            }
             delay(MENU_REFOCUS)
             stripClosing = false
         }
@@ -160,10 +169,10 @@ fun LandingScreen(model: MainViewModel, activity: ComponentActivity, requested: 
     }
     // Un solo manejador de Atrás (el último registrado gana): primero cierra el panel de la derecha si está abierto.
     BackHandler {
-        when {
-            sidePanelOpen -> closeSidePanel(false)
-            contentFocused -> runCatching { menuTarget()?.requestFocus() }
-            else -> onBackAtMenu()
+        when (backAction(sidePanelOpen, contentFocused)) {
+            BackAction.CLOSE_PANEL -> closeSidePanel(false)
+            BackAction.FOCUS_MENU -> runCatching { menuTarget()?.requestFocus() }
+            BackAction.LEAVE -> onBackAtMenu()
         }
     }
 
@@ -280,7 +289,6 @@ internal fun FixedContentArea(content: @Composable () -> Unit) {
     }
 }
 
-private const val INITIAL_FOCUS_TRIES = 30
 private val INITIAL_FOCUS_DELAY = 250.milliseconds
 
 /** Un botón redondo con solo el icono (azul si es la sección en uso, blanco con el foco), como las entradas del menú lateral. */

@@ -6,6 +6,7 @@ import app.kaizen.R
 import app.kaizen.commons.appString
 import app.kaizen.tv.ui.theme.*
 
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -30,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -53,6 +55,9 @@ import kotlin.time.Duration.Companion.milliseconds
 
 /** Cada cuánto se mira si el registro ha cambiado mientras el visor está abierto. */
 private val REFRESH = 2.seconds
+
+/** Más de lo que cabe: `scrollBy` se detiene en el final de la lista, así que baja justo hasta el fondo. */
+private const val SCROLL_TO_END = 100_000f
 
 private val TimeWidth = 80.dp
 private val LevelWidth = 90.dp
@@ -93,7 +98,13 @@ internal fun DebugLogDialog(onDismiss: () -> Unit) {
                 val firstLoad = !loaded
                 lines = fresh
                 loaded = true
-                if (following && fresh.isNotEmpty()) runCatching { state.scrollToItem(fresh.lastIndex) }
+                if (following && fresh.isNotEmpty()) {
+                    // Al final del todo, con la última fila entera a la vista: se espera a que la lista componga las filas nuevas (con `scrollToItem` justo después de cambiar
+                    // las líneas quedaba una fila corta y la última se escondía tras el panel del pie) y se baja hasta donde llegue.
+                    withFrameNanos { }
+                    withFrameNanos { }
+                    runCatching { state.scrollToItem(fresh.lastIndex); state.scrollBy(SCROLL_TO_END) }
+                }
                 if (firstLoad && fresh.isNotEmpty()) {
                     delay(100.milliseconds)
                     runCatching { last.requestFocus() }
@@ -110,7 +121,9 @@ internal fun DebugLogDialog(onDismiss: () -> Unit) {
             Text("Registro · nivel: ${DebugLog.LEVELS[KaizenSettings.debugLevel.coerceIn(0, DebugLog.LEVELS.lastIndex)]} · ${lines.count { it.kind == LogLine.Kind.ENTRY }} anotaciones",
                 color = Color.White, fontSize = Text17)
             Text(session, color = if (session.endsWith("sin errores")) White70 else ErrorTint, fontSize = Text14, modifier = Modifier.padding(top = 4.dp))
-            if (healthText.isNotEmpty()) Text(healthText, color = if (health?.diskProblem != null) ErrorTint else White70, fontSize = Text14,
+            // La línea ocupa su sitio desde el principio (aunque aún esté vacía): si aparecía al terminar la primera lectura, encogía la lista justo después de bajar al final y la
+            // última fila quedaba fuera de la vista, tapada por el panel del pie.
+            Text(healthText.ifEmpty { " " }, color = if (health?.diskProblem != null) ErrorTint else White70, fontSize = Text14,
                 fontWeight = if (health?.diskProblem != null) FontWeight.Bold else null, modifier = Modifier.padding(top = 4.dp))
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Legend(LogLegend)

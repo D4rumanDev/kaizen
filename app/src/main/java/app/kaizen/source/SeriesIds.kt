@@ -101,7 +101,7 @@ object SeriesLedger {
         val rows = store.allMap()
         val buildStart = System.nanoTime()
         for (row in rows) next.put(row.sourceId to row.slug, row.seriesId)
-        DebugLog.info("Medición", "Libro de series: ${rows.size} fichas, lectura de la base de datos ${(buildStart - readStart) / 1_000_000} ms, mapas ${(System.nanoTime() - buildStart) / 1_000_000} ms")
+        DebugLog.detail("Medición") { "Libro de series: ${rows.size} fichas, lectura de la base de datos ${(buildStart - readStart) / 1_000_000} ms, mapas ${(System.nanoTime() - buildStart) / 1_000_000} ms" }
         state = next
         loaded = true
         _version.update { it + 1 }

@@ -80,6 +80,8 @@ android {
         resources {
             excludes += ['AndroidManifest.xml']
             excludes += ['META-INF/versions/9/OSGI-INF/MANIFEST.MF']
+            // Tablas del algoritmo post-cuántico Picnic de BouncyCastle (1,18 MB): llega por jcifs (SMB), que usa solo sus cifrados clásicos, y nada de Kaizen llama a Picnic.
+            excludes += ['org/bouncycastle/pqc/crypto/picnic/**']
         }
     }
     namespace 'app.kaizen'

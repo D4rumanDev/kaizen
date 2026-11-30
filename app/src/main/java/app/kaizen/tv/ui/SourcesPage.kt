@@ -34,7 +34,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -42,10 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
-import app.kaizen.R
 import app.kaizen.bypass.BypassStatus
-import app.kaizen.bypass.launchBypass
-import app.kaizen.commons.findActivity
 import app.kaizen.commons.AppScope
 import app.kaizen.commons.ClockCheck
 import app.kaizen.commons.DnsCheck
@@ -90,7 +86,7 @@ enum class SourcesHealth(val color: Color, val label: String) {
     /** Aún sin medir (solo en la tarjeta de una fuente): círculo vacío, ni bueno ni malo. */
     CHECKING(Color.Gray, "Midiendo"),
     /** Sin Internet (detectado o modo sin conexión): no es culpa de las fuentes, que ni se consultan. Icono de wifi tachado. */
-    OFFLINE(Color(0xFF8AB4F8), "Sin Internet"),
+    OFFLINE(StatusOffline, "Sin Internet"),
     /** Un paso de la ruta que espera a otro anterior que falla: no se mide hasta entonces. Guion gris, para no confundirlo con «midiendo». */
     WAITING(Color.Gray, "Esperando");
 
@@ -371,17 +367,6 @@ internal fun warpSummary(s: WarpTunnel.Snapshot?): Pair<SourcesHealth, String> =
     !s.consent -> SourcesHealth.DOWN to "Siempre, pero falta el permiso de VPN"
     !s.account -> SourcesHealth.PARTIAL to "Siempre, sin cuenta registrada · pulsa para cambiar de modo"
     else -> SourcesHealth.DOWN to "Siempre, pero el túnel está bajado · pulsa para cambiar de modo"
-}
-
-/**
- * Color y texto de la tarjeta de LaLiga: [blocked] son las fuentes activas con la IP bloqueada hoy; null si no se pudo saber. [watching] dice si el aviso está encendido
- * (sin él no se consulta nada). [active] es cuántas fuentes están activas.
- */
-internal fun laLigaSummary(watching: Boolean, blocked: Set<String>?, active: Int): Pair<SourcesHealth, String> = when {
-    !watching -> SourcesHealth.CHECKING to "Aviso apagado"
-    blocked == null -> SourcesHealth.CHECKING to "No se pudo consultar (¿hayahora.futbol filtrado por tu DNS?)"
-    blocked.isEmpty() -> SourcesHealth.OK to "Sin bloqueo"
-    else -> SourcesHealth.DOWN to "${blocked.size} de $active fuentes bloqueadas"
 }
 
 /** Estado y texto de la tarjeta «Red» de «Fuentes», que es solo un indicador: con conexión, círculo verde; sin ella, el motivo. */

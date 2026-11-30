@@ -76,7 +76,7 @@ object ConnectionStats {
         OFFLINE(25, "modo-sin-conexion", "Modo sin conexión activado", "El interruptor «Modo sin conexión» está encendido: no se pide nada a las webs y se usa solo lo guardado. No es un fallo.", Origin.DEVICE,
             "Apagarlo en Configuración › Datos y caché › Modo sin conexión."),
         PAUSED(26, "en-pausa", "Fuente en pausa", "Una web falló varias veces seguidas y se deja de consultar un rato (2 min, 5 min, 10 min y luego 1 h) para no parecer un ataque ni arriesgar que bloqueen la IP.", Origin.SOURCE,
-            "Esperar a que acabe la pausa o pulsar la fuente en «Fuentes» y «Comprobar todas»; si responde, vuelve a usarse."),
+            "Esperar a que acabe la pausa o volver a abrir «Fuentes», que mide todas al entrar; si responde, vuelve a usarse."),
         CLOUDFLARE(27, "cloudflare", "Cloudflare no responde", "El bypass de Cloudflare no consigue la verificación o ni siquiera llega a Cloudflare, así que las webs que la piden no se abren.", Origin.SERVER,
             "Esperar a que acabe la pausa del bypass o lanzarlo a mano desde «Fuentes › Bypass Cloudflare»."),
         HOME_CHANNEL(28, "canal-inicio", "Miniatura del canal de inicio no disponible", "El launcher descarga por su cuenta las imágenes del canal «Capítulos recientes» de la pantalla de inicio y, sin red o sin la imagen guardada, pinta un «!».", Origin.DEVICE,

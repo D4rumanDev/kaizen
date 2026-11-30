@@ -5,12 +5,26 @@ tags:
   - rsc
   - activity
   - decisions
-updated: 2026-11-26
+updated: 2026-11-30
 ---
 
 # Registro de Actividad y Decisiones (`log.md`)
 
 Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, hitos y decisiones técnicas del proyecto Kaizen.
+
+---
+
+## 2026-11-30 — Release 6.3.0, tableta y limpieza (compilado y probado; sin commit ni auditoría)
+
+- **Release v6.3.0 publicado** (commit `a1f8bf4`, APK `738129ee…9001`, hash y certificado verificados en GitHub). `tools/release.js` gana `release-only --tag --notes`: crea el release de un commit ya publicado (árbol de `app/` limpio, HEAD igual a `origin/main`, etiqueta nueva en local y remoto, pruebas y APK recompilados; no instala). Auditado dos veces (la primera dio NO APROBADO: una etiqueta Git existente sin release hacía que `gh` ignorase `--target`). El cambio de `release.js` sigue sin confirmar.
+- **Instalado y revisado:** BRAVIA con el APK del release (copia previa en `backups/tv-2026-11-30`). Registros de Shield y BRAVIA: 0 `FATAL`/ANR; errores de fuentes y poca memoria (E16) en la BRAVIA, sin investigar.
+- **Código sin usar (`code_graph.py`, no un script propio):** fuera 4 imports, `sourcesSummary`, `laLigaSummary`, `RuleStore.mergeRemote` y los ayudantes de WARP (`routed`, `v4Count`, `excludedV4Count`, `parse`, ahora en `WarpRoutesTest` con cálculo propio); `firstFailing` la usa `summarize`. Los textos «pulsa «Comprobar todas»» apuntaban a un botón que ya no existe. **Trampa:** `activity_browser.xml` lo marca la herramienta como sin uso, pero lo carga `WebPlayerActivity` por ViewBinding; no se borra.
+- **Tableta (Realme Pad, Android 11, por ADB inalámbrico):** el menú lateral arrancaba abierto porque `LandingScreen` forzaba el foco en el menú; ahora solo en televisión (`isTelevision`, `DeviceKind.kt`). Deslizar hacia arriba abre los capítulos y hacia abajo los cierra (`ChapterSwipe.kt`); el gesto consume el resto del toque porque `detectTapGestures` no cancela por arrastrar y el «subir» ocultaba los controles al instante. Probado por el usuario con el dedo.
+- **Registro de depuración:** las líneas «Medición» pasan a nivel «Detalle» (`DebugLog.detail` con lambda: el texto no se construye por debajo de ese nivel). La última fila quedaba oculta tras el panel del pie porque la línea «Disco…» aparecía después de bajar al final y encogía la lista; ahora reserva su sitio. Sin confirmar por el usuario tras el último cambio.
+- **Refactor:** las decisiones de foco de `LandingScreen` salen a `LandingFocus.kt` (`initialFocus`, `panelCloseFocus`, `backAction`) con `LandingFocusTest`; `App.onCreate` baja de 97 a 35 líneas (seis funciones, mismo orden). Tres colores incrustados pasan al tema (`StatusOffline`, `PanelGradientTop/Bottom`, `StatusWarn`).
+- **APK 29,9 → 28,8 MB:** `packagingOptions` excluye `org/bouncycastle/pqc/crypto/picnic/**` (1,18 MB de tablas de Picnic; BouncyCastle llega por jcifs y nada de Kaizen llama a Picnic). Sin probar SMB tras el cambio.
+- **Medido:** informe de estabilidad de Compose (`-PcomposeReports=true`): 150 composables, 137 saltables y reiniciables, ninguno reiniciable sin ser saltable (sin parámetros inestables): no hay nada que optimizar ahí. `dumpsys gfxinfo` sin datos útiles (apps en reposo; medir fotogramas exige mover la interfaz).
+- **No hecho, a decidir:** APK por arquitectura (unos 19 MB cada uno; cambia release y actualizador), recortar decodificadores de ffmpeg, pruebas de pantalla con Compose (no hay Robolectric ni `ui-test`; en dispositivo instalarían un APK de pruebas), `@Preview` (falta `ui-tooling-preview`).
 
 ---
 

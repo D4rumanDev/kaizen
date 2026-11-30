@@ -579,6 +579,14 @@ class PlaybackController(private val activity: TVPlayer) {
         if (controlsVisible) { closeChapters(); hideControls() } else showControls()
     }
 
+    /** Pantalla táctil: deslizar hacia arriba abre la fila de capítulos (mostrando antes los controles si no se veían); hacia abajo la cierra. */
+    fun swipeChapters(up: Boolean) {
+        if (overlayOpen) return
+        if (!up) { closeChapters(); return }
+        if (!controlsVisible) showControls()
+        if (!chaptersOpen) openChapters()
+    }
+
     /** Barra de tiempo con el mando: 1 % del vídeo por pulsación. */
     fun seekPercent(direction: Int) {
         val step = (durationMs / 100).coerceAtLeast(MIN_BAR_STEP_MS)

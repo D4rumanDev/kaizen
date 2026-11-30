@@ -134,7 +134,7 @@ object HomeChannels {
         if (fetched !== art) outcome += " y de nuevo con las descargadas: ${refresh(fetched)}"
         val done = System.nanoTime()
         fun ms(from: Long, to: Long) = (to - from) / 1_000_000
-        DebugLog.info("Medición", "Fila de recientes: ${recents.size} capítulos, $outcome (canal ${ms(started, channelDone)} ms, datos ${ms(channelDone, dataDone)} ms, miniaturas ${ms(dataDone, imagesDone)} ms [${art.detail}], programas ${ms(imagesDone, programsDone)} ms, descargas de ${art.toFetch.size} en ${ms(programsDone, done)} ms)")
+        DebugLog.detail("Medición") { "Fila de recientes: ${recents.size} capítulos, $outcome (canal ${ms(started, channelDone)} ms, datos ${ms(channelDone, dataDone)} ms, miniaturas ${ms(dataDone, imagesDone)} ms [${art.detail}], programas ${ms(imagesDone, programsDone)} ms, descargas de ${art.toFetch.size} en ${ms(programsDone, done)} ms)" }
     }
 
     /** Qué hay en la fila: una línea por capítulo (con lo que lo distingue: textos, miniatura, enlace), en su orden, más el canal, la versión del logotipo y cuáles miniaturas aún faltan (las que llevan su dirección web). Igual firma = nada que rehacer. */
@@ -174,7 +174,7 @@ object HomeChannels {
         if (!prefs.getBoolean(KEY_BULK_FAILED, false)) {
             val inserted = runCatching { context.contentResolver.bulkInsert(TvContractCompat.PreviewPrograms.CONTENT_URI, programs.map { it.toContentValues() }.toTypedArray()) }.getOrDefault(0)
             if (inserted == programs.size) return
-            DebugLog.info("Medición", "Fila de recientes: el proveedor aceptó $inserted de ${programs.size} programas de golpe; desde ahora se publican uno a uno")
+            DebugLog.detail("Medición") { "Fila de recientes: el proveedor aceptó $inserted de ${programs.size} programas de golpe; desde ahora se publican uno a uno" }
             prefs.edit().putBoolean(KEY_BULK_FAILED, true).apply()
             context.contentResolver.delete(TvContractCompat.buildPreviewProgramsUriForChannel(channelId), null, null)
         }

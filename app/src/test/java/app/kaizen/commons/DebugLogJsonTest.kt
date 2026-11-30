@@ -54,6 +54,19 @@ class DebugLogJsonTest {
     }
 
     @Test
+    fun `una medicion en detalle no construye su texto ni escribe nada por debajo de ese nivel`() {
+        var built = 0
+        DebugLog.levelProvider = { DebugLog.INFO }
+        DebugLog.detail("Medición") { built++; "Libro de series: 1 fichas" }
+        assertEquals(0, built)
+        assertEquals(0, DebugLog.read().size)
+        DebugLog.levelProvider = { DebugLog.DETAIL }
+        DebugLog.detail("Medición") { built++; "Libro de series: 1 fichas" }
+        assertEquals(1, built)
+        assertEquals("Medición", DebugLog.parse(DebugLog.read()).single().area)
+    }
+
+    @Test
     fun `cada anotacion es una sola linea aunque el mensaje tenga saltos`() {
         DebugLog.error("Datos", "uno\ndos\ntres", null)
         DebugLog.info("Datos", "otra")
