@@ -2,7 +2,6 @@
 
 package app.kaizen.tv.details
 
-import app.kaizen.tv.ui.touchClick
 import app.kaizen.tv.ui.theme.*
 
 import androidx.compose.foundation.background
@@ -25,28 +24,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
-import app.kaizen.tv.ui.Led
 import app.kaizen.tv.ui.SourcesHealth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.Icon
 import androidx.tv.material3.NavigationDrawer
-import androidx.tv.material3.NavigationDrawerItem
-import androidx.tv.material3.Text
 import app.kaizen.tv.ui.MainSections
 import app.kaizen.tv.ui.TVMain
-import app.kaizen.tv.ui.components.iconFor
+import app.kaizen.tv.ui.components.Header
+import app.kaizen.tv.ui.components.KaizenSidebar
 import app.kaizen.tv.ui.components.menuRows
 import app.kaizen.tv.ui.screens.FixedContentArea
 
@@ -55,32 +44,14 @@ import app.kaizen.tv.ui.screens.FixedContentArea
 fun FichaMenu(onSection: (Int) -> Unit, loading: Boolean = false, content: @Composable () -> Unit) {
     // Como en la pantalla principal, «Fuentes» lleva el piloto de estado y no un engranaje.
     val health = remember { SourcesHealth.current() }
-    // Al entrar con la flecha izquierda el foco va siempre a la primera entrada, no a la que quede a la altura del elemento.
-    val first = remember { FocusRequester() }
-    // La entrada de la sección donde estaba la pantalla principal: elegirla solo cierra las fichas, sin recargar nada.
+    // Las mismas entradas que el menú de la pantalla principal (búsqueda y configuración van en su barra superior, no en el menú).
+    val headers = remember { menuRows().filter { it.first != MainSections.SEARCH && it.first != MainSections.TOOLS }.map { Header(it.first, it.second) } }
+    val requesters = remember(headers) { headers.associate { it.id to FocusRequester() } }
+    // La sección donde estaba la pantalla principal: el foco entra en ella y elegirla solo cierra las fichas, sin recargar nada.
     val origin = remember { TVMain.currentSection }
+    // Es el mismo menú de la pantalla principal; cargando no hay nada más enfocable (`enabled`).
     NavigationDrawer(drawerContent = {
-        // La biblioteca da el foco a la entrada más cercana al elemento de donde viene: se mueve siempre a la primera.
-        androidx.compose.runtime.LaunchedEffect(hasFocus) {
-            if (hasFocus) { androidx.compose.runtime.withFrameNanos { }; runCatching { first.requestFocus() } }
-        }
-        Box(Modifier.fillMaxHeight().background(SurfaceDark).padding(horizontal = 12.dp)) {
-            // Cargando no hay nada más enfocable: sin esto el foco cae en «Inicio» y se lo quita después la portada (parpadeo).
-            Column(Modifier.align(Alignment.Center).verticalScroll(rememberScrollState()).focusProperties { canFocus = !loading }) {
-                val rows = menuRows()
-                val entry = rows.indexOfFirst { it.first == origin }.coerceAtLeast(0)
-                rows.forEachIndexed { index, (id, title) ->
-                    NavigationDrawerItem(
-                        selected = false,
-                        modifier = (if (index == entry) Modifier.focusRequester(first) else Modifier).touchClick { onSection(id) },
-                        onClick = { onSection(id) },
-                        leadingContent = {
-                            if (id == MainSections.SOURCES) Led(health) else Icon(painterResource(iconFor(id)), contentDescription = null)
-                        }
-                    ) { Text(if (id == MainSections.SOURCES) "$title · ${health.label}" else title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                }
-            }
-        }
+        KaizenSidebar(headers, origin, health, requesters, onMenuFocus = {}, onFocusedHeader = {}, onSelect = onSection, enabled = !loading)
     }) {
         // Como en la pantalla principal: al abrir el menú el contenido no se redimensiona, se desplaza hacia la derecha y se recorta.
         FixedContentArea(content)

@@ -33,8 +33,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.kaizen.tv.ui.Dialog
-import androidx.compose.ui.window.DialogProperties
+import app.kaizen.tv.ui.KaizenScreenDialog
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
 import app.kaizen.commons.KaizenSettings
@@ -153,43 +153,41 @@ internal fun SmbPickerDialog(onDismiss: () -> Unit) {
         }
     }
 
-    Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(Background).padding(horizontal = 48.dp, vertical = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(appString(R.string.ui_carpeta_de_red), color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            if (!browsing) {
-                SmbForm(
-                    host = host, guest = guest, user = user, password = password, hasSavedPassword = hasSavedPassword, path = path, hasSaved = saved != null,
-                    status = status, statusIsError = statusIsError, busy = busy,
-                    suggestions = (listOfNotNull(KaizenSettings.smbLastServer?.takeIf { it.isNotBlank() }?.let { SmbDiscovery.Found("Último usado", it) }) + found).distinctBy { it.address },
-                    onHost = { host = it; status = null },
-                    onEdit = { editing = it },
-                    onGuest = { guest = !guest; status = null },
-                    onUser = { user = it; status = null },
-                    onPassword = { password = it; status = null },
-                    onPath = { newHost, parts -> if (newHost != null) host = newHost; path = parts; status = null },
-                    onBrowse = { browsing = true; entries = null; error = null; status = null },
-                    onVerify = ::verify,
-                    onCancel = onDismiss
-                )
-            } else {
-                SmbBrowser(
-                    host = host, path = path, entries = entries, loading = loading, error = error, returnTo = returnTo,
-                    onEnter = { name -> path = path + name },
-                    onUp = ::back,
-                    onRetry = { reload++ },
-                    onFromStart = { path = emptyList() },
-                    onChangeServer = { browsing = false; entries = null; error = null },
-                    onUse = { browsing = false; entries = null; error = null; statusIsError = false; status = "Carpeta elegida. Pulsa «Verificar y guardar» para comprobarla y guardarla." },
-                    onNewFolder = {
-                        editing = TextItem("Nueva carpeta", { "" }, { "" }, { name ->
-                            scope.launch {
-                                val done = withContext(Dispatchers.IO) { runCatching { folder(path).makeFolder(name) } }
-                                done.onSuccess { reload++ }.onFailure { logError(it); KaizenToast.toastLong("No se pudo crear la carpeta: ${SmbErrors.describe(it, host)}") }
-                            }
-                        }, validate = ::folderNameProblem, hint = "Kaizen", help = "Se crea dentro de ${if (path.isEmpty()) host else path.last()}.")
-                    }
-                )
-            }
+    KaizenScreenDialog(onDismissRequest = ::back, padding = PaddingValues(horizontal = 48.dp, vertical = 32.dp), spacing = 12.dp) {
+        Text(appString(R.string.ui_carpeta_de_red), color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        if (!browsing) {
+            SmbForm(
+                host = host, guest = guest, user = user, password = password, hasSavedPassword = hasSavedPassword, path = path, hasSaved = saved != null,
+                status = status, statusIsError = statusIsError, busy = busy,
+                suggestions = (listOfNotNull(KaizenSettings.smbLastServer?.takeIf { it.isNotBlank() }?.let { SmbDiscovery.Found("Último usado", it) }) + found).distinctBy { it.address },
+                onHost = { host = it; status = null },
+                onEdit = { editing = it },
+                onGuest = { guest = !guest; status = null },
+                onUser = { user = it; status = null },
+                onPassword = { password = it; status = null },
+                onPath = { newHost, parts -> if (newHost != null) host = newHost; path = parts; status = null },
+                onBrowse = { browsing = true; entries = null; error = null; status = null },
+                onVerify = ::verify,
+                onCancel = onDismiss
+            )
+        } else {
+            SmbBrowser(
+                host = host, path = path, entries = entries, loading = loading, error = error, returnTo = returnTo,
+                onEnter = { name -> path = path + name },
+                onUp = ::back,
+                onRetry = { reload++ },
+                onFromStart = { path = emptyList() },
+                onChangeServer = { browsing = false; entries = null; error = null },
+                onUse = { browsing = false; entries = null; error = null; statusIsError = false; status = "Carpeta elegida. Pulsa «Verificar y guardar» para comprobarla y guardarla." },
+                onNewFolder = {
+                    editing = TextItem("Nueva carpeta", { "" }, { "" }, { name ->
+                        scope.launch {
+                            val done = withContext(Dispatchers.IO) { runCatching { folder(path).makeFolder(name) } }
+                            done.onSuccess { reload++ }.onFailure { logError(it); KaizenToast.toastLong("No se pudo crear la carpeta: ${SmbErrors.describe(it, host)}") }
+                        }
+                    }, validate = ::folderNameProblem, hint = "Kaizen", help = "Se crea dentro de ${if (path.isEmpty()) host else path.last()}.")
+                }
+            )
         }
     }
     editing?.let { item -> TextEditDialog(item) { editing = null } }

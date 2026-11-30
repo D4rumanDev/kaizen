@@ -4,6 +4,11 @@ package app.kaizen.tv.ui.components
 
 import app.kaizen.tv.ui.theme.*
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,5 +35,14 @@ internal fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing:
             Spacer(Modifier.width(16.dp))
             trailing()
         }
+    }
+}
+
+/** Título de una sección dentro de un diálogo: el texto y una línea fina debajo. */
+@Composable
+internal fun SectionHeader(title: String) {
+    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, color = Color.White, fontSize = Text17, fontWeight = FontWeight.Bold)
+        Box(Modifier.fillMaxWidth().height(1.dp).background(White60))
     }
 }

@@ -14,6 +14,14 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 
 ---
 
+## 2026-11-30 (noche) — Menú de la ficha y diálogos sin duplicar
+
+- **Menú lateral de la ficha:** al abrir una ficha (y la pantalla de etiquetas) salía un menú antiguo (`FichaMenu.kt` lo dibujaba a mano, con «Configuración» abajo). Ahora usa `KaizenSidebar`, el mismo de la pantalla principal (colores, iconos, piloto de Fuentes, sin «Configuración» ni «Buscar», que van en la barra superior). `KaizenSidebar` gana `enabled` (en cada entrada, no en el grupo, porque `focusProperties` no atraviesa un `focusGroup`): cargando la ficha no hay nada enfocable, como antes. Cambios visibles en la ficha: sin «Configuración», la sección de origen en azul (seleccionada) y márgenes de 8 dp en vez de 12.
+- **Pantallas completas:** `KaizenScreenDialog` (en `KaizenDialog.kt`) es el esqueleto común (`Dialog` + `Column` a pantalla completa con fondo); lo usan `ArrangeDialog`, `DebugLogDialog`, `SmbPickerDialog` y `VerifySourceDialog`, cada uno con su `padding` y `spacing` de siempre. `TextEditDialog` pasa a `KaizenDialog` (título 18 sp, esquinas `ShapeXl`, separación de 8 dp en vez de 12, ancho fijo `TextEditWidth` = 640 dp en vez del 70 % de la pantalla, con `usePlatformDefaultWidth = false` como antes; añade la protección contra la pulsación larga repetida). Fuera los imports que quedaron sin usar.
+- **Botones y títulos:** «Arreglar conexión» (`SourcesPage`) usa `KaizenButton` en lugar de su `FocusCard` propio (ahora en píldora, blanco con el foco); `SectionHeader` pasa a `components/KaizenSection.kt`, junto a `SectionTitle`. Se dejan como están `HeroButton`, `RoundButton`, `TopIconButton` y `SelectionButton`: cada uno hace algo distinto (icono + texto con color de estado, círculo del reproductor, icono redondo de la barra, toque sin TV Material).
+- **Auditoría independiente (`auditor-bee`):** rechazó la primera versión por un bloqueante de foco (`canFocus` en el `Column` con `focusGroup`); corregido en cada entrada. Pendiente de verlo en la TV, porque la propagación de `focusProperties` es inferencia.
+- **Comprobado:** `:app:assembleTv` y `:app:testDebugUnitTest` sin errores. Falta verlo en la TV (menú de la ficha con el mando; diálogos de texto, registro, carpeta de red y orden del menú).
+
 ## 2026-11-30 (tarde) — Release 6.3.2: títulos que se desplazan y selección con el dedo (auditado)
 
 - **Títulos que se desplazan:** con el foco quieto en una tarjeta, tras el mismo retardo que el panel de datos (`focusPanelDelay`), el título de una línea se desplaza (`CardText` en `CardMarquee.kt`, `LocalCardFocused` publicado por `FocusCard`). Sin movimiento con «Animaciones: desactivadas». Visto en la tableta; **sin ver en una tele con mando**.

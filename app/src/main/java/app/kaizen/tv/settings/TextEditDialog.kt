@@ -7,7 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -15,9 +14,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import app.kaizen.tv.ui.Dialog
+import app.kaizen.tv.ui.KaizenDialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.Button
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -42,6 +40,9 @@ class TextItem(
     val masked: Boolean = false
 ) : SettingItem(title)
 
+/** Ancho del cuadro de texto: más que el de un diálogo normal, porque se teclean direcciones y rutas largas. */
+private val TextEditWidth = 640.dp
+
 /** El cuadro para escribir el texto de un [TextItem]; Guardar comprueba antes de aceptar. */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -51,22 +52,18 @@ internal fun TextEditDialog(item: TextItem, onClose: () -> Unit) {
     val focus = rememberAutoFocus()
     // Una clave se puede ver mientras se teclea (con el mando es fácil equivocarse).
     var reveal by remember(item.title) { mutableStateOf(false) }
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxWidth(0.7f).clip(ShapeLg).background(PanelColor).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(item.title, color = androidx.compose.ui.graphics.Color.White, fontSize = Text20)
-            if (item.help.isNotEmpty()) Text(item.help, color = White70, fontSize = Text14)
-            TitleField(text, { text = it; error = null }, focus, item.hint, item.masked && !reveal)
-            error?.let { Text(it, color = FailureRed, fontSize = Text14) }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                val save = {
-                    val problem = item.validate(text.trim())
-                    if (problem == null) { item.set(text.trim()); onClose() } else error = problem
-                }
-                // Con el dedo (tableta) TV Material no atiende el toque: touchClick lo añade a cada botón.
-                Button(onClick = save, modifier = Modifier.touchClick(onClick = save)) { Text(appString(R.string.ui_guardar_texto)) }
-                if (item.masked) Button(onClick = { reveal = !reveal }, modifier = Modifier.touchClick { reveal = !reveal }) { Text(if (reveal) "Ocultar" else "Mostrar") }
-                Button(onClick = onClose, modifier = Modifier.touchClick(onClick = onClose)) { Text(appString(R.string.ui_cancelar_texto)) }
+    KaizenDialog(onDismissRequest = onClose, title = item.title, subtitle = item.help.takeIf { it.isNotEmpty() }, width = TextEditWidth, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        TitleField(text, { text = it; error = null }, focus, item.hint, item.masked && !reveal)
+        error?.let { Text(it, color = FailureRed, fontSize = Text14) }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            val save = {
+                val problem = item.validate(text.trim())
+                if (problem == null) { item.set(text.trim()); onClose() } else error = problem
             }
+            // Con el dedo (tableta) TV Material no atiende el toque: touchClick lo añade a cada botón.
+            Button(onClick = save, modifier = Modifier.touchClick(onClick = save)) { Text(appString(R.string.ui_guardar_texto)) }
+            if (item.masked) Button(onClick = { reveal = !reveal }, modifier = Modifier.touchClick { reveal = !reveal }) { Text(if (reveal) "Ocultar" else "Mostrar") }
+            Button(onClick = onClose, modifier = Modifier.touchClick(onClick = onClose)) { Text(appString(R.string.ui_cancelar_texto)) }
         }
     }
 }

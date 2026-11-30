@@ -46,7 +46,7 @@ import app.kaizen.commons.AppScope
 import app.kaizen.commons.ClockCheck
 import app.kaizen.commons.DnsCheck
 import app.kaizen.commons.runCatchingCoop
-import app.kaizen.tv.ui.components.FocusCard
+import app.kaizen.tv.ui.components.KaizenButton
 import kotlin.time.Duration.Companion.milliseconds
 import app.kaizen.commons.ConnectionDoctor
 import app.kaizen.commons.HostGate
@@ -308,7 +308,7 @@ internal fun SourcesPage() {
         )
 
         // La conexión: una línea cuando todo va bien; si no, solo lo que falla y un botón. El detalle paso a paso queda en el registro y por ADB; el modo de WARP, en Configuración.
-        fullWidth { SectionTitle("Conexión", trailing = if (summary.hasProblems || fixing) { { FixButton(fixing, ::fix) } } else null) }
+        fullWidth { SectionTitle("Conexión", trailing = if (summary.hasProblems || fixing) { { KaizenButton(if (fixing) "Arreglando…" else "Arreglar conexión", ::fix, Modifier.size(280.dp, 48.dp)) } } else null) }
         fullWidth { Text(if (fixing) "Arreglando la conexión…" else summary.headline, color = Color.White, fontSize = Text16, fontWeight = FontWeight.Bold) }
         summary.problems.forEach { (step, line) -> fullWidth { ProblemLine(step.health, line) } }
         // Todas las fuentes. Pulsar una la activa o la desactiva (como en los botones del reproductor); siempre queda al menos una.
@@ -324,16 +324,6 @@ internal fun SourcesPage() {
                 background = if (active) ActiveCard else InactiveCard, contentColor = if (active) Color.White else InactiveContent) {
                 SourceLogo(source, size = 40.dp, disabled = !active, health = state.health)
             }
-        }
-    }
-}
-
-/** El botón «Arreglar conexión», junto al título: solo aparece si hay algo que arreglar. */
-@Composable
-private fun FixButton(busy: Boolean, onClick: () -> Unit) {
-    FocusCard(Modifier.size(280.dp, 48.dp), onClick) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(if (busy) "Arreglando…" else "Arreglar conexión", color = Color.White, fontSize = Text16, fontWeight = FontWeight.Bold)
         }
     }
 }

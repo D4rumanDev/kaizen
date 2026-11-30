@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -77,5 +79,21 @@ internal fun KaizenDialog(
             }
             content()
         }
+    }
+}
+
+/**
+ * Diálogo a pantalla completa (fondo [Background]): el esqueleto común de los registros, el selector de carpeta de red, la verificación de una web y la ordenación del menú.
+ * [padding] y [spacing] son los márgenes y la separación entre elementos de cada pantalla.
+ */
+@Composable
+internal fun KaizenScreenDialog(
+    onDismissRequest: () -> Unit,
+    padding: PaddingValues = PaddingValues(horizontal = 32.dp, vertical = 24.dp),
+    spacing: Dp = 0.dp,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Dialog(onDismissRequest = onDismissRequest, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(Background).padding(padding), verticalArrangement = Arrangement.spacedBy(spacing), content = content)
     }
 }

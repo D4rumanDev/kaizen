@@ -6,6 +6,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.kaizen.tv.ui.components.*
 
 import app.kaizen.tv.ui.theme.*
+import app.kaizen.tv.ui.components.SectionHeader
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -136,14 +137,6 @@ internal fun SourcesTab(browsing: SourceCatalog?, onBrowse: (SourceCatalog?) -> 
             SourceRow(item, active = item.source.id in enabledIds, busy = busy, walkingThis = walking == item.source.id,
                 onSeries = { onBrowse(item) }, onWalk = { walk(item) })
         }
-    }
-}
-
-@Composable
-internal fun SectionHeader(title: String) {
-    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, color = Color.White, fontSize = Text17, fontWeight = FontWeight.Bold)
-        Box(Modifier.fillMaxWidth().height(1.dp).background(White60))
     }
 }
 

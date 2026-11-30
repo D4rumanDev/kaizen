@@ -40,8 +40,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.kaizen.tv.ui.Dialog
-import androidx.compose.ui.window.DialogProperties
+import app.kaizen.tv.ui.KaizenScreenDialog
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
 import app.kaizen.commons.AppErrors
@@ -116,56 +116,54 @@ internal fun DebugLogDialog(onDismiss: () -> Unit) {
         }
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(Background).padding(horizontal = 24.dp, vertical = 24.dp)) {
-            Text("Registro · nivel: ${DebugLog.LEVELS[KaizenSettings.debugLevel.coerceIn(0, DebugLog.LEVELS.lastIndex)]} · ${lines.count { it.kind == LogLine.Kind.ENTRY }} anotaciones",
-                color = Color.White, fontSize = Text17)
-            Text(session, color = if (session.endsWith("sin errores")) White70 else ErrorTint, fontSize = Text14, modifier = Modifier.padding(top = 4.dp))
-            // La línea ocupa su sitio desde el principio (aunque aún esté vacía): si aparecía al terminar la primera lectura, encogía la lista justo después de bajar al final y la
-            // última fila quedaba fuera de la vista, tapada por el panel del pie.
-            Text(healthText.ifEmpty { " " }, color = if (health?.diskProblem != null) ErrorTint else White70, fontSize = Text14,
-                fontWeight = if (health?.diskProblem != null) FontWeight.Bold else null, modifier = Modifier.padding(top = 4.dp))
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Legend(LogLegend)
-                Text(appString(R.string.ui_registro_se_actualiza_solo), color = White70, fontSize = Text14, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+    KaizenScreenDialog(onDismissRequest = onDismiss, padding = PaddingValues(24.dp)) {
+        Text("Registro · nivel: ${DebugLog.LEVELS[KaizenSettings.debugLevel.coerceIn(0, DebugLog.LEVELS.lastIndex)]} · ${lines.count { it.kind == LogLine.Kind.ENTRY }} anotaciones",
+            color = Color.White, fontSize = Text17)
+        Text(session, color = if (session.endsWith("sin errores")) White70 else ErrorTint, fontSize = Text14, modifier = Modifier.padding(top = 4.dp))
+        // La línea ocupa su sitio desde el principio (aunque aún esté vacía): si aparecía al terminar la primera lectura, encogía la lista justo después de bajar al final y la
+        // última fila quedaba fuera de la vista, tapada por el panel del pie.
+        Text(healthText.ifEmpty { " " }, color = if (health?.diskProblem != null) ErrorTint else White70, fontSize = Text14,
+            fontWeight = if (health?.diskProblem != null) FontWeight.Bold else null, modifier = Modifier.padding(top = 4.dp))
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Legend(LogLegend)
+            Text(appString(R.string.ui_registro_se_actualiza_solo), color = White70, fontSize = Text14, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        }
+        if (!loaded) {
+            Text(appString(R.string.ui_leyendo_el_registro), color = White70, fontSize = Text14, modifier = Modifier.padding(top = 16.dp))
+        } else if (lines.isEmpty()) {
+            Text(appString(R.string.ui_registro_vacio_sube_nivel), color = White70, fontSize = Text14,
+                modifier = Modifier.padding(top = 16.dp))
+        } else {
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp).padding(vertical = 4.dp)) {
+                HeaderCell("Hora", Modifier.width(TimeWidth))
+                HeaderCell("Gravedad", Modifier.width(LevelWidth))
+                HeaderCell("Parte de la app", Modifier.width(AreaWidth))
+                HeaderCell("Qué pasó", Modifier.weight(1f))
             }
-            if (!loaded) {
-                Text(appString(R.string.ui_leyendo_el_registro), color = White70, fontSize = Text14, modifier = Modifier.padding(top = 16.dp))
-            } else if (lines.isEmpty()) {
-                Text(appString(R.string.ui_registro_vacio_sube_nivel), color = White70, fontSize = Text14,
-                    modifier = Modifier.padding(top = 16.dp))
-            } else {
-                Row(Modifier.fillMaxWidth().padding(top = 12.dp).padding(vertical = 4.dp)) {
-                    HeaderCell("Hora", Modifier.width(TimeWidth))
-                    HeaderCell("Gravedad", Modifier.width(LevelWidth))
-                    HeaderCell("Parte de la app", Modifier.width(AreaWidth))
-                    HeaderCell("Qué pasó", Modifier.weight(1f))
-                }
-                Box(Modifier.fillMaxWidth().height(2.dp).background(Color.White))
-                LazyColumn(state = state, modifier = Modifier.fillMaxWidth().weight(1f)) {
-                    itemsIndexed(lines, contentType = { _, line -> line.kind }) { index, line ->
-                        var focused by remember { mutableStateOf(false) }
-                        // Cada línea toma el foco para que el mando pueda desplazar la lista.
-                        Column(
-                            Modifier.fillMaxWidth()
-                                .then(if (index == lines.lastIndex) Modifier.focusRequester(last) else Modifier)
-                                .onFocusChanged { focused = it.isFocused; if (it.isFocused) selected = line }
-                                .focusable()
-                                .background(if (focused) Color(0xFF3A3A3A) else if (index % 2 == 0) StripedRow else Color.Transparent)
-                                .then(if (focused) Modifier.border(2.dp, Color.White) else Modifier)
-                        ) {
-                            LogRow(line)
-                            Box(Modifier.fillMaxWidth().height(1.dp).background(RowDivider))
-                        }
+            Box(Modifier.fillMaxWidth().height(2.dp).background(Color.White))
+            LazyColumn(state = state, modifier = Modifier.fillMaxWidth().weight(1f)) {
+                itemsIndexed(lines, contentType = { _, line -> line.kind }) { index, line ->
+                    var focused by remember { mutableStateOf(false) }
+                    // Cada línea toma el foco para que el mando pueda desplazar la lista.
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .then(if (index == lines.lastIndex) Modifier.focusRequester(last) else Modifier)
+                            .onFocusChanged { focused = it.isFocused; if (it.isFocused) selected = line }
+                            .focusable()
+                            .background(if (focused) Color(0xFF3A3A3A) else if (index % 2 == 0) StripedRow else Color.Transparent)
+                            .then(if (focused) Modifier.border(2.dp, Color.White) else Modifier)
+                    ) {
+                        LogRow(line)
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(RowDivider))
                     }
                 }
-                // Panel del pie: el texto completo de la fila enfocada.
-                Box(Modifier.fillMaxWidth().height(2.dp).background(Color.White))
-                Text(selected?.full?.takeIf { it.isNotEmpty() } ?: "Mueve el foco sobre una anotación para leerla entera aquí.",
-                    // Un solo color fijo: antes cambiaba (rojo en los errores, gris en el resto) al mover el foco y molestaba.
-                    color = Color.White, fontSize = Text14, maxLines = 9, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth().height(FooterHeight).padding(horizontal = 6.dp, vertical = 4.dp))
             }
+            // Panel del pie: el texto completo de la fila enfocada.
+            Box(Modifier.fillMaxWidth().height(2.dp).background(Color.White))
+            Text(selected?.full?.takeIf { it.isNotEmpty() } ?: "Mueve el foco sobre una anotación para leerla entera aquí.",
+                // Un solo color fijo: antes cambiaba (rojo en los errores, gris en el resto) al mover el foco y molestaba.
+                color = Color.White, fontSize = Text14, maxLines = 9, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().height(FooterHeight).padding(horizontal = 6.dp, vertical = 4.dp))
         }
     }
 }

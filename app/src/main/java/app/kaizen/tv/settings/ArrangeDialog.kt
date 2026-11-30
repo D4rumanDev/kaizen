@@ -45,8 +45,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
-import app.kaizen.tv.ui.Dialog
-import androidx.compose.ui.window.DialogProperties
+import app.kaizen.tv.ui.KaizenScreenDialog
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
@@ -111,64 +111,62 @@ internal fun ArrangeDialog(
         setOrder(moved)
     }
 
-    Dialog(onDismissRequest = { if (grabbed != null) grabbed = null else onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(Background).padding(top = 32.dp)) {
-            Text(title, color = Color.White, fontSize = Text20, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp))
-            Text(
-                if (organizing) "Pulsa uno para agarrarlo; las flechas lo mueven y OK lo suelta." else "Pulsa uno para mostrarlo u ocultarlo. $hint",
-                color = White70, fontSize = Text14, modifier = Modifier.padding(start = 48.dp, top = 4.dp, bottom = 8.dp)
-            )
-            settings // se relee al cambiar un ajuste
-            val shown = order.mapNotNull { byKey[it] }.filter { !it.hideable || !isHidden(it.key) }
-            val hidden = order.mapNotNull { byKey[it] }.filter { it.hideable && isHidden(it.key) }
-            if (preview != null && !previewAtEnd) preview(shown, hidden, grabbed)
-            Row(Modifier.weight(1f)) {
-                // Con uno agarrado, las flechas lo mueven (el foco lo sigue porque la tarjeta conserva su clave); arriba y abajo saltan una fila.
-                Box(Modifier.weight(1f).onPreviewKeyEvent { event ->
-                    if (grabbed == null) return@onPreviewKeyEvent false
-                    // Columnas = tarjetas visibles en la primera fila visible; si caben todas en una, el salto vertical no mueve nada.
-                    val visible = gridState.layoutInfo.visibleItemsInfo
-                    val columns = visible.count { it.offset.y == visible.firstOrNull()?.offset?.y }.coerceAtLeast(1)
-                    val step = when (event.key) { Key.DirectionLeft -> -1; Key.DirectionRight -> 1; Key.DirectionUp -> -columns; Key.DirectionDown -> columns; else -> 0 }
-                    if (step != 0 && event.type == KeyEventType.KeyDown) move(step)
-                    step != 0
-                }) {
-                    CardGrid(fitToParent = true, state = gridState) {
-                        item {
-                            IconTextCard(if (organizing) "Terminar de organizar" else "Organizar", { organizing = !organizing; grabbed = null }) {
-                                TintedIcon(R.drawable.settings_ic_sections)
-                            }
+    KaizenScreenDialog(onDismissRequest = { if (grabbed != null) grabbed = null else onDismiss() }, padding = PaddingValues(top = 32.dp)) {
+        Text(title, color = Color.White, fontSize = Text20, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 48.dp))
+        Text(
+            if (organizing) "Pulsa uno para agarrarlo; las flechas lo mueven y OK lo suelta." else "Pulsa uno para mostrarlo u ocultarlo. $hint",
+            color = White70, fontSize = Text14, modifier = Modifier.padding(start = 48.dp, top = 4.dp, bottom = 8.dp)
+        )
+        settings // se relee al cambiar un ajuste
+        val shown = order.mapNotNull { byKey[it] }.filter { !it.hideable || !isHidden(it.key) }
+        val hidden = order.mapNotNull { byKey[it] }.filter { it.hideable && isHidden(it.key) }
+        if (preview != null && !previewAtEnd) preview(shown, hidden, grabbed)
+        Row(Modifier.weight(1f)) {
+            // Con uno agarrado, las flechas lo mueven (el foco lo sigue porque la tarjeta conserva su clave); arriba y abajo saltan una fila.
+            Box(Modifier.weight(1f).onPreviewKeyEvent { event ->
+                if (grabbed == null) return@onPreviewKeyEvent false
+                // Columnas = tarjetas visibles en la primera fila visible; si caben todas en una, el salto vertical no mueve nada.
+                val visible = gridState.layoutInfo.visibleItemsInfo
+                val columns = visible.count { it.offset.y == visible.firstOrNull()?.offset?.y }.coerceAtLeast(1)
+                val step = when (event.key) { Key.DirectionLeft -> -1; Key.DirectionRight -> 1; Key.DirectionUp -> -columns; Key.DirectionDown -> columns; else -> 0 }
+                if (step != 0 && event.type == KeyEventType.KeyDown) move(step)
+                step != 0
+            }) {
+                CardGrid(fitToParent = true, state = gridState) {
+                    item {
+                        IconTextCard(if (organizing) "Terminar de organizar" else "Organizar", { organizing = !organizing; grabbed = null }) {
+                            TintedIcon(R.drawable.settings_ic_sections)
                         }
-                        items(order.size, key = { order[it] }) { index ->
-                            settings // se relee al cambiar un ajuste
-                            val key = order[index]
-                            val entry = byKey[key] ?: return@items
-                            val visible = !entry.hideable || !isHidden(key)
-                            val isGrabbed = organizing && grabbed == key
-                            val state = when {
-                                isGrabbed -> "◀ ▶ ▲ ▼ Moviendo · OK suelta"
-                                organizing -> "Posición ${index + 1} · OK agarra"
-                                !entry.hideable -> "Siempre visible"
-                                visible -> "✔ Visible"
-                                else -> "✖ Oculto"
+                    }
+                    items(order.size, key = { order[it] }) { index ->
+                        settings // se relee al cambiar un ajuste
+                        val key = order[index]
+                        val entry = byKey[key] ?: return@items
+                        val visible = !entry.hideable || !isHidden(key)
+                        val isGrabbed = organizing && grabbed == key
+                        val state = when {
+                            isGrabbed -> "◀ ▶ ▲ ▼ Moviendo · OK suelta"
+                            organizing -> "Posición ${index + 1} · OK agarra"
+                            !entry.hideable -> "Siempre visible"
+                            visible -> "✔ Visible"
+                            else -> "✖ Oculto"
+                        }
+                        // Agarrado = ámbar; activo = gris; desactivado = rojo con el icono rojo oscuro.
+                        IconTextCard("${entry.label}\n$state", {
+                            when {
+                                organizing -> grabbed = if (grabbed == key) null else key
+                                !entry.hideable -> KaizenToast.toast("${entry.label} siempre está a la vista")
+                                else -> setHidden(key, visible)
                             }
-                            // Agarrado = ámbar; activo = gris; desactivado = rojo con el icono rojo oscuro.
-                            IconTextCard("${entry.label}\n$state", {
-                                when {
-                                    organizing -> grabbed = if (grabbed == key) null else key
-                                    !entry.hideable -> KaizenToast.toast("${entry.label} siempre está a la vista")
-                                    else -> setHidden(key, visible)
-                                }
-                            }, background = if (isGrabbed) GrabbedCard else if (visible) ActiveCard else InactiveCard,
-                                contentColor = if (isGrabbed) GrabbedContent else if (visible) Color.White else InactiveContent) {
-                                entry.icon()
-                            }
+                        }, background = if (isGrabbed) GrabbedCard else if (visible) ActiveCard else InactiveCard,
+                            contentColor = if (isGrabbed) GrabbedContent else if (visible) Color.White else InactiveContent) {
+                            entry.icon()
                         }
                     }
                 }
-                // Con muchas secciones el panel puede ser más alto que la pantalla: se desplaza (sin foco) en vez de cortarse.
-                if (preview != null && previewAtEnd) Box(Modifier.padding(end = 24.dp, top = 8.dp, bottom = 24.dp).verticalScroll(rememberScrollState())) { preview(shown, hidden, grabbed) }
             }
+            // Con muchas secciones el panel puede ser más alto que la pantalla: se desplaza (sin foco) en vez de cortarse.
+            if (preview != null && previewAtEnd) Box(Modifier.padding(end = 24.dp, top = 8.dp, bottom = 24.dp).verticalScroll(rememberScrollState())) { preview(shown, hidden, grabbed) }
         }
     }
 }

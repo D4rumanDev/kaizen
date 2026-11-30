@@ -22,7 +22,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.Text
 import app.kaizen.R
 import app.kaizen.commons.appString
@@ -45,39 +44,37 @@ internal fun VerifySourceDialog(host: String, onDone: () -> Unit) {
         val view = webView[0]
         if (view != null && view.canGoBack()) view.goBack() else onDone()
     }
-    Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(Background).padding(horizontal = 32.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(appString(R.string.ui_verificar_titulo, host), color = Color.White, fontSize = Text17, fontWeight = FontWeight.Bold)
-            Text(appString(R.string.ui_verificar_nota), color = White70, fontSize = Text14)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                KaizenButton(appString(R.string.ui_verificar_atras), onClick = ::back)
-                KaizenButton(appString(R.string.ui_verificar_inicio), onClick = { webView[0]?.loadUrl(url) })
-                KaizenButton(appString(R.string.ui_verificar_listo), onClick = {
-                    val view = webView[0]
-                    val cookie = CookieManager.getInstance().getCookie(url)
-                    if (view != null && !cookie.isNullOrBlank() && SourceChallenge.save(host, cookie, view.settings.userAgentString)) {
-                        Repository.reloadRecents(force = true)
-                        onDone()
-                    } else {
-                        KaizenToast.toast(appString(R.string.ui_verificar_fallo))
-                    }
-                })
-                KaizenButton(appString(R.string.ui_cancelar), onClick = onDone)
-            }
-            AndroidView(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                onRelease = { it.destroy() },
-                factory = { context ->
-                    WebView(context).apply {
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        CookieManager.getInstance().setAcceptCookie(true)
-                        webViewClient = WebViewClient()
-                        loadUrl(startUrl)
-                        webView[0] = this
-                    }
+    KaizenScreenDialog(onDismissRequest = ::back, spacing = 12.dp) {
+        Text(appString(R.string.ui_verificar_titulo, host), color = Color.White, fontSize = Text17, fontWeight = FontWeight.Bold)
+        Text(appString(R.string.ui_verificar_nota), color = White70, fontSize = Text14)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            KaizenButton(appString(R.string.ui_verificar_atras), onClick = ::back)
+            KaizenButton(appString(R.string.ui_verificar_inicio), onClick = { webView[0]?.loadUrl(url) })
+            KaizenButton(appString(R.string.ui_verificar_listo), onClick = {
+                val view = webView[0]
+                val cookie = CookieManager.getInstance().getCookie(url)
+                if (view != null && !cookie.isNullOrBlank() && SourceChallenge.save(host, cookie, view.settings.userAgentString)) {
+                    Repository.reloadRecents(force = true)
+                    onDone()
+                } else {
+                    KaizenToast.toast(appString(R.string.ui_verificar_fallo))
                 }
-            )
+            })
+            KaizenButton(appString(R.string.ui_cancelar), onClick = onDone)
         }
+        AndroidView(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            onRelease = { it.destroy() },
+            factory = { context ->
+                WebView(context).apply {
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    CookieManager.getInstance().setAcceptCookie(true)
+                    webViewClient = WebViewClient()
+                    loadUrl(startUrl)
+                    webView[0] = this
+                }
+            }
+        )
     }
 }

@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -72,7 +73,8 @@ internal fun NavigationDrawerScope.KaizenSidebar(
     headerRequesters: Map<Int, FocusRequester>,
     onMenuFocus: (Boolean) -> Unit,
     onFocusedHeader: (Int) -> Unit,
-    onSelect: (Int) -> Unit
+    onSelect: (Int) -> Unit,
+    enabled: Boolean = true
 ) {
     // Con la interfaz grande el menú no cabe: se desplaza, y el foco lleva la lista a la entrada enfocada.
     Box(Modifier.fillMaxHeight().background(SurfaceDark).padding(horizontal = 8.dp)) {
@@ -102,7 +104,9 @@ internal fun NavigationDrawerScope.KaizenSidebar(
                     else Icon(painterResource(iconFor(header.id)), contentDescription = null, modifier = Modifier.size(IconSm))
                 },
                 // Con el dedo (tableta): TV Material solo atiende al mando, así que el toque se añade aparte (ver touchClick).
-                modifier = Modifier.focusRequester(headerRequesters.getValue(header.id))
+                // [enabled] = false (la ficha mientras carga): nada enfocable, para que el foco no caiga en «Inicio» y se lo quite después la portada.
+                // Va en cada entrada y no en el grupo: `focusProperties` no atraviesa un `focusGroup`.
+                modifier = Modifier.focusProperties { canFocus = enabled }.focusRequester(headerRequesters.getValue(header.id))
                     .touchClick { onSelect(header.id) }
                     .onFocusChanged { if (it.isFocused) onFocusedHeader(header.id) }
             ) { Text(header.title, fontSize = Text14, maxLines = 1, overflow = TextOverflow.Ellipsis) }
