@@ -14,7 +14,9 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 
 ---
 
-## 2026-12-01 (madrugada) — El emparejado juzga con el nombre de la fuente y el slug (local, sin publicar)
+## 2026-12-01 (madrugada) — El emparejado juzga con el nombre de la fuente y el slug (publicado en la 6.3.4)
+
+- **Publicado:** commit `390070aa9` (origin/main verificado con ls-remote), release v6.3.4 con el APK (sha256 `81389906…60d4`, comprobado con `gh release view`). Auditoría independiente: aprobada con recomendaciones, sin bloqueantes. Sin instalar en ninguna tele.
 
 - **Medida** (copia de la Shield, 22.685 fichas del catálogo): todas tienen nombre; en el 90 % tiene las mismas palabras que el slug, solo en 120 es más corto (no es «parcial») y en ~10 % aporta algo que el slug pierde (`iDOLM@STER`, `Ψ`, `☆`) o es otro título (`wei-kanjian-erduo-la` = «Hora Mimi ga Mieteru yo»).
 - **Una sola definición** (`AnilistLinkCheck.titles(slug, name)`: nombre limpio primero, slug después): la usan la búsqueda (`SeriesWork.searchTitles`, el slug va de nombre alternativo sin gastar cupo de los de la web), `fits`, el formato de la ruta `idMal` y la comprobación de enlaces. En la comprobación el nombre solo se consulta (`CatalogDao.nameOf`, una consulta por ficha) si el slug no basta, y el caché de veredictos sigue por slug.
