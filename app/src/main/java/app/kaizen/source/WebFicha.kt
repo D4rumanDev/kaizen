@@ -85,6 +85,10 @@ interface WebFichaDao {
 
     @Query("SELECT fuente, COUNT(*) AS total FROM WebFicha GROUP BY fuente ORDER BY fuente")
     fun countByFuente(): List<FuenteCount>
+
+    /** Las fichas con id de MyAnimeList de cada fuente (para saber cuáles de las webs lo dan). */
+    @Query("SELECT fuente, COUNT(*) AS total FROM WebFicha WHERE malId IS NOT NULL GROUP BY fuente ORDER BY fuente")
+    fun countWithMalByFuente(): List<FuenteCount>
 }
 
 /**

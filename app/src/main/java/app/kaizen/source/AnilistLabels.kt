@@ -51,17 +51,7 @@ internal object AnilistLabels {
         else -> code
     }
 
-    fun format(code: String?): String? = when (code) {
-        null -> null
-        "TV" -> "Serie de TV"
-        "TV_SHORT" -> "TV corto"
-        "MOVIE" -> "Película"
-        "OVA" -> "OVA"
-        "ONA" -> "ONA"
-        "SPECIAL" -> "Especial"
-        "MUSIC" -> "Música"
-        else -> code
-    }
+    fun format(code: String?): String? = AnilistFormat.label(code)
 
     fun role(code: String?): String? = when (code) {
         null -> null

@@ -322,7 +322,8 @@ class AdbControlReceiver : BroadcastReceiver() {
         val catalog = runCatchingCoop {
             val catalogDb = CatalogDB.INSTANCE
             "fichas=${catalogDb.animeFichaDao().count()} webfichas=${catalogDb.webFichaDao().count()} webfichas_con_idmal=${catalogDb.webFichaDao().countWithMal()} " +
-                "webfichas_por_fuente=" + catalogDb.webFichaDao().countByFuente().joinToString(",") { "${it.fuente}:${it.total}" }.ifEmpty { "-" }
+                "webfichas_por_fuente=" + catalogDb.webFichaDao().countByFuente().joinToString(",") { "${it.fuente}:${it.total}" }.ifEmpty { "-" } + " " +
+                "webfichas_idmal_por_fuente=" + catalogDb.webFichaDao().countWithMalByFuente().joinToString(",") { "${it.fuente}:${it.total}" }.ifEmpty { "-" }
         }.getOrElse { "catalog-db=error:${it.javaClass.simpleName}" }
         return ok("favoritos=${db.favoriteAV1DAO().allRaw.size} vistos=${db.recordAV1DAO().count} $catalog ultima=${KaizenBackup.latest()?.name}")
     }

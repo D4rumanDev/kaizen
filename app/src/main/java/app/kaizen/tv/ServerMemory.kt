@@ -2,6 +2,7 @@ package app.kaizen.tv
 
 import androidx.core.content.edit
 import app.kaizen.commons.KaizenSettings
+import app.kaizen.domain.ConnectionStats
 import app.kaizen.videoservers.Server
 
 /**
@@ -40,9 +41,15 @@ object ServerMemory {
         }
     }
 
-    /** Orden: el recordado para el anime, el preferido de Ajustes y el último usado. */
-    fun preferredName(anime: String): String? =
-        prefs.getString(anime, null) ?: KaizenSettings.preferredServer ?: prefs.getString(LAST_KEY, null)
+    /**
+     * Orden: el recordado para el anime, el preferido de Ajustes y el último usado. El recordado y el último se saltan si están fallando ahora (estadísticas de conexión: tres
+     * fallos seguidos en los últimos días, p. ej. un nombre que el DNS no resuelve): si no, cada capítulo empezaría por intentar el que no funciona. El de Ajustes lo eligió el usuario y se respeta.
+     */
+    fun preferredName(anime: String): String? {
+        val failing = ConnectionStats.failingNow(ConnectionStats.Kind.SERVER)
+        fun healthy(name: String?) = name?.takeUnless(failing)
+        return healthy(prefs.getString(anime, null)) ?: KaizenSettings.preferredServer ?: healthy(prefs.getString(LAST_KEY, null))
+    }
 
     /** Nombres de servidor que se han usado alguna vez (para elegir el preferido general). */
     fun knownServers(): List<String> = prefs.all.values.filterIsInstance<String>().distinct().sorted()
@@ -52,9 +59,11 @@ object ServerMemory {
         return servers.indexOfFirst { it.name == preferred }
     }
 
+    /** El preferido primero y el resto por salud: los que mejor funcionan antes y los que fallan ahora al final ([ConnectionStats.healthOrder]). */
     fun sortPreferredFirst(anime: String, servers: MutableList<Server>) {
-        val preferred = preferredName(anime) ?: return
-        val index = servers.indexOfFirst { it.name == preferred }
-        if (index > 0) servers.add(0, servers.removeAt(index))
+        val preferred = preferredName(anime)
+        val ordered = ConnectionStats.healthOrder(ConnectionStats.Kind.SERVER, servers.toList(), { it.name }, { it.name == preferred })
+        servers.clear()
+        servers.addAll(ordered)
     }
 }

@@ -200,7 +200,6 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
     val localAiring = lf.airing
     val localGenres = lf.genres
     val localStudio = lf.studio
-    val localFormat = lf.format
     val localMal = lf.mal
     val localDuration = lf.duration
     val localNames = lf.names
@@ -257,10 +256,6 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
             Text("¿Es el mismo anime?  ·  ${index + 1} de $total", color = Color.White, fontSize = Text20, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Legend(MatchLegend)
         }
-        // El parecido y lo que resta se calculan en un solo sitio (AnilistCompare.compare); aquí solo se escriben.
-        val (resemblance, breakdown) = AnilistCompare.summary(compared)
-        Text("$resemblance. Si dices que sí, la ficha usa los datos de AniList.", color = White70, fontSize = Text16)
-        breakdown?.let { Text(it, color = White70, fontSize = Text16, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             Cover(local?.covers.orEmpty(), Modifier.size(PreviewPosterWidth, PreviewPosterHeight).clip(PreviewPosterShape))
             // Filas apretadas: con el título en dos líneas, diez filas a 8 dp de separación no caben en el alto de la TV y los botones tapaban las últimas (Estado, Estudio, Géneros).
@@ -278,7 +273,8 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
                     },
                     compared.episodes
                 )
-                CompareRow("Formato", AnilistLabels.format(localFormat) ?: "—", AnilistLabels.format(candidate?.formato) ?: "—", compared.format)
+                // Si la web no da el formato se usa el que dice el título («… OVA», «… Movie»), marcado para que se vea de dónde sale.
+                CompareRow("Formato", AnilistLabels.format(lf.format)?.let { it } ?: AnilistLabels.format(AnilistCompare.titleFormat(localName))?.let { "$it (del título)" } ?: "—", AnilistLabels.format(candidate?.formato) ?: "—", compared.format)
                 // La duración solo se enseña si se pudo comparar (fichas de un episodio y la web la da): en una serie larga no aporta y no gasta una fila.
                 if (compared.duration != Match.UNKNOWN) CompareRow("Duración", "$localDuration min", "${candidate?.duracion} min", compared.duration)
                 // El id de MyAnimeList solo se enseña si hay dos y no coinciden (si coinciden ya está dicho y no aporta; sin uno de los dos, no hay nada que comparar).
@@ -293,6 +289,8 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
             }
             Cover(listOfNotNull(candidate?.portada), Modifier.size(PreviewPosterWidth, PreviewPosterHeight).clip(PreviewPosterShape))
         }
+        // El parecido y lo que resta se calculan en un solo sitio (AnilistCompare.compare); aquí solo se escriben, encima de los botones.
+        ResemblanceBlock(AnilistCompare.summary(compared))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             // Saltar primero y con el foco: un OK sin querer no decide nada. Saltar no se deshace (no cambia nada).
             if (onPrevious != null) KaizenButton("Anterior", onClick = onPrevious)
@@ -301,6 +299,33 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
             KaizenButton("Diferentes", onClick = { decide(false) })
             if (canUndo) KaizenButton("Deshacer", onClick = onUndo)
         }
+    }
+}
+
+/** El parecido con todos los datos y, en dos columnas, lo que resta cada cosa; debajo, el máximo si faltan el año o los episodios. Sin restas ni límite solo se ve el parecido. */
+@Composable
+private fun ResemblanceBlock(summary: AnilistCompare.Summary) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
+            Text("Parecido", color = White70, fontSize = Text16)
+            Text(summary.parecido, color = Color.White, fontSize = Text20, fontWeight = FontWeight.Bold)
+            summary.title?.let { Text("título $it", color = White70, fontSize = Text16) }
+        }
+        val half = (summary.deductions.size + 1) / 2
+        Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+            for (column in summary.deductions.chunked(maxOf(half, 1))) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    column.forEach { (name, amount) ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(name, color = White70, fontSize = Text14, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Text(amount, color = StatusDown, fontSize = Text14, maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
+            }
+            if (summary.deductions.size < 2) Column(Modifier.weight(1f)) {}
+        }
+        summary.limit?.let { Text(it, color = StatusWarn, fontSize = Text14) }
     }
 }
 

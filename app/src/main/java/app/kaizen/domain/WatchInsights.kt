@@ -1,5 +1,7 @@
 package app.kaizen.domain
 
+import app.kaizen.source.AnilistFormat
+
 /**
  * Una serie vista con lo que se sabe de ella (de su ficha de AniList guardada; null en lo que no se conoce): cuántos capítulos has visto y sus datos.
  * Es lo único que necesita [WatchInsights.compute], sin Android ni JSON.
@@ -50,16 +52,6 @@ data class WatchInsights(
         }
 
         /** El formato de AniList en español; lo que no se conoce, «Sin datos». */
-        fun formatName(code: String?): String = when (code) {
-            "TV" -> "Serie"
-            "TV_SHORT" -> "Serie corta"
-            "MOVIE" -> "Película"
-            "OVA" -> "OVA"
-            "ONA" -> "ONA"
-            "SPECIAL" -> "Especial"
-            "MUSIC" -> "Música"
-            null, "" -> "Sin datos"
-            else -> code
-        }
+        fun formatName(code: String?): String = if (code.isNullOrEmpty()) "Sin datos" else AnilistFormat.shortLabel(code)
     }
 }

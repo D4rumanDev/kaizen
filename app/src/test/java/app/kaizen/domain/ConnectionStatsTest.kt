@@ -202,4 +202,29 @@ class ConnectionStatsTest {
         ConnectionStats.reset()
         assertTrue(ConnectionStats.rows().isEmpty())
     }
+
+    @Test
+    fun `los tiempos de respuesta se suman por dia y nombre, se agregan y caducan con los dias`() {
+        ConnectionStats.recordTime(Kind.SERVER, "VOE", 1200)
+        ConnectionStats.recordTime(Kind.SERVER, "VOE", 800)
+        ConnectionStats.recordTime(Kind.SERVER, "VOE", 2000)
+        ConnectionStats.recordTime(Kind.SERVER, "Streamwish", 300)
+        ConnectionStats.recordTime(Kind.SERVER, "Streamwish", 500)
+        ConnectionStats.recordTime(Kind.SERVER, "Streamwish", 400)
+        ConnectionStats.recordTime(Kind.SERVER, "Pocas", 100)
+        val rows = ConnectionStats.timeRows()
+        assertEquals(3, rows.size)
+        assertEquals(ConnectionStats.TimeRow(Kind.SERVER, ConnectionStats.dayOf(now), "VOE", 3, 4000, 2000), rows.single { it.name == "VOE" })
+        // Más rápido primero; con menos de tres intentos no hay media que valga.
+        assertEquals(listOf(ConnectionStats.Speed("Streamwish", 3, 400, 500), ConnectionStats.Speed("VOE", 3, 1333, 2000)), ConnectionStats.speeds(rows, Kind.SERVER))
+        assertTrue(ConnectionStats.speeds(rows, Kind.SOURCE).isEmpty())
+        // No ensucian los intentos ni los errores, y un tiempo negativo no se guarda.
+        assertTrue(ConnectionStats.rows().isEmpty())
+        assertTrue(ConnectionStats.errorRows().isEmpty())
+        ConnectionStats.recordTime(Kind.SERVER, "X", -5)
+        assertEquals(3, ConnectionStats.timeRows().size)
+        // Se borran con el resto.
+        ConnectionStats.reset()
+        assertTrue(ConnectionStats.timeRows().isEmpty())
+    }
 }

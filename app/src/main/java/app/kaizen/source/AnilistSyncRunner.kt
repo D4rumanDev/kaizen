@@ -180,7 +180,7 @@ internal object AnilistSyncRunner {
             // especial (búsqueda por formato) se vuelven a mirar; los que tienen pruebas o entrada propia se aplican de nuevo solos.
             val markEvidence = KaizenSettings.anilistEvidence < ANILIST_EVIDENCE_VERSION
             val markFormat = KaizenSettings.anilistFormatSearch < ANILIST_FORMAT_SEARCH_VERSION
-            val redo = AnilistLinkCheck.redo(all, titles, CatalogDB.INSTANCE.animeFichaDao()::get, markEvidence, markFormat) { f, s -> CatalogDB.INSTANCE.webFichaDao().get(f, s)?.malId }
+            val redo = AnilistLinkCheck.redo(all, titles, CatalogDB.INSTANCE.animeFichaDao()::get, markEvidence, markFormat, AnilistLinkCheck.catalogName) { f, s -> CatalogDB.INSTANCE.webFichaDao().get(f, s)?.malId }
             val bad = redo.rows
             if (markEvidence) DebugLog.info("AniList", "Criterio por pruebas: ${redo.weak} enlaces «probable» aplicados solo por el nombre se vuelven a mirar")
             if (markFormat) DebugLog.info("AniList", "Búsqueda por formato: ${redo.format} fichas de película, OVA o especial sin resultado se vuelven a buscar")
@@ -268,9 +268,9 @@ internal object AnilistSyncRunner {
         val favorites = db.favoriteAV1DAO().allRaw.map { it.seriesId }.toSet()
         val seen = db.recordAV1DAO().seriesIds().toSet() + KaizenProgress.exportAll().keys.mapNotNull { KaizenProgress.Key.parse(it)?.seriesId }
         // El año de estreno que da cada fuente a su ficha: es evidencia para el emparejado (el de las fichas frente al del anime).
-        val years = catalogDao.allLinks().associate { (it.sourceId to it.slug) to it.year }
+        val links = catalogDao.allLinks().associateBy { it.sourceId to it.slug }
         return SeriesLedger.seriesFichas().map { (id, fichas) ->
-            SeriesWork(id, fichas, if (id in favorites) 2 else if (id in seen) 1 else 0, fichas.map { years[it] })
+            SeriesWork(id, fichas, if (id in favorites) 2 else if (id in seen) 1 else 0, fichas.map { links[it]?.year }, fichas.map { links[it]?.name })
         }
     }
 

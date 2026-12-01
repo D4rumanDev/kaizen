@@ -114,6 +114,10 @@ interface CatalogDao {
     @Query("SELECT `key` FROM CatalogLink WHERE slug = :slug ORDER BY sourceId LIMIT 1")
     fun keyOfSlug(slug: String): String?
 
+    /** Nombre que una fuente da a una ficha (null si no lo guardó). */
+    @Query("SELECT name FROM CatalogLink WHERE sourceId = :sourceId AND slug = :slug LIMIT 1")
+    fun nameOf(sourceId: String, slug: String): String?
+
     /** Slug de una serie en una fuente concreta. */
     @Query("SELECT slug FROM CatalogLink WHERE `key` = :key AND sourceId = :sourceId ORDER BY slug LIKE '%-latino', length(slug), slug LIMIT 1")
     fun slugOf(key: String, sourceId: String): String?

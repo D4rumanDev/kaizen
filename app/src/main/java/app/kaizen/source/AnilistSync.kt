@@ -3,14 +3,30 @@ package app.kaizen.source
 import kotlin.time.Duration.Companion.days
 
 /** Una serie local por emparejar: su id, las fichas que tiene en las fuentes y lo urgente que es (favoritos y vistos primero). */
-internal class SeriesWork(val seriesId: Long, val fichas: List<Pair<String, String>>, val priority: Int, val years: List<Int?> = emptyList())
+internal class SeriesWork(
+    val seriesId: Long, val fichas: List<Pair<String, String>>, val priority: Int, val years: List<Int?> = emptyList(),
+    /** El nombre que da su fuente a cada ficha (misma posición que [fichas]); null si no lo guardó. */
+    val names: List<String?> = emptyList()
+) {
+    /** Los títulos de la ficha [i] (nombre y slug, el mejor primero): con ellos se juzga si encaja con un anime. */
+    fun titles(i: Int): List<String> = AnilistLinkCheck.titles(fichas[i].second, names.getOrNull(i))
+
+    /** Las dos fichas de slug más corto (suele ser el título sin sufijos), sin repetir slug. */
+    private fun shortest(): List<Int> = fichas.indices.distinctBy { fichas[it].second }.sortedBy { fichas[it].second.length }.take(2)
+
+    /** Con lo que se busca en AniList: de esas fichas, su mejor título (el nombre de la fuente, o el slug si no lo da). */
+    fun searchTitles(): List<String> = shortest().mapNotNull { titles(it).firstOrNull() }.distinct()
+
+    /** Los slugs de esas mismas fichas, como nombres alternativos de la búsqueda cuando el nombre de la fuente es otro. */
+    fun slugTitles(): List<String> = shortest().map { AnilistLinkCheck.slugTitle(fichas[it].second) }.filter { it.isNotEmpty() }
+}
 
 /**
  * Una ficha por trabajo: cada ficha se empareja con su propio título y no hereda el anime de las demás de su serie (una serie mezclada,
  * como «Black Clover» con su 2ª temporada, contagiaba el mismo anime a todas). Conserva la prioridad de su serie.
  */
 internal fun List<SeriesWork>.perFicha(): List<SeriesWork> = flatMap { series ->
-    series.fichas.mapIndexed { i, ficha -> SeriesWork(series.seriesId, listOf(ficha), series.priority, listOf(series.years.getOrNull(i))) }
+    series.fichas.mapIndexed { i, ficha -> SeriesWork(series.seriesId, listOf(ficha), series.priority, listOf(series.years.getOrNull(i)), listOf(series.names.getOrNull(i))) }
 }
 
 /** Lo que hizo una pasada de [AnilistSync]. */
@@ -55,7 +71,7 @@ internal class AnilistSync(
             val known = fuentes.all().associateBy { it.fuente to it.slug }
             val hints = hints()
             // El título normalizado se calcula una vez por serie (no en cada comparación: con 26.000 fichas la ordenación tardaba minutos de CPU).
-            val todo = work().filter { needsWork(it, known, hints) }.map { it to AnilistLinkCheck.slugTitle(it.fichas.first().second) }
+            val todo = work().filter { needsWork(it, known, hints) }.map { it to it.searchTitles().firstOrNull().orEmpty() }
                 .sortedWith(compareByDescending<Pair<SeriesWork, String>> { it.first.priority }.thenByDescending { it.first.fichas.size }.thenBy { it.second }).map { it.first }
             report = report.copy(total = todo.size)
             for (batch in todo.chunked(SERIES_PER_BATCH)) {
@@ -105,8 +121,8 @@ internal class AnilistSync(
             // el slug o algún nombre de la web tiene que parecerse al anime, con su temporada. Si no, la ficha sigue por el nombre como cualquier otra.
             // Una película, un OVA o un especial tampoco se enlaza con una serie de TV por mucho que la web repita su id (ver [AnilistMatcher.formatClash]).
             val agrees = LinkEvidence.yearsClose(LinkEvidence.seriesYear(series.years), candidate.year) &&
-                !AnilistMatcher.formatClash(AnilistLinkCheck.slugTitle(slug), candidate.format, candidate.names) &&
-                (AnilistLinkCheck.fits(slug, candidate) || webHints[i]?.alternativas.orEmpty().any { AnilistLinkCheck.fits(it, candidate) })
+                series.titles(0).none { AnilistMatcher.formatClash(it, candidate.format, candidate.names) } &&
+                (AnilistLinkCheck.fits(slug, candidate, series.names.firstOrNull()) || webHints[i]?.alternativas.orEmpty().any { AnilistLinkCheck.fits(it, candidate) })
             if (!agrees) return@forEachIndexed
             fuentes.deleteAuto(fuente, slug)
             fuentes.insertIfAbsent(listOf(AnimeFuente(fuente, slug, candidate.id, AnimeFuente.APLICADO, AnimeFuente.AUTO, AnimeFuente.NIVEL_MAL, 1.0, at0)))
@@ -119,14 +135,17 @@ internal class AnilistSync(
     }
 
     /** Los otros nombres de la web (hasta dos distintos del título de la ficha) con los que buscar además del título. */
-    private fun alternativesOf(hint: FichaData?, own: List<String>): List<String> {
+    private fun alternativesOf(hint: FichaData?, own: List<String>, slugs: List<String>): List<String> {
         val taken = own.map(AnilistMatcher::normalize).toSet()
-        return hint?.alternativas.orEmpty().map(AnilistMatcher::normalize).filter { it.isNotEmpty() && it !in taken }.distinct().take(MAX_ALTERNATIVES)
+        // El slug va primero (solo cuenta si el nombre de la fuente es otro) y no gasta cupo: los nombres de la web siguen teniendo sus MAX_ALTERNATIVES.
+        val bySlug = slugs.map(AnilistMatcher::normalize).filter { it.isNotEmpty() && it !in taken }.distinct()
+        val byWeb = hint?.alternativas.orEmpty().map(AnilistMatcher::normalize).filter { it.isNotEmpty() && it !in taken && it !in bySlug }.distinct().take(MAX_ALTERNATIVES)
+        return bySlug + byWeb
     }
 
     private suspend fun matchByTitle(batch: List<SeriesWork>, batchHints: List<FichaData?>): SyncReport {
-        // Hasta dos títulos por serie (los slugs más cortos suelen ser el título sin sufijos), en una sola petición.
-        val titles = batch.map { series -> series.fichas.map { it.second }.distinct().sortedBy { it.length }.take(2).map(AnilistLinkCheck::slugTitle).filter { it.isNotEmpty() } }
+        // Hasta dos títulos por serie (los de las fichas de slug más corto, que suele ser el título sin sufijos), en una sola petición: el nombre que da la fuente y, si no, el slug.
+        val titles = batch.map { it.searchTitles() }
         val flat = titles.flatten()
         val found = searchCached(flat).toMutableList()
         // Sin resultado para el primer título: se reintenta con el título sin ruido y con las primeras palabras.
@@ -139,7 +158,7 @@ internal class AnilistSync(
             retries.forEachIndexed { k, (i, _) -> found[offset(titles, i)] = again[k] }
         }
         // Los nombres alternativos de la web, buscados aparte: sus resultados suman candidatos al del título.
-        val alternatives = titles.indices.map { alternativesOf(batchHints[it], titles[it]) }
+        val alternatives = titles.indices.map { alternativesOf(batchHints[it], titles[it], batch[it].slugTitles()) }
         val alternativeFound = searchCached(alternatives.flatten())
         var applied = 0
         var pending = 0
@@ -163,11 +182,11 @@ internal class AnilistSync(
                 AnilistMatcher.Level.DUDOSO -> { if (!settled) pending++; AnimeFuente.PENDIENTE to match.candidate?.id }
                 AnilistMatcher.Level.NINGUNO -> { if (!settled) none++; AnimeFuente.SIN_RESULTADO to null }
             }
-            val rows = batch[i].fichas.map { (fuente, slug) ->
+            val rows = batch[i].fichas.mapIndexed { k, (fuente, slug) ->
                 // Una ficha que no se parece al anime elegido (serie mezclada con otra) no hereda su enlace: queda sin resultado. Se parece si lo hace
                 // su slug o, para una ficha sola, alguno de los otros nombres que dio su web (nivel «web»: su slug puede estar en otro idioma).
                 val candidate = match.candidate
-                val byName = estado != AnimeFuente.APLICADO || candidate == null || AnilistLinkCheck.fits(slug, candidate)
+                val byName = estado != AnimeFuente.APLICADO || candidate == null || AnilistLinkCheck.fits(slug, candidate, batch[i].names.getOrNull(k))
                 val byWeb = candidate != null && !byName && batch[i].fichas.size == 1 && alternatives[i].any { AnilistLinkCheck.fits(it, candidate) }
                 when {
                     byName -> AnimeFuente(fuente, slug, id, estado, AnimeFuente.AUTO, match.level.name.lowercase(), match.score, at)

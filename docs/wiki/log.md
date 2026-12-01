@@ -14,6 +14,27 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 
 ---
 
+## 2026-12-01 (madrugada) — El emparejado juzga con el nombre de la fuente y el slug (local, sin publicar)
+
+- **Medida** (copia de la Shield, 22.685 fichas del catálogo): todas tienen nombre; en el 90 % tiene las mismas palabras que el slug, solo en 120 es más corto (no es «parcial») y en ~10 % aporta algo que el slug pierde (`iDOLM@STER`, `Ψ`, `☆`) o es otro título (`wei-kanjian-erduo-la` = «Hora Mimi ga Mieteru yo»).
+- **Una sola definición** (`AnilistLinkCheck.titles(slug, name)`: nombre limpio primero, slug después): la usan la búsqueda (`SeriesWork.searchTitles`, el slug va de nombre alternativo sin gastar cupo de los de la web), `fits`, el formato de la ruta `idMal` y la comprobación de enlaces. En la comprobación el nombre solo se consulta (`CatalogDao.nameOf`, una consulta por ficha) si el slug no basta, y el caché de veredictos sigue por slug.
+- **Sin tocar:** `JoinedCheck.cohesion` (solo avisa «Revisar» entre fichas de una serie) y `AnilistMatcher.VERSION`. Pendiente: contar con `ANILIST_AUTO` sin `apply` cuánto cambia antes de decidir si se repite el emparejado.
+- **Limpieza de duplicados** (mismo comportamiento): `AnilistFormat` es la tabla única de formatos (clase, formatos de búsqueda, serie de TV, gemelos OVA/especial, etiquetas, tipo de serie); sustituye a cinco listas de `AnilistMatcher`, `AnilistCompare`, `AnilistLabels`, `WatchInsights`, `ConfigurableSource` y `WebFichaSchema`. En `ConnectionStats`, `write`, `scan` y `Timing` reemplazan tres bloques de escritura, tres de lectura y dos de lectura del texto «veces;suma;máximo»; `healthOrder(kind, …)` y `failingNow` ocultan `rows()` y `dayOf(clock())` a los llamantes; `totalOf` sustituye cuatro sumas de intentos y fallos.
+- Pruebas: 1484, 0 fallos (3 nuevas de la tabla de formatos); `assembleTv` bien. Sin instalar.
+
+## 2026-12-01 (noche) — Parecido con vacíos y desglose, orden de servidores por estadísticas y tiempos de respuesta (en la Shield, sin publicar)
+
+Tras ver la 6.3.3 en la Shield, ajustes pedidos por el usuario, instalados solo en la Shield (copia previa `backups/tv-2026-12-01-1611`), **sin commit, sin subir versión y sin auditar**:
+- **Parecido** (`AnilistCompare`): un dato que falta resta 1 punto (formato, estado, estudio; año y episodios siguen limitando a 95 % cada uno); 1 punto por cada género de AniList que las webs no tienen; episodios distintos pesan 40 % (antes 30 %; con año y episodios distintos el título debe llegar a 95 % para seguir preguntando). El formato lo da el título si la web no lo da (`titleFormat`); `AnilistMatcher.similarity` ya no mira el formato (se compara aparte). Palabras de formato nuevas, medidas en 11 053 títulos: `ovas`, `oad`, `onas`, `movies`, `gekijouban`, `recap`, `omake` (`VERSION` sin subir: los enlaces guardados no se recalculan). Pantalla: bloque encima de los botones, sin «Si dices que sí…».
+- **Dos arreglos tras ver la tele (sin instalar aún):** OVA y especial cuentan como el mismo formato (la música solo se parece) (la pantalla restaba 13 % por «Especial» frente a «OVA» mientras el emparejador los daba por iguales); y el parecido del título de la pantalla ignoraba los sinónimos de AniList (`matcherCandidate` los pasaba vacíos): «Overlord Movie Especiales» salía con título 33 % cuando es un sinónimo exacto («Overlord Movie Specials», puntuación 1,06 del emparejador). El descarte automático por título también usaba ese parecido recortado.
+- **Servidores y fuentes** (`ConnectionStats.isFailing/healthOrder`, `ServerMemory`, `TVServersFactory`): un servidor «cae» con ≥3 intentos en 3 días y límite inferior (Wilson) del fallo ≥50 %; el recordado y el último usado se saltan si están caídos, el de Ajustes se respeta, el resto va por salud y las fuentes igual (la del capítulo primero). Motivo: Filemoon (`byselapuix.com`, DNS) fallaba cada día y seguía el primero.
+- **Tiempos de respuesta** (`ConnectionStats.recordTime/timeRows/speeds`): se guardan por día y servidor (solo intentos que dieron vídeo; claves `T|día|tipo|nombre`). **No se muestran** aún en Estadísticas ni se usan para ordenar.
+- Verificación: 1 470 pruebas y `assembleTv` en verde; instalado sin FATAL ni ANR. Falta verlo con el mando.
+
+## 2026-12-01 (tarde) — Release 6.3.3: parecido único en las dudas de AniList
+
+Push a origin/main (`4b6289680`, 17 ficheros), release v6.3.3 con hash verificado en GitHub e instalación en la Shield (`tv.js deploy`, proceso en marcha, sin FATAL ni ANR). Copia previa de la Shield en `backups/tv-2026-12-01-1144`. Auditoría independiente aprobada con recomendaciones. Pendiente: verlo con el mando y contar las decisiones de `ANILIST_AUTO` sin `apply`. BRAVIA y tableta sin tocar.
+
 ## 2026-12-01 — Revisión de la documentación y limpieza de pendientes
 
 - **Aprobación del usuario:** «T022 a T25 aprobado» (uniones portables). Registrado en `sdd/progress/uniones-portables.md` con el estado real: T023 hecha el 29-nov, T022, T024 y T025 parciales (restauración omitida, verificación sin `SPLIT` de prueba ni mando, BRAVIA actualizada encima y no desde cero). No se ha tocado ningún equipo en esta sesión.

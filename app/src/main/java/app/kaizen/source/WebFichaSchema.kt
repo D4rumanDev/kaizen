@@ -38,7 +38,7 @@ internal object WebFichaSchema {
     )
 
     // Valores de AniList (comprobados por introspección en graphql.anilist.co el 2026-11-04).
-    val FORMATS = setOf("TV", "TV_SHORT", "MOVIE", "SPECIAL", "OVA", "ONA", "MUSIC")
+    val FORMATS = AnilistFormat.codes
     val STATUSES = setOf("FINISHED", "RELEASING", "NOT_YET_RELEASED", "CANCELLED", "HIATUS")
     val SEASONS = setOf("WINTER", "SPRING", "SUMMER", "FALL")
     val SOURCES = setOf(

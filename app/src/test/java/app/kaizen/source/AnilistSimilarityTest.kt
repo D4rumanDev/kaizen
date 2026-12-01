@@ -34,7 +34,9 @@ class AnilistSimilarityTest {
             val title = AnilistMatcher.normalize(t)
             val similarity = AnilistMatcher.similarity(title, c)
             assertTrue("$t / $n $format $year → $similarity", similarity in 0.0..1.0)
-            assertTrue("$t / $n $format $year", similarity <= maxOf(AnilistMatcher.score(title, c), 0.0) + 1e-9)
+            assertTrue("$t / $n $format $year", similarity <= maxOf(AnilistMatcher.score(title, candidate(n, format = null, year = year)), 0.0) + 1e-9)
+            // El formato no entra en la similitud (la revisión lo compara aparte): da lo mismo con cualquiera.
+            assertEquals("$t / $n $format $year", AnilistMatcher.similarity(title, candidate(n, format = null, year = year)), similarity, 1e-9)
         }
         // Una temporada distinta sigue restando: «2nd season» frente a la primera no llega a 1.
         assertTrue(AnilistMatcher.similarity(AnilistMatcher.normalize("Foo Bar 2nd Season"), candidate("Foo Bar")) < 1.0)

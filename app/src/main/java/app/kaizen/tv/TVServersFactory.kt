@@ -99,9 +99,13 @@ class TVServersFactory private constructor(
      * éxitos de la comprobación no se contaban, con lo que el porcentaje de fallos salía inflado).
      */
     private fun track(server: Server) {
-        if (server.onAttempt == null) server.onAttempt = { ok, cause ->
+        if (server.onAttempt == null) server.onAttempt = { ok, cause, millis ->
             // Si la comprobación ya lo dio por cortado por el tiempo, esa extracción ya está anotada: no se cuenta otra vez al terminar.
-            if (timedOut.remove(server)) Unit else record(server, ok, cause)
+            if (timedOut.remove(server)) Unit else {
+                record(server, ok, cause)
+                // El tiempo solo de las que dieron vídeo: un fallo rápido (un nombre que no resuelve) bajaría la media de un servidor que no funciona.
+                if (ok) ConnectionStats.recordTime(ConnectionStats.Kind.SERVER, server.name, millis)
+            }
         }
     }
 
@@ -205,7 +209,8 @@ class TVServersFactory private constructor(
             // La fuente del capítulo primero; el resto, por si el servidor recordado solo lo ofrece otra.
             val sources = app.kaizen.source.AnimeSources.enabled.filter { it.id != app.kaizen.source.AnimeAv1.ID }
                 .ifEmpty { listOf(source) }
-            pendingSources = sources.sortedBy { it.id != source.id }
+            // La de este capítulo primero y las demás por salud (estadísticas de conexión): una fuente que falla ahora va al final.
+            pendingSources = ConnectionStats.healthOrder(ConnectionStats.Kind.SOURCE, sources, { it.name }, { it.id == source.id })
             // Con el servidor recordado en uso no se espera a todas las fuentes: se para en cuanto una lo ofrece (el resto se carga solo si falla).
             val wanted = ServerMemory.preferredName(name).takeIf { choice.useRemembered() }
             fetchSources(wanted)

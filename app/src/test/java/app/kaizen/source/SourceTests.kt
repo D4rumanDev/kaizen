@@ -456,7 +456,9 @@ class AnilistFormatoTest {
     fun `la revision compara formato e idMal de la web con los de AniList`() {
         assertEquals(Match.SAME, AnilistCompare.format("TV", "TV"))
         assertEquals(Match.CLOSE, AnilistCompare.format("TV", "TV_SHORT"))
-        assertEquals(Match.CLOSE, AnilistCompare.format("OVA", "SPECIAL"))
+        assertEquals(Match.SAME, AnilistCompare.format("OVA", "SPECIAL"))
+        assertEquals(Match.CLOSE, AnilistCompare.format("SPECIAL", "MUSIC"))
+        assertEquals(Match.DIFFERENT, AnilistCompare.format("MOVIE", "SPECIAL"))
         assertEquals(Match.DIFFERENT, AnilistCompare.format("MOVIE", "TV"))
         assertEquals(Match.UNKNOWN, AnilistCompare.format(null, "TV"))
         assertEquals(Match.SAME, AnilistCompare.mal(5L, 5L))
@@ -1188,6 +1190,45 @@ class AnilistReviewTest {
     }
 
     @Test
+    fun `el nombre de la fuente se juzga junto al slug y el slug sigue valiendo sin nombre`() {
+        // El slug pierde los símbolos («iDOLM@STER» queda «idolmster»); el nombre los conserva como AniList.
+        val idol = AnilistMatcher.Candidate(1, "TV", "THE iDOLM@STER", null, null)
+        assertEquals(listOf("the idolm ster", "the idolmster").size, AnilistLinkCheck.titles("the-idolmster", "The iDOLM@STER").size)
+        assertEquals(true, AnilistLinkCheck.fits("the-idolmster", idol, "The iDOLM@STER"))
+        // Un slug en otro idioma que no se parece solo pasa por el nombre; sin nombre sigue sin pasar.
+        val mimi = AnilistMatcher.Candidate(2, "TV", "Hora Mimi ga Mieteru yo", null, null)
+        assertEquals(false, AnilistLinkCheck.fits("wei-kanjian-erduo-la", mimi))
+        assertEquals(true, AnilistLinkCheck.fits("wei-kanjian-erduo-la", mimi, "Hora Mimi ga Mieteru yo"))
+        // La palabra de versión del nombre («Latino») no cuenta, como en el slug; y sin nombre queda solo el slug.
+        assertEquals(listOf("akashic records"), AnilistLinkCheck.titles("akashic-records-latino", "Akashic Records Latino"))
+        assertEquals(listOf("akashic records"), AnilistLinkCheck.titles("akashic-records", null))
+        // La otra temporada sigue sin valer aunque el nombre se parezca.
+        val first = AnilistMatcher.Candidate(97940, "TV", "Black Clover", "Black Clover", null)
+        assertEquals(false, AnilistLinkCheck.fits("black-clover-2nd-season", first, "Black Clover 2nd Season"))
+    }
+
+    @Test
+    fun `la comprobacion de un enlace consulta el nombre solo si el slug no basta`() {
+        val titles = AnimeFichaDao.Titles(2, "Hora Mimi ga Mieteru yo", null)
+        var asked = 0
+        assertEquals(true, AnilistLinkCheck.consistent("hora-mimi-ga-mieteru-yo", titles, { asked++; null }))
+        assertEquals(0, asked)
+        assertEquals(true, AnilistLinkCheck.consistent("wei-kanjian-erduo-la", titles, { asked++; "Hora Mimi ga Mieteru yo" }))
+        assertEquals(1, asked)
+        // Ni el slug ni el nombre se parecen y no hay ficha completa con la que juzgar: sin veredicto.
+        assertEquals(null, AnilistLinkCheck.consistent("wei-kanjian-erduo-la", titles, { "Otra cosa distinta" }))
+    }
+
+    @Test
+    fun `la busqueda de una serie usa el nombre de la fuente y el slug va de nombre alternativo`() {
+        val work = SeriesWork(1, listOf("a" to "wei-kanjian-erduo-la", "b" to "wei-kanjian-erduo-la-latino"), 0, emptyList(), listOf("Hora Mimi ga Mieteru yo", null))
+        assertEquals(listOf("hora mimi ga mieteru yo", "wei kanjian erduo la"), work.searchTitles())
+        assertEquals(listOf("wei kanjian erduo la"), work.slugTitles().distinct())
+        // Sin nombres todo queda como antes: los slugs más cortos.
+        assertEquals(listOf("uno"), SeriesWork(2, listOf("a" to "uno", "b" to "uno"), 0).searchTitles())
+    }
+
+    @Test
     fun `un enlace de otra temporada no pasa la comprobacion aunque el titulo se parezca`() {
         val first = AnilistMatcher.Candidate(97940, "TV", "Black Clover", "Black Clover", null)
         val second = AnilistMatcher.Candidate(195604, "TV", "Black Clover 2nd Season", "Black Clover 2nd Season", null)
@@ -1746,6 +1787,7 @@ class AnilistWebFichaTest {
         override fun count() = rows.size
         override fun countWithMal() = rows.count { it.malId != null }
         override fun countByFuente() = rows.groupingBy { it.fuente }.eachCount().map { FuenteCount(it.key, it.value) }
+        override fun countWithMalByFuente() = rows.filter { it.malId != null }.groupingBy { it.fuente }.eachCount().map { FuenteCount(it.key, it.value) }
     }
 
     /** Una pista a mano: el id de MyAnimeList y los otros nombres (el primero, el inglés), guardada en el instante [at]. */
@@ -2409,6 +2451,7 @@ class CatalogBuildCoreTest {
         override fun deleteLinks(sourceIds: List<String>) { links.removeAll { it.sourceId in sourceIds } }
         override fun keyOf(sourceId: String, slug: String) = links.firstOrNull { it.sourceId == sourceId && it.slug == slug }?.key
         override fun keyOfSlug(slug: String) = links.firstOrNull { it.slug == slug }?.key
+        override fun nameOf(sourceId: String, slug: String) = links.firstOrNull { it.sourceId == sourceId && it.slug == slug }?.name
         override fun slugOf(key: String, sourceId: String) = links.firstOrNull { it.key == key && it.sourceId == sourceId }?.slug
         override fun putEntries(entries: List<CatalogEntry>) { entries.forEach { this.entries[it.key] = it } }
         override fun putLinks(links: List<CatalogLink>) {
@@ -5067,6 +5110,7 @@ class FichaResueltaTest {
         override fun count() = 0
         override fun countWithMal() = 0
         override fun countByFuente(): List<FuenteCount> = emptyList()
+        override fun countWithMalByFuente(): List<FuenteCount> = emptyList()
     }
 }
 
@@ -5332,19 +5376,23 @@ class GenreNamesTest {
         assertEquals(listOf("año", "episodios"), both.limitedBy)
         val one = AnilistCompare.parecido(1.0, listOf(fact("año", Match.UNKNOWN, 0.3, true), fact("episodios", Match.SAME, 0.3, true)))
         assertEquals(0.95, one.value, 1e-9)
-        // Un dato que no es principal y falta no cuenta ni limita (constitución §4.3).
+        // Un dato que no es principal y falta no limita, pero resta un punto; sin ese punto (peso 0) no resta.
+        assertEquals(0.99, AnilistCompare.parecido(1.0, mainSame + AnilistCompare.Fact("estudio", Match.UNKNOWN, 0.1, missing = AnilistCompare.MISSING_OTHER)).value, 1e-9)
+        assertEquals("sin dato", AnilistCompare.parecido(1.0, mainSame + AnilistCompare.Fact("estudio", Match.UNKNOWN, 0.1, missing = AnilistCompare.MISSING_OTHER)).deductions.single().reason)
         assertEquals(1.0, AnilistCompare.parecido(1.0, mainSame + fact("estudio", Match.UNKNOWN, 0.1)).value, 1e-9)
     }
 
     @Test
     fun `cada dato que difiere resta su peso y uno que se parece, la mitad`() {
         val p = AnilistCompare.parecido(1.0, listOf(fact("año", Match.DIFFERENT, AnilistCompare.W_YEAR, true), fact("episodios", Match.DIFFERENT, AnilistCompare.W_EPISODES, true)))
-        assertEquals(0.4, p.value, 1e-9)
-        assertEquals(listOf("año (distinto)", "episodios (distinto)"), p.deductions.map { it.label })
-        assertEquals(listOf(0.3, 0.3), p.deductions.map { it.amount })
+        assertEquals(0.3, p.value, 1e-9)
+        assertEquals(listOf("año", "episodios"), p.deductions.map { it.label })
+        assertEquals(listOf("distinto", "distinto"), p.deductions.map { it.reason })
+        assertEquals(listOf(0.3, 0.4), p.deductions.map { it.amount })
         val close = AnilistCompare.parecido(1.0, mainSame + fact("formato", Match.CLOSE, AnilistCompare.W_FORMAT))
         assertEquals(0.875, close.value, 1e-9)
-        assertEquals("formato (parecido)", close.deductions.single().label)
+        assertEquals("formato", close.deductions.single().label)
+        assertEquals("parecido", close.deductions.single().reason)
         // Un dato que coincide no resta.
         assertTrue(AnilistCompare.parecido(1.0, mainSame + fact("formato", Match.SAME, AnilistCompare.W_FORMAT)).deductions.isEmpty())
     }
@@ -5358,28 +5406,97 @@ class GenreNamesTest {
         }
     }
 
+    /** Los datos de las webs completos salvo lo que se indique: formato TV y terminada (coinciden con `cand`); el estudio y los géneros no los tiene `cand`. */
+    private fun cmp(title: Double?, year: Int?, episodes: Int?, similarity: Double?, candidate: FichaData = cand, genres: Collection<String> = emptyList(), format: String? = "TV") =
+        AnilistCompare.compare(candidate, title, year, episodes, genres, false, "Madhouse", format, null, emptyList(), similarity = similarity)
+
+    private val full = FichaData.ofAnilistJson("""{"id":5,"title":{"romaji":"Strike the Blood Final"},"synonyms":[],"seasonYear":2020,"episodes":12,"status":"FINISHED","format":"TV","studios":{"edges":[{"isMain":true,"node":{"name":"Madhouse"}}]}}""")!!
+
     @Test
     fun `la pantalla dice el parecido, el titulo sin bonos, lo que resta y el limite`() {
-        val c = AnilistCompare.compare(cand, 1.06, localYear = null, localEpisodes = null, localGenres = emptyList(), localAiring = null, localStudio = null, localFormat = null, localMal = null, names = emptyList(), similarity = 0.97)
-        val (head, extra) = AnilistCompare.summary(c)
-        assertEquals("Parecido con todos los datos: 90 % (título 97 %)", head)
-        assertEquals("Resta: título −3 %. Máximo 90 %: faltan año y episodios para comparar.", extra)
+        val c = cmp(1.06, null, null, 0.97, full)
+        val s = AnilistCompare.summary(c)
+        assertEquals("90 %", s.parecido)
+        assertEquals("97 %", s.title)
+        assertEquals(listOf("Título" to "−3 %"), s.deductions)
+        assertEquals("Máximo 90 %: faltan año y episodios para comparar.", s.limit)
         // Con un solo dato principal sin comparar el máximo es 95 % y el verbo concuerda («falta año», «faltan episodios»).
-        val noEpisodes = AnilistCompare.compare(cand, 1.0, 2020, null, emptyList(), null, null, null, null, emptyList(), similarity = 1.0)
-        assertEquals("Máximo 95 %: faltan episodios para comparar.", AnilistCompare.summary(noEpisodes).second)
-        val noYear = AnilistCompare.compare(cand.let { FichaData.ofAnilistJson("""{"id":5,"title":{"romaji":"Strike the Blood Final"},"synonyms":[],"episodes":12,"status":"FINISHED","format":"TV"}""")!! }, 1.0, null, 12, emptyList(), null, null, null, null, emptyList(), similarity = 1.0)
-        assertEquals("Máximo 95 %: falta año para comparar.", AnilistCompare.summary(noYear).second)
+        assertEquals("Máximo 95 %: faltan episodios para comparar.", AnilistCompare.summary(cmp(1.0, 2020, null, 1.0, full)).limit)
+        val noYear = FichaData.ofAnilistJson("""{"id":5,"title":{"romaji":"Strike the Blood Final"},"synonyms":[],"episodes":12,"status":"FINISHED","format":"TV","studios":{"edges":[{"isMain":true,"node":{"name":"Madhouse"}}]}}""")!!
+        assertEquals("Máximo 95 %: falta año para comparar.", AnilistCompare.summary(cmp(1.0, null, 12, 1.0, noYear)).limit)
         // Un parecido casi perfecto no se redondea a 100 %, y lo que resta nunca se escribe como 0 %.
-        val near = AnilistCompare.compare(cand, 1.0, 2020, 12, emptyList(), null, null, null, null, emptyList(), similarity = 0.996)
-        assertEquals("Parecido con todos los datos: 99 % (título 99 %)" to "Resta: título −1 %.", AnilistCompare.summary(near))
-        val ok = AnilistCompare.compare(cand, 1.0, 2020, 12, emptyList(), null, null, null, null, emptyList(), similarity = 1.0)
-        assertEquals("Parecido con todos los datos: 100 % (título 100 %)" to null, AnilistCompare.summary(ok))
+        val near = AnilistCompare.summary(cmp(1.0, 2020, 12, 0.996, full))
+        assertEquals("99 %", near.parecido)
+        assertEquals(listOf("Título" to "−1 %"), near.deductions)
+        // Sin restas ni límite: 100 % y nada que desglosar.
+        val ok = AnilistCompare.summary(cmp(1.0, 2020, 12, 1.0, full))
+        assertEquals("100 %", ok.parecido)
+        assertTrue(ok.deductions.isEmpty())
+        assertNull(ok.limit)
+    }
+
+    @Test
+    fun `un dato vacio resta un punto y cada genero que falta otro`() {
+        // `cand` no tiene estudio: el estudio de las webs resta un punto por no poder compararlo.
+        val noStudio = AnilistCompare.summary(cmp(1.0, 2020, 12, 1.0, cand))
+        assertEquals(listOf("Estudio · sin dato" to "−1 %"), noStudio.deductions)
+        assertEquals("99 %", noStudio.parecido)
+        // Sin formato en las webs ni en el título: otro punto.
+        assertEquals(listOf("Formato · sin dato" to "−1 %"), AnilistCompare.summary(cmp(1.0, 2020, 12, 1.0, full, format = null)).deductions)
+        // AniList con cuatro géneros y las webs con uno: tres puntos.
+        val genres = FichaData.ofAnilistJson("""{"id":5,"title":{"romaji":"X"},"synonyms":[],"seasonYear":2020,"episodes":12,"status":"FINISHED","format":"TV","genres":["Action","Comedy","Drama","Fantasy"],"studios":{"edges":[{"isMain":true,"node":{"name":"Madhouse"}}]}}""")!!
+        val withOne = AnilistCompare.summary(cmp(1.0, 2020, 12, 1.0, genres, genres = listOf("accion")))
+        assertEquals(listOf("Géneros · faltan 3" to "−3 %"), withOne.deductions)
+        assertEquals("97 %", withOne.parecido)
+        // Si las webs no dan ninguno faltan los cuatro.
+        assertEquals(listOf("Géneros · faltan 4" to "−4 %"), AnilistCompare.summary(cmp(1.0, 2020, 12, 1.0, genres)).deductions)
+    }
+
+    @Test
+    fun `con el idMal distinto de la web y de AniList no es una duda y se descarta`() {
+        val withMal = FichaData.ofAnilistJson("""{"id":5,"idMal":77,"title":{"romaji":"Strike the Blood Final"},"synonyms":[],"seasonYear":2020,"episodes":12,"status":"FINISHED","format":"TV"}""")!!
+        fun auto(mal: Long?) = AnilistCompare.compare(withMal, 1.0, 2020, 12, emptyList(), false, null, "TV", mal, emptyList(), similarity = 1.0).auto
+        // Título perfecto, mismo año y mismos episodios: aun así, otro idMal es otro anime.
+        assertEquals(AnilistCompare.Auto.REJECT, auto(99L))
+        // Si coincide o la web no lo da, manda lo de siempre.
+        assertNotEquals(AnilistCompare.Auto.REJECT, auto(77L))
+        assertNotEquals(AnilistCompare.Auto.REJECT, auto(null))
+    }
+
+    @Test
+    fun `el idioma y la calidad del titulo de la web no restan parecido`() {
+        val sao = FichaData.ofAnilistJson("""{"id":20021,"title":{"romaji":"Sword Art Online: Extra Edition"},"synonyms":[],"format":"SPECIAL","episodes":1,"status":"FINISHED"}""")!!
+        for (stamp in listOf("Castellano", "Latino", "1080p", "720p", "Castellano 1080p")) assertEquals(stamp, 1.0, AnilistCompare.titleSimilarity("Sword Art Online: Extra Edition $stamp", sao)!!, 1e-9)
+        // «Online» es parte del nombre y no se quita.
+        assertTrue(AnilistCompare.titleSimilarity("Sword Art", sao)!! < 1.0)
+    }
+
+    @Test
+    fun `el parecido del titulo cuenta tambien los sinonimos de AniList`() {
+        // «Overlord Movie Especiales» no se parece al nombre de AniList («Gekijouban Ple Ple Pleiades») pero es un sinónimo exacto suyo («Overlord Movie Specials»).
+        val pleiades = FichaData.ofAnilistJson("""{"id":101098,"title":{"romaji":"Gekijouban Ple Ple Pleiades","english":"Overlord Movie: Ple Ple Pleiades"},"synonyms":["Overlord Movie Specials"],"format":"SPECIAL","episodes":2,"status":"FINISHED"}""")!!
+        assertEquals(1.0, AnilistCompare.titleSimilarity("Overlord Movie Especiales", pleiades)!!, 1e-9)
+        val without = FichaData.ofAnilistJson("""{"id":101098,"title":{"romaji":"Gekijouban Ple Ple Pleiades","english":"Overlord Movie: Ple Ple Pleiades"},"synonyms":[],"format":"SPECIAL","episodes":2,"status":"FINISHED"}""")!!
+        assertTrue(AnilistCompare.titleSimilarity("Overlord Movie Especiales", without)!! < 0.5)
+    }
+
+    @Test
+    fun `el formato que dice el titulo vale cuando la web no lo da`() {
+        assertEquals("OVA", AnilistCompare.titleFormat("Starmyu OVA"))
+        assertEquals("MOVIE", AnilistCompare.titleFormat("Rockman EXE Movie Hikari to Yami no Program"))
+        assertEquals("MOVIE", AnilistCompare.titleFormat("Shin Gekijouban Initial D Legend 1"))
+        assertEquals("OVA", AnilistCompare.titleFormat("Wotaku ni Koi wa Muzukashii OVAs"))
+        assertEquals("OVA", AnilistCompare.titleFormat("Given OAD"))
+        assertEquals("SPECIAL", AnilistCompare.titleFormat("One Piece Recap"))
+        assertNull(AnilistCompare.titleFormat("Strike the Blood Final"))
     }
 
     @Test
     fun `sin titulo no hay parecido ni textos de restas`() {
         val c = AnilistCompare.compare(cand, null, 2020, 12, emptyList(), null, null, null, null, emptyList())
-        assertEquals("Parecido con todos los datos: … %" to null, AnilistCompare.summary(c))
+        assertEquals("… %", AnilistCompare.summary(c).parecido)
+        assertNull(AnilistCompare.summary(c).title)
+        assertTrue(AnilistCompare.summary(c).deductions.isEmpty())
     }
 }
 
@@ -6965,6 +7082,7 @@ class WebFichaQueryTest {
         override fun count() = rows.size
         override fun countWithMal() = rows.count { it.malId != null }
         override fun countByFuente() = rows.groupingBy { it.fuente }.eachCount().map { FuenteCount(it.key, it.value) }
+        override fun countWithMalByFuente() = rows.filter { it.malId != null }.groupingBy { it.fuente }.eachCount().map { FuenteCount(it.key, it.value) }
     }
 
     private val sora = JSONObject(

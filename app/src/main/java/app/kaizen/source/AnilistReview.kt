@@ -9,7 +9,7 @@ internal enum class Match { SAME, CLOSE, DIFFERENT, UNKNOWN }
 /** Comparaciones de la revisión: cada una dice si el dato de las fuentes y el de AniList coinciden. */
 internal object AnilistCompare {
     private fun matcherCandidate(candidate: FichaData): AnilistMatcher.Candidate? =
-        AnilistMatcher.Candidate(candidate.anilistId ?: return null, candidate.formato, candidate.romaji, candidate.english, candidate.native, emptyList())
+        AnilistMatcher.Candidate(candidate.anilistId ?: return null, candidate.formato, candidate.romaji, candidate.english, candidate.native, candidate.sinonimos, candidate.anio)
 
     /** El parecido del título de las fuentes con los de AniList (el del emparejado, con el matcher de ahora y sus bonos: para el nivel y el descarte); null sin datos. */
     fun titleScore(local: String?, candidate: FichaData?): Double? {
@@ -54,29 +54,33 @@ internal object AnilistCompare {
 
     /**
      * Un dato comparado con su peso: lo que resta del parecido si difiere (la mitad si solo se parece). [main] marca los datos principales (año y episodios): si no se pudieron
-     * comparar, el parecido no llega a 100 % ([MISSING_MAIN] por cada uno). Lo que coincide o no se sabe no resta (constitución §4.3: un dato que falta no cuenta).
+     * comparar, el parecido no llega a 100 % ([MISSING_MAIN] por cada uno). Lo que coincide no resta; un dato que falta resta [missing] (un punto: no saber no es lo mismo que coincidir),
+     * salvo en los principales, que limitan en lugar de restar.
      */
-    class Fact(val label: String, val match: Match, val weight: Double, val main: Boolean = false) {
-        val penalty: Double get() = when (match) { Match.DIFFERENT -> weight; Match.CLOSE -> weight / 2; else -> 0.0 }
+    class Fact(val label: String, val match: Match, val weight: Double, val main: Boolean = false, val missing: Double = 0.0) {
+        val penalty: Double get() = when (match) { Match.DIFFERENT -> weight; Match.CLOSE -> weight / 2; Match.UNKNOWN -> if (main) 0.0 else missing; else -> 0.0 }
     }
 
-    /** Lo que resta un dato (o el título) del parecido, en tanto por uno, con su nombre para decirlo en pantalla. */
-    class Deduction(val label: String, val amount: Double)
+    /** Lo que resta un dato (o el título) del parecido, en tanto por uno, con su nombre y el motivo («distinto», «sin dato»…) para decirlo en pantalla. */
+    class Deduction(val label: String, val amount: Double, val reason: String = "")
 
     /** El parecido ([value], de 0 a 1), lo que resta cada cosa ([deductions]) y, si faltan datos principales, el máximo al que se limita ([limit]) y cuáles faltan ([limitedBy]). */
     class Parecido(val value: Double, val deductions: List<Deduction>, val limit: Double?, val limitedBy: List<String>)
 
     /** Lo que resta cada dato que difiere, según la fuerza de la prueba (constitución §4.3): fuertes (año, episodios, idMal), formato, medios (estado, estudio), duración y géneros. */
     const val W_YEAR = 0.30
-    const val W_EPISODES = 0.30
+    const val W_EPISODES = 0.40
     const val W_MAL = 0.40
     const val W_FORMAT = 0.25
     const val W_MEDIUM = 0.10
     const val W_DURATION = 0.10
-    const val W_GENRES = 0.05
 
     /** Lo que baja el máximo del parecido por cada dato principal (año, episodios) que no se pudo comparar. */
     const val MISSING_MAIN = 0.05
+
+    /** Lo que resta un dato que no se pudo comparar (formato, estado, estudio) y cada género de AniList que las webs no tienen: un punto. */
+    const val MISSING_OTHER = 0.01
+    const val MISSING_GENRE = 0.01
 
     /**
      * Parecido mínimo para darla por buena sin preguntar (con las demás condiciones de [auto]) y por debajo del cual, con dos datos distintos, se descarta. Medidos con una rejilla
@@ -92,11 +96,12 @@ internal object AnilistCompare {
      * El parecido de la serie con su anime: empieza en 1 y solo resta (no hay bonos, no pasa de 1). Resta lo que falta al [title] (el parecido del nombre sin bonos) y la
      * penalización de cada dato de [facts] que difiere; con año o episodios sin comparar no llega a 1. Nunca baja de 0.
      */
-    fun parecido(title: Double, facts: List<Fact>): Parecido {
+    fun parecido(title: Double, facts: List<Fact>, extra: List<Deduction> = emptyList()): Parecido {
         val t = title.coerceIn(0.0, 1.0)
         val deductions = buildList {
             if (t < 1.0) add(Deduction("título", 1.0 - t))
-            facts.filter { it.penalty > 0.0 }.forEach { add(Deduction("${it.label} (${if (it.match == Match.CLOSE) "parecido" else "distinto"})", it.penalty)) }
+            facts.filter { it.penalty > 0.0 }.forEach { add(Deduction(it.label, it.penalty, when (it.match) { Match.CLOSE -> "parecido"; Match.DIFFERENT -> "distinto"; else -> "sin dato" })) }
+            addAll(extra.filter { it.amount > 0.0 })
         }
         val missing = facts.filter { it.main && it.match == Match.UNKNOWN }.map { it.label }
         val limit = if (missing.isEmpty()) null else 1.0 - MISSING_MAIN * missing.size
@@ -126,11 +131,14 @@ internal object AnilistCompare {
         }
     }
 
-    /** El formato de la web frente al de AniList: igual, de la misma clase (TV y TV_SHORT, OVA y especial) o de otra (una película no es una serie). */
+    /**
+     * El formato de la web frente al de AniList: igual, de la misma clase o de otra (una película no es una serie). OVA y especial cuentan como iguales: AniList y las webs reparten
+     * lo mismo entre ellos y restar por llamarlo «Especial» u «OVA» sería un error. La música (también de la clase «corto»), TV, TV_SHORT y ONA solo se parecen a los de su clase.
+     */
     fun format(local: String?, candidate: String?): Match = when {
         local == null || candidate == null -> Match.UNKNOWN
-        local == candidate -> Match.SAME
-        AnilistMatcher.formatClass(local) == AnilistMatcher.formatClass(candidate) -> Match.CLOSE
+        AnilistFormat.same(local, candidate) -> Match.SAME
+        AnilistFormat.group(local)?.let { it == AnilistFormat.group(candidate) } == true -> Match.CLOSE
         else -> Match.DIFFERENT
     }
 
@@ -162,14 +170,18 @@ internal object AnilistCompare {
      * Los dos textos de la pantalla de dudas, sin lógica en la pantalla: el parecido con el título sin bonos y, si hace falta, lo que resta cada cosa y el máximo al que se limita
      * por los datos principales que no se pudieron comparar. La segunda línea es null cuando no resta nada y no falta ningún dato.
      */
-    fun summary(c: Compared): Pair<String, String?> {
-        val head = "Parecido con todos los datos: ${c.overall?.let { floorPercent(it).toString() } ?: "…"} %" + (c.similarity?.let { " (título ${floorPercent(it)} %)" } ?: "")
-        val parts = buildList {
-            if (c.deductions.isNotEmpty()) add("Resta: " + c.deductions.joinToString(", ") { "${it.label} −${ceilPercent(it.amount)} %" } + ".")
-            c.limit?.let { add("Máximo ${floorPercent(it)} %: " + (if (c.limitedBy == listOf("año")) "falta año" else "faltan ${c.limitedBy.joinToString(" y ")}") + " para comparar.") }
-        }
-        return head to parts.joinToString(" ").ifEmpty { null }
-    }
+    fun summary(c: Compared): Summary = Summary(
+        parecido = "${c.overall?.let { floorPercent(it).toString() } ?: "…"} %",
+        title = c.similarity?.let { "${floorPercent(it)} %" },
+        deductions = c.deductions.map { (it.label.replaceFirstChar(Char::uppercase) + if (it.reason.isEmpty()) "" else " · ${it.reason}") to "−${ceilPercent(it.amount)} %" },
+        limit = c.limit?.let { "Máximo ${floorPercent(it)} %: " + (if (c.limitedBy == listOf("año")) "falta año" else "faltan ${c.limitedBy.joinToString(" y ")}") + " para comparar." }
+    )
+
+    /** El texto de la pantalla de dudas: el [parecido] y el del [title], lo que resta cada cosa ([deductions]: nombre y cantidad) y, si hace falta, el [limit] por datos que faltan. */
+    class Summary(val parecido: String, val title: String?, val deductions: List<Pair<String, String>>, val limit: String?)
+
+    /** El formato que dice el propio título de la serie («… OVA», «… Movie»), para cuando la web no da el suyo; null si no dice nada. */
+    fun titleFormat(name: String?): String? = AnilistMatcher.split(AnilistMatcher.normalize(name)).format
 
     /** Todo lo que se compara de una serie dudosa, calculado una vez en [compare]: cada dato, el parecido total y qué hacer con ella; la pantalla solo lo pinta. */
     class Compared(
@@ -182,7 +194,7 @@ internal object AnilistCompare {
     /**
      * Compara los datos que dan las webs ([localYear]…, [names] = sus otros nombres) con la ficha de AniList [candidate] (null: aún no está, todo «sin dato»). Es el único sitio que
      * decide qué datos cuentan en el parecido total ([overall], con el [title] ya calculado) y en la resolución sin preguntar ([auto]); un dato nuevo se añade aquí y en ningún otro.
-     * [overall] es null sin [title], y [auto] sin [title] o sin [candidate]. Con los episodios muy distintos ([episodesFarApart]) la serie se descarta sin más (REJECT): una OVA no es la serie; salvo que el `idMal` coincida, que es la mejor prueba y manda.
+     * [overall] es null sin [title], y [auto] sin [title] o sin [candidate]. Con los episodios muy distintos ([episodesFarApart]) la serie se descarta sin más (REJECT): una OVA no es la serie; salvo que el `idMal` coincida, que es la mejor prueba y manda. Con el `idMal` de la web y el de AniList distintos (los dos existen) es otro anime: se descarta sin más, sea cual sea el parecido.
      */
     fun compare(
         candidate: FichaData?, title: Double?, localYear: Int?, localEpisodes: Int?, localGenres: Collection<String>, localAiring: Boolean?, localStudio: String?, localFormat: String?,
@@ -204,15 +216,21 @@ internal object AnilistCompare {
         // y nunca completar las coincidencias que hacen falta para darla por buena; tampoco descarta sola (hacen falta dos que difieran).
         val forAuto = others + if (duration == Match.SAME) Match.UNKNOWN else duration
         // Un solo cálculo para mostrar y para decidir: el título sin bonos (o el dado) y cada dato con su peso.
+        // Sin la ficha de AniList (aún no descargada) no hay nada que comparar: los datos que faltan no restan.
+        val missingOther = if (candidate == null) 0.0 else MISSING_OTHER
         val facts = listOf(
-            Fact("año", year, W_YEAR, true), Fact("episodios", episodes, W_EPISODES, true), Fact("id de MyAnimeList", mal, W_MAL), Fact("formato", format, W_FORMAT),
-            Fact("estado", status, W_MEDIUM), Fact("estudio", studio, W_MEDIUM), Fact("duración", duration, W_DURATION), Fact("géneros", genres, W_GENRES)
+            Fact("año", year, W_YEAR, true), Fact("episodios", episodes, W_EPISODES, true), Fact("id de MyAnimeList", mal, W_MAL), Fact("formato", format, W_FORMAT, missing = missingOther),
+            Fact("estado", status, W_MEDIUM, missing = missingOther), Fact("estudio", studio, W_MEDIUM, missing = missingOther), Fact("duración", duration, W_DURATION)
         )
-        val resemblance = title?.let { parecido(similarity ?: it, facts) }
+        // Un punto por cada género de AniList que las webs no tienen (4 géneros y las webs solo uno: 3 puntos).
+        val mine = GenreNames.anilistSet(localGenres)
+        val genresMissing = candidate?.generos.orEmpty().count { it !in mine }
+        val genresDeduction = Deduction("géneros", MISSING_GENRE * genresMissing, "faltan $genresMissing")
+        val resemblance = title?.let { parecido(similarity ?: it, facts, listOf(genresDeduction)) }
         return Compared(
             aired, year, episodes, genres, status, studio, format, mal, shared,
             overall = resemblance?.value,
-            auto = if (title == null || candidate == null) null else if (mal != Match.SAME && episodesFarApart(localEpisodes, aired, localAiring)) Auto.REJECT else auto(title, year, episodes, forAuto, format, resemblance?.value),
+            auto = if (title == null || candidate == null) null else if (mal == Match.DIFFERENT || (mal != Match.SAME && episodesFarApart(localEpisodes, aired, localAiring))) Auto.REJECT else auto(title, year, episodes, forAuto, format, resemblance?.value),
             duration = duration,
             similarity = resemblance?.let { (similarity ?: title).coerceIn(0.0, 1.0) }, deductions = resemblance?.deductions.orEmpty(), limit = resemblance?.limit, limitedBy = resemblance?.limitedBy.orEmpty()
         )
@@ -390,16 +408,28 @@ internal object AnilistLinkCheck {
 
     private val SLUG_NOISE = setOf("latino", "castellano", "sub", "espanol", "online", "hd")
 
-    /** El slug de una ficha como título comparable: sin guiones ni palabras de versión («latino», «castellano»…). */
-    internal fun slugTitle(slug: String): String =
-        AnilistMatcher.normalize(slug.replace('-', ' ')).split(' ').filter { it.isNotEmpty() && it !in SLUG_NOISE }.joinToString(" ")
+    /** Un texto (slug o nombre) como título comparable: sin guiones ni palabras de versión («latino», «castellano»…). */
+    private fun cleanTitle(text: String): String =
+        AnilistMatcher.normalize(text.replace('-', ' ')).split(' ').filter { it.isNotEmpty() && it !in SLUG_NOISE }.joinToString(" ")
+
+    /** El slug de una ficha como título comparable. */
+    internal fun slugTitle(slug: String): String = cleanTitle(slug)
 
     /**
-     * Si el [slug] se parece a algún nombre de [candidate] y ese nombre es de la misma temporada: «x-2nd-season» no es el anime «X» ni «x» es
+     * Los títulos con que se juzga una ficha, el mejor primero: el nombre que le da su fuente (conserva lo que el slug pierde, como «iDOLM@STER» o «Ψ», y a veces es otro
+     * título) y su slug. Es la única definición: el emparejado, la comprobación de enlaces y las series unidas parten de aquí.
+     */
+    internal fun titles(slug: String, name: String?): List<String> =
+        listOfNotNull(name?.let(::cleanTitle), slugTitle(slug)).filter { it.isNotEmpty() }.distinct()
+
+    /** Si algún título de la ficha ([slug] y [name]) se parece a algún nombre de [candidate] y es de su temporada (ver [fitsTitle]). */
+    fun fits(slug: String, candidate: AnilistMatcher.Candidate, name: String? = null): Boolean = titles(slug, name).any { fitsTitle(it, candidate) }
+
+    /**
+     * Si el [title] se parece a algún nombre de [candidate] y ese nombre es de la misma temporada: «x-2nd-season» no es el anime «X» ni «x» es
      * «X 2nd Season», aunque el título casi coincida (la temporada distinta solo resta en el emparejado, y aquí lo único que sumaba era el parecido).
      */
-    fun fits(slug: String, candidate: AnilistMatcher.Candidate): Boolean {
-        val title = slugTitle(slug)
+    private fun fitsTitle(title: String, candidate: AnilistMatcher.Candidate): Boolean {
         val season = AnilistMatcher.split(title).season
         // «fruits-basket-2019» no es el anime de 2001: un año del slug que no cuadra (con un año de margen) con el del anime lo rechaza.
         val year = AnilistMatcher.split(title).year
@@ -423,9 +453,9 @@ internal object AnilistLinkCheck {
      * [withFormat]), los «probable» aplicados solo por el nombre (criterio por pruebas) y las «sin resultado» cuyo slug dice película, OVA o especial (búsqueda por formato).
      * Nunca una fila del usuario ni un descarte del usuario («descartado») ni una mezcla («mezcla»).
      */
-    fun redo(all: Collection<AnimeFuente>, titles: Map<Long, AnimeFichaDao.Titles>, ficha: (Long) -> AnimeFicha?, withEvidence: Boolean, withFormat: Boolean, webMal: (String, String) -> Long? = { _, _ -> null }): Redo {
+    fun redo(all: Collection<AnimeFuente>, titles: Map<Long, AnimeFichaDao.Titles>, ficha: (Long) -> AnimeFicha?, withEvidence: Boolean, withFormat: Boolean, nameOf: (String, String) -> String? = { _, _ -> null }, webMal: (String, String) -> Long? = { _, _ -> null }): Redo {
         val bad = LinkedHashMap<Pair<String, String>, AnimeFuente>()
-        inconsistent(all, titles, webMal, ficha).forEach { bad[it.fuente to it.slug] = it }
+        inconsistent(all, titles, webMal, nameOf, ficha).forEach { bad[it.fuente to it.slug] = it }
         var weak = 0
         var format = 0
         for (it in all) {
@@ -447,13 +477,23 @@ internal object AnilistLinkCheck {
      * Si el enlace de [slug] tiene sentido: null si no hay títulos con los que juzgar (ficha sin descargar o ilegible). Primero con los
      * títulos ya normalizados en [titles] (barato) y, solo si no pasan, con todos los nombres de la ficha ([ficha]).
      */
-    fun consistent(slug: String, titles: AnimeFichaDao.Titles?, ficha: () -> AnimeFicha? = { null }): Boolean? {
+    fun consistent(slug: String, titles: AnimeFichaDao.Titles?, name: () -> String? = { null }, ficha: () -> AnimeFicha? = { null }): Boolean? {
         if (titles == null || (titles.tituloRomaji.isNullOrBlank() && titles.tituloIngles.isNullOrBlank())) return null
         val quick = AnilistMatcher.Candidate(titles.anilistId, null, titles.tituloRomaji, titles.tituloIngles, null)
-        // Con un año en el slug el título guardado no basta (no lleva año): se juzga con la ficha completa.
-        if (AnilistMatcher.split(slugTitle(slug)).year == null && fits(slug, quick)) return true
+        val slugTitle = slugTitle(slug)
+        val bySlug = verdict(slugTitle, quick, ficha)
+        if (bySlug == true) return true
+        // El nombre de la fuente solo se mira (una consulta) si el slug no basta: casi todos los enlaces se deciden por el slug.
+        val nameTitle = name()?.let(::cleanTitle)?.takeIf { it.isNotEmpty() && it != slugTitle } ?: return bySlug
+        val byName = verdict(nameTitle, quick, ficha)
+        return if (byName == true) true else bySlug ?: byName
+    }
+
+    /** Si el [title] cuadra con el anime: con los títulos guardados ([quick]) y, si el título lleva año (no lo lleva el guardado) o no basta, con la ficha completa. */
+    private fun verdict(title: String, quick: AnilistMatcher.Candidate, ficha: () -> AnimeFicha?): Boolean? {
+        if (AnilistMatcher.split(title).year == null && fitsTitle(title, quick)) return true
         val full = ficha()?.let(::candidateOf) ?: return null
-        return fits(slug, full)
+        return fitsTitle(title, full)
     }
 
     /**
@@ -462,13 +502,16 @@ internal object AnilistLinkCheck {
      */
     internal fun sameMal(web: Long?, ficha: AnimeFicha?): Boolean = web != null && ficha?.malId == web
 
+    /** El nombre que da la fuente a una ficha, leído del catálogo (una consulta por ficha, solo cuando el slug no basta). */
+    internal val catalogName: (String, String) -> String? = { fuente, slug -> runCatching { app.kaizen.source.catalogDao.nameOf(fuente, slug) }.getOrNull() }
+
     /** Las fichas (fuente, slug) cuyo enlace automático no se parece a su anime, según los nombres guardados en `CatalogDB`: no unen series. */
     fun doubtful(rows: Collection<AnimeFuente>): Set<Pair<String, String>> {
         val fichas = app.kaizen.database.CatalogDB.INSTANCE.animeFichaDao()
         val web = app.kaizen.database.CatalogDB.INSTANCE.webFichaDao()
         val start = System.nanoTime()
         var loads = 0
-        val doubtful = inconsistent(rows, fichas.titles().associateBy { it.anilistId }, { f, s -> web.get(f, s)?.malId }, { id -> loads++; fichas.get(id) }).map { it.fuente to it.slug }.toSet()
+        val doubtful = inconsistent(rows, fichas.titles().associateBy { it.anilistId }, { f, s -> web.get(f, s)?.malId }, catalogName, { id -> loads++; fichas.get(id) }).map { it.fuente to it.slug }.toSet()
         app.kaizen.commons.DebugLog.detail("Medición") { "Enlaces dudosos: ${rows.size} filas, ${doubtful.size} dudosos, $loads fichas leídas enteras, ${(System.nanoTime() - start) / 1_000_000} ms" }
         return doubtful
     }
@@ -477,9 +520,9 @@ internal object AnilistLinkCheck {
      * Las filas automáticas que no valen: las aplicadas cuyo anime no se parece a su ficha (según los nombres guardados) y las aplicadas o por revisar cuya ficha es una
      * película, un OVA o un especial enlazada a una serie de TV. El emparejado las rehace; las del usuario no se tocan.
      */
-    fun inconsistent(rows: Collection<AnimeFuente>, titles: Map<Long, AnimeFichaDao.Titles>, webMal: (String, String) -> Long? = { _, _ -> null }, ficha: (Long) -> AnimeFicha? = { null }): List<AnimeFuente> {
+    fun inconsistent(rows: Collection<AnimeFuente>, titles: Map<Long, AnimeFichaDao.Titles>, webMal: (String, String) -> Long? = { _, _ -> null }, nameOf: (String, String) -> String? = { _, _ -> null }, ficha: (Long) -> AnimeFicha? = { null }): List<AnimeFuente> {
         if (verdicts.size > MAX_VERDICTS) verdicts.clear()
-        return rows.filter { isInconsistent(it, titles, webMal, ficha) }
+        return rows.filter { isInconsistent(it, titles, webMal, nameOf, ficha) }
     }
 
     /** Todo lo que decide el veredicto de una fila sin mirar la ficha completa ni el MAL de la web: la fila, y los títulos guardados de su anime. */
@@ -495,7 +538,7 @@ internal object AnilistLinkCheck {
     private fun decided(key: VerdictKey, value: Boolean): Boolean { verdicts[key] = value; return value }
 
     /** Si el enlace automático [row] no vale (ver [inconsistent]): una regla por línea, de la más barata a la más cara. */
-    private fun isInconsistent(row: AnimeFuente, titles: Map<Long, AnimeFichaDao.Titles>, webMal: (String, String) -> Long?, ficha: (Long) -> AnimeFicha?): Boolean {
+    private fun isInconsistent(row: AnimeFuente, titles: Map<Long, AnimeFichaDao.Titles>, webMal: (String, String) -> Long?, nameOf: (String, String) -> String?, ficha: (Long) -> AnimeFicha?): Boolean {
         val id = row.anilistId ?: return false
         if (row.origen != AnimeFuente.AUTO || (row.estado != AnimeFuente.APLICADO && row.estado != AnimeFuente.PENDIENTE)) return false
         val key = VerdictKey(row.slug, id, row.estado, row.nivel, titles[id])
@@ -506,7 +549,7 @@ internal object AnilistLinkCheck {
         if (row.estado != AnimeFuente.APLICADO || row.nivel == AnimeFuente.NIVEL_MAL || row.nivel == AnimeFuente.NIVEL_WEB) return decided(key, false)
         var usedFicha = false
         val full by lazy { ficha(id) }
-        val consistent = consistent(row.slug, key.titles) { usedFicha = true; full }
+        val consistent = consistent(row.slug, key.titles, { nameOf(row.fuente, row.slug) }) { usedFicha = true; full }
         // Con los títulos guardados bastó (o no hay con qué juzgar): el veredicto no depende de nada más y se guarda.
         if (!usedFicha) return decided(key, false)
         // Con la ficha completa: no vale si no se parece y la web no comparte el MAL (la ficha se lee una vez).

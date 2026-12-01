@@ -178,48 +178,100 @@ object ConnectionStats {
         runCatching {
             synchronized(this) {
                 val today = dayOf(clock())
-                val key = "${kind.code}$SEP$today$SEP$name"
-                val saved = data()[key]
-                if (saved == null) prune(today)
-                val (good, bad) = parse(saved)
-                val updated = if (ok) "${good + 1};$bad" else "$good;${bad + 1}"
-                storage.put(key, updated)
-                data()[key] = updated
-                if (!ok && cause != null) {
-                    val errorKey = "$ERROR$SEP$today$SEP${kind.code}$SEP${cause.code}$SEP$name"
-                    val count = (data()[errorKey]?.toIntOrNull() ?: 0) + 1
-                    storage.put(errorKey, count.toString())
-                    data()[errorKey] = count.toString()
+                write("${kind.code}$SEP$today$SEP$name", today) { saved ->
+                    val (good, bad) = parse(saved)
+                    if (ok) "${good + 1};$bad" else "$good;${bad + 1}"
                 }
+                if (!ok && cause != null) write("$ERROR$SEP$today$SEP${kind.code}$SEP${cause.code}$SEP$name", today) { saved -> ((saved?.toIntOrNull() ?: 0) + 1).toString() }
             }
         }
     }
 
-    /** Todo lo guardado, sin los días de hace más de [keepDays]. */
-    fun rows(): List<Row> {
-        val today = dayOf(clock())
-        val snapshot = synchronized(this) { data().toMap() }
-        return snapshot.mapNotNull { (key, value) ->
-            val parts = key.split(SEP, limit = 3).takeIf { it.size == 3 } ?: return@mapNotNull null
-            val kind = Kind.entries.firstOrNull { it.code == parts[0] } ?: return@mapNotNull null
-            val day = parts[1].toLongOrNull()?.takeIf { it > today - keepDays } ?: return@mapNotNull null
-            val (good, bad) = parse(value)
-            Row(kind, day, parts[2], good, bad)
+    /** Guarda en [key] lo que dé [update] a partir de lo que había (null si nada), en disco y en memoria; la primera vez del día quita los días viejos. Con el cerrojo tomado. */
+    private fun write(key: String, today: Long, update: (String?) -> String) {
+        val saved = data()[key]
+        if (saved == null) prune(today)
+        val updated = update(saved)
+        storage.put(key, updated)
+        data()[key] = updated
+    }
+
+    /**
+     * Anota lo que tardó un intento que funcionó ([millis]): las veces y la suma de un día y nombre, y el más lento. Las claves «T|día|tipo|nombre» no las lee [rows] (su primer
+     * campo no es un tipo) y se borran y caducan con el resto. Nunca lanza.
+     */
+    fun recordTime(kind: Kind, name: String, millis: Long) {
+        if (name.isBlank() || millis < 0) return
+        runCatching {
+            synchronized(this) {
+                val today = dayOf(clock())
+                write("$TIME$SEP$today$SEP${kind.code}$SEP$name", today) { saved -> Timing.parse(saved).plus(millis).text() }
+            }
         }
     }
 
+    /** Lo que se guarda de los tiempos de un día y nombre: «veces;suma;máximo», en milisegundos. */
+    private class Timing(val count: Int, val totalMs: Long, val maxMs: Long) {
+        fun plus(millis: Long) = Timing(count + 1, totalMs + millis, maxOf(maxMs, millis))
+        fun text() = "$count;$totalMs;$maxMs"
+
+        companion object {
+            /** Lo guardado; sin nada (o ilegible) empieza de cero. */
+            fun parse(value: String?): Timing {
+                val parts = value?.split(";")
+                return Timing(parts?.getOrNull(0)?.toIntOrNull() ?: 0, parts?.getOrNull(1)?.toLongOrNull() ?: 0L, parts?.getOrNull(2)?.toLongOrNull() ?: 0L)
+            }
+        }
+    }
+
+    /** Los tiempos de respuesta de un día y nombre: [count] intentos que sumaron [totalMs] y el más lento tardó [maxMs]. */
+    data class TimeRow(val kind: Kind, val day: Long, val name: String, val count: Int, val totalMs: Long, val maxMs: Long)
+
+    /** Los tiempos guardados, sin los días de hace más de [keepDays]. */
+    fun timeRows(): List<TimeRow> = scan(TIME, 4) { parts, day, value ->
+        val kind = kindOf(parts[2]) ?: return@scan null
+        val timing = Timing.parse(value).takeIf { it.count > 0 } ?: return@scan null
+        TimeRow(kind, day, parts[3], timing.count, timing.totalMs, timing.maxMs)
+    }
+
+    /** El tiempo de respuesta de cada nombre de [kind]: la media y el más lento, del más rápido al más lento por la media; solo los que tienen al menos [MIN_SAMPLE] intentos. */
+    data class Speed(val name: String, val count: Int, val averageMs: Long, val maxMs: Long)
+
+    fun speeds(rows: List<TimeRow>, kind: Kind): List<Speed> =
+        rows.filter { it.kind == kind }.groupBy { it.name }.map { (name, group) ->
+            val count = group.sumOf { it.count }
+            Speed(name, count, if (count > 0) group.sumOf { it.totalMs } / count else 0L, group.maxOf { it.maxMs })
+        }.filter { it.count >= MIN_SAMPLE }.sortedWith(compareBy<Speed> { it.averageMs }.thenBy { it.name })
+
+    /** Todo lo guardado, sin los días de hace más de [keepDays]. */
+    fun rows(): List<Row> = scan(null, 3) { parts, day, value ->
+        val kind = kindOf(parts[0]) ?: return@scan null
+        val (good, bad) = parse(value)
+        Row(kind, day, parts[2], good, bad)
+    }
+
     /** Los fallos con su causa, sin los días de hace más de [keepDays]. */
-    fun errorRows(): List<ErrorRow> {
+    fun errorRows(): List<ErrorRow> = scan(ERROR, 5) { parts, day, value ->
+        val kind = kindOf(parts[2]) ?: return@scan null
+        val cause = Cause.entries.firstOrNull { it.code == parts[3] } ?: return@scan null
+        ErrorRow(kind, day, cause, parts[4], value.toIntOrNull() ?: return@scan null)
+    }
+
+    /**
+     * Lo guardado cuya clave tiene [size] campos separados por «|» (el primero es [tag], o el tipo si [tag] es null; el segundo, el día), sin los días de hace más de [keepDays],
+     * convertido por [build] (null para descartar la fila). Las claves de otra forma se ignoran.
+     */
+    private fun <R : Any> scan(tag: String?, size: Int, build: (parts: List<String>, day: Long, value: String) -> R?): List<R> {
         val today = dayOf(clock())
         val snapshot = synchronized(this) { data().toMap() }
         return snapshot.mapNotNull { (key, value) ->
-            val parts = key.split(SEP, limit = 5).takeIf { it.size == 5 && it[0] == ERROR } ?: return@mapNotNull null
+            val parts = key.split(SEP, limit = size).takeIf { it.size == size && (tag == null || it[0] == tag) } ?: return@mapNotNull null
             val day = parts[1].toLongOrNull()?.takeIf { it > today - keepDays } ?: return@mapNotNull null
-            val kind = Kind.entries.firstOrNull { it.code == parts[2] } ?: return@mapNotNull null
-            val cause = Cause.entries.firstOrNull { it.code == parts[3] } ?: return@mapNotNull null
-            ErrorRow(kind, day, cause, parts[4], value.toIntOrNull() ?: return@mapNotNull null)
+            build(parts, day, value)
         }
     }
+
+    private fun kindOf(code: String): Kind? = Kind.entries.firstOrNull { it.code == code }
 
     fun reset() = synchronized(this) {
         val keys = data().keys.filter { it.contains(SEP) }
@@ -261,8 +313,11 @@ object ConnectionStats {
     /** Intentos y fallos de [kind] por día de la semana (lunes = 0), con los siete días aunque no haya datos. */
     fun perWeekday(rows: List<Row>, kind: Kind): List<Total> {
         val byWeekday = rows.filter { it.kind == kind }.groupBy { weekdayOf(it.day) }
-        return (0..6).map { weekday -> byWeekday[weekday].orEmpty().let { Total(WEEKDAYS[weekday], it.sumOf { r -> r.fail }, it.sumOf { r -> r.total }) } }
+        return (0..6).map { weekday -> byWeekday[weekday].orEmpty().totalOf(WEEKDAYS[weekday]) }
     }
+
+    /** Los intentos y fallos de estas filas, con el [name] dado. */
+    private fun List<Row>.totalOf(name: String, worstWeekday: Int? = null) = Total(name, sumOf { it.fail }, sumOf { it.total }, worstWeekday)
 
     /**
      * Las fuentes (o servidores) con intentos, de la que más falla a la que menos: por el porcentaje de fallos sobre el total de intentos y teniendo en cuenta
@@ -275,9 +330,43 @@ object ConnectionStats {
                 .mapValues { (_, day) -> day.sumOf { it.fail } to day.sumOf { it.total } }
                 .filter { (_, counts) -> counts.second >= MIN_WEEKDAY_SAMPLE && counts.first > 0 }
                 .maxByOrNull { (_, counts) -> counts.first / counts.second.toFloat() }?.key
-            Total(name, group.sumOf { it.fail }, group.sumOf { it.total }, worst)
+            group.totalOf(name, worst)
         }.filter { it.total > 0 }
             .sortedWith(compareBy<Total> { it.total < MIN_SAMPLE }.thenByDescending { it.likelyFailRate }.thenByDescending { it.total }.thenBy { it.name })
+
+    /** Días recientes (contando hoy) que cuentan para decir que algo falla ahora, y el límite inferior del porcentaje de fallos ([Total.likelyFailRate]) desde el que se le da por caído. */
+    const val RECENT_DAYS = 3
+    const val FAILING_FROM = 0.5f
+
+    /**
+     * Si [name] ([kind]) está fallando ahora: en los últimos [RECENT_DAYS] días tiene al menos [MIN_SAMPLE] intentos y lo que se puede afirmar de su porcentaje de fallos llega a
+     * [FAILING_FROM] (tres fallos seguidos bastan; dos de tres no). Un fallo suelto o un servidor sin historia no cuentan.
+     */
+    fun isFailing(rows: List<Row>, kind: Kind, name: String, today: Long): Boolean {
+        val recent = rows.filter { it.kind == kind && it.name == name && it.day > today - RECENT_DAYS }.totalOf(name)
+        return recent.total >= MIN_SAMPLE && recent.likelyFailRate >= FAILING_FROM
+    }
+
+    /** Lo mismo que [isFailing] con las estadísticas de ahora: se leen una vez y sirven para varios nombres. */
+    fun failingNow(kind: Kind): (String) -> Boolean {
+        val rows = rows()
+        val today = dayOf(clock())
+        return { name -> isFailing(rows, kind, name, today) }
+    }
+
+    /**
+     * [items] por salud, estable: primero los que [isFirst] marca (el recordado o el elegido en Ajustes: no se bajan aunque fallen), luego los que no fallan, de los que menos
+     * fallan a los que más (por toda la historia), y al final los que fallan ahora ([isFailing]). Los que no tienen historia se quedan donde estaban entre los sanos.
+     */
+    fun <T> healthOrder(rows: List<Row>, kind: Kind, today: Long, items: List<T>, nameOf: (T) -> String, isFirst: (T) -> Boolean = { false }): List<T> {
+        val rate = rows.filter { it.kind == kind }.groupBy { it.name }.mapValues { (name, group) -> group.totalOf(name).likelyFailRate }
+        val failing = items.map(nameOf).distinct().filter { isFailing(rows, kind, it, today) }.toSet()
+        return items.sortedWith(compareBy<T>({ if (isFirst(it)) 0 else if (nameOf(it) in failing) 2 else 1 }, { rate[nameOf(it)] ?: 0f }))
+    }
+
+    /** [healthOrder] con las estadísticas de ahora. */
+    fun <T> healthOrder(kind: Kind, items: List<T>, nameOf: (T) -> String, isFirst: (T) -> Boolean = { false }): List<T> =
+        healthOrder(rows(), kind, dayOf(clock()), items, nameOf, isFirst)
 
     /** Los fallos de [kind] por causa, de la más frecuente a la menos. */
     fun causes(errors: List<ErrorRow>, kind: Kind): List<Pair<Cause, Int>> =
@@ -366,6 +455,7 @@ object ConnectionStats {
 
     private const val SEP = "|"
     private const val ERROR = "E"
+    private const val TIME = "T"
     private const val MIGRATED = "_migrated"
     private const val LEGACY_FILE = "kaizen_server_stats"
     private const val MS_PER_DAY = 86_400_000L

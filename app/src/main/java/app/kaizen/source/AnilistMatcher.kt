@@ -97,10 +97,15 @@ internal object AnilistMatcher {
     // Sin «v» ni «x»: una «v» suelta o la «x» de «Hunter x Hunter» no son una temporada.
     private val ROMAN = setOf("ii", "iii", "iv", "vi", "vii", "viii", "ix")
     private val FORMAT_WORDS = mapOf(
-        "ova" to "OVA", "oav" to "OVA", "ona" to "ONA", "special" to "SPECIAL", "specials" to "SPECIAL", "especial" to "SPECIAL",
-        "especiales" to "SPECIAL", "movie" to "MOVIE", "pelicula" to "MOVIE", "peliculas" to "MOVIE", "film" to "MOVIE"
+        "ova" to "OVA", "ovas" to "OVA", "oav" to "OVA", "oad" to "OVA", "ona" to "ONA", "onas" to "ONA",
+        "special" to "SPECIAL", "specials" to "SPECIAL", "especial" to "SPECIAL", "especiales" to "SPECIAL", "recap" to "SPECIAL", "omake" to "SPECIAL",
+        "movie" to "MOVIE", "movies" to "MOVIE", "pelicula" to "MOVIE", "peliculas" to "MOVIE", "film" to "MOVIE", "gekijouban" to "MOVIE"
     )
-    private val NOISE = setOf("tv", "reproduction", "temporada", "season", "part", "parte", "cour", "the", "no", "wa", "ga", "to", "wo", "ni", "de", "ka", "mo")
+    /** Partículas y palabras que no son del nombre: las de las webs (idioma y calidad: «Castellano», «Latino», «1080p»; medidas en los títulos del catálogo) y las que sobran al comparar nombres. */
+    private val NOISE = setOf(
+        "tv", "reproduction", "temporada", "season", "part", "parte", "cour", "the", "no", "wa", "ga", "to", "wo", "ni", "de", "ka", "mo",
+        "castellano", "latino", "espanol", "1080p", "720p", "480p", "2160p"
+    )
     private val ORDINAL_SUFFIX = Regex("""(\d+)(st|nd|rd|th|ra|da|nda|era|er|ta|to|vo|mo|ma|va|na)""")
     private val SEASON_SHORT = Regex("""s(\d)""")
 
@@ -149,31 +154,16 @@ internal object AnilistMatcher {
     fun cleanQuery(normalized: String): String =
         normalized.split(' ').filter { it.isNotEmpty() && it !in NOISE && it !in FORMAT_WORDS && it !in ORDINALS }.joinToString(" ")
 
-    /** Los formatos de AniList que son una serie: una película, un OVA o un especial no se enlaza con ellos. */
-    private val SERIES_FORMATS = setOf("TV", "TV_SHORT")
-
-    /** Los formatos de AniList en los que buscar la entrada propia de una película, un OVA o un especial (un OVA puede estar como ONA o especial, y al revés). */
-    private val SEARCH_FORMATS = mapOf("MOVIE" to listOf("MOVIE"), "OVA" to listOf("OVA", "ONA", "SPECIAL"), "SPECIAL" to listOf("SPECIAL", "OVA"))
-
     /**
      * Cómo buscar en AniList un título que dice que es una película, un OVA o un especial («x-movie», «x-ova», «x-especiales»): el texto sin la palabra de formato y los formatos en los
      * que buscarlo. Sin ese filtro la búsqueda por nombre devuelve la serie de TV («X») y la entrada propia («X OVA») ni aparece. null si el título no dice nada de eso.
      */
     fun searchPlan(title: String): Pair<String, List<String>>? {
         val normalized = normalize(title)
-        val formats = SEARCH_FORMATS[split(normalized).format] ?: return null
+        val formats = AnilistFormat.searchIn(split(normalized).format).ifEmpty { return null }
         val text = cleanQuery(normalized).ifBlank { return null }
         return text to formats
     }
-
-    /** La clase de un formato de AniList: serie (TV, TV_SHORT), película o corto (OVA, especial, música; el ONA cuenta como serie, como en [formatClash]); null si no se conoce. */
-    fun formatClass(format: String?): String? = when (format) {
-        "TV", "TV_SHORT", "ONA" -> "serie"
-        "MOVIE" -> "pelicula"
-        "OVA", "SPECIAL", "MUSIC" -> "corto"
-        else -> null
-    }
-    private val NOT_SERIES = setOf("MOVIE", "OVA", "SPECIAL")
 
     /**
      * Si el título de la ficha dice que es una película, un OVA o un especial («x-movie», «x-ova», «x-especiales») y el anime es una serie de TV: son entradas distintas en
@@ -182,7 +172,7 @@ internal object AnilistMatcher {
      */
     fun formatClash(normalizedTitle: String, candidateFormat: String?, candidateNames: List<String>): Boolean {
         val want = split(normalizedTitle).format ?: return false
-        if (want !in NOT_SERIES || candidateFormat !in SERIES_FORMATS) return false
+        if (AnilistFormat.searchIn(want).isEmpty() || !AnilistFormat.isTv(candidateFormat)) return false
         return candidateNames.none { split(normalize(it)).format == want }
     }
 
@@ -216,7 +206,7 @@ internal object AnilistMatcher {
         return maxOf(shared, compact.takeIf { it >= COMPACT_FROM } ?: 0.0)
     }
 
-    /** [bonuses] false quita lo que suma por temporada, año y formato que cuadran (lo que resta se queda): el parecido que no puede pasar de 1 ([similarity]). */
+    /** [bonuses] false quita lo que suma por temporada, año y formato que cuadran y no mira el formato (la temporada y el año que no cuadran siguen restando): el parecido que no puede pasar de 1 ([similarity]). */
     private fun scored(title: String, candidate: Candidate, bonuses: Boolean = true): Scored {
         val want = split(title)
         var best: Scored? = null
@@ -228,7 +218,8 @@ internal object AnilistMatcher {
             // El año del título de la ficha frente al del anime (con un año de margen: el estreno puede caer a final de año).
             val candidateYear = parts.year ?: candidate.year
             if (want.year != null && candidateYear != null) sim += if (kotlin.math.abs(candidateYear - want.year) <= 1) (if (bonuses) YEAR_BONUS else 0.0) else -YEAR_PENALTY
-            if (want.format != null) {
+            // Sin bonos tampoco se mira el formato del título: la revisión lo compara aparte (fila «Formato») y contarlo aquí lo restaría dos veces.
+            if (want.format != null && bonuses) {
                 // La misma comparación de formato que la revisión ([AnilistCompare.format]): el mismo formato o de la misma clase (OVA y especial) suma; otra clase resta.
                 sim += when (AnilistCompare.format(want.format, candidate.format)) {
                     app.kaizen.source.Match.SAME -> if (bonuses) FORMAT_BONUS else 0.0
@@ -298,7 +289,7 @@ internal object AnilistMatcher {
         }
         // Un título que casa no se da por bueno solo por el nombre: el año, el formato, el idMal y los episodios tienen que cuadrar con los del anime (ver [levelWithEvidence]).
         // Una película, un OVA o un especial se nombra de forma ambigua (varios con el mismo título base): aquí ni el nombre igual basta sin una prueba más.
-        val ambiguous = split(normalized.first()).format in SEARCH_FORMATS.keys
+        val ambiguous = AnilistFormat.searchIn(split(normalized.first()).format).isNotEmpty()
         return Match(candidate, score, levelWithEvidence(level, evidenceOf(localYear, web, candidate), ambiguous))
     }
 }

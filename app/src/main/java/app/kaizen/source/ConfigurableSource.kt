@@ -9,7 +9,6 @@ import app.kaizen.commons.runCatchingCoop
 import app.kaizen.commons.logError
 import app.kaizen.database.CacheDB
 import app.kaizen.database.CatalogDB
-import app.kaizen.pojos.av1.SeriesKind
 import app.kaizen.pojos.av1.AiringSeries
 import app.kaizen.pojos.av1.ChapterEntry
 import app.kaizen.pojos.av1.Genre
@@ -531,12 +530,7 @@ class ConfigurableSource(private val spec: SourceSpec) : AnimeSource {
     }
 
     /** El tipo de la app (`SeriesKind`) a partir del formato de AniList; sin formato, serie de TV como siempre. */
-    private fun kindOf(format: String?): String = when (format) {
-        "MOVIE" -> SeriesKind.MOVIE.slug
-        "OVA" -> SeriesKind.OVA.slug
-        "SPECIAL", "MUSIC" -> SeriesKind.SPECIAL.slug
-        else -> SeriesKind.ANIME.slug
-    }
+    private fun kindOf(format: String?): String = AnilistFormat.kind(format).slug
 
     /** Día de la semana (1 = lunes) de una fecha ISO con o sin hora y con la zona como +HH o +HH:mm; null si no se entiende. */
     internal fun dayOfWeek(text: String): Int? =
