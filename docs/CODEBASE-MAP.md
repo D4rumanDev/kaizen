@@ -10,7 +10,7 @@ updated: 2026-12-01
 
 # Mapa del código de Kaizen (`docs/CODEBASE-MAP.md`)
 
-Orientación rápida para quien llega al proyecto: puntos de entrada, paquetes, dónde vive cada cosa y cómo se comprueba. Cómo funciona y por qué está en [architecture.md](wiki/architecture.md). Actualizado el 2026-12-01 (versión 6.3.2).
+Orientación rápida para quien llega al proyecto: puntos de entrada, paquetes, dónde vive cada cosa y cómo se comprueba. Cómo funciona y por qué está en [architecture.md](wiki/architecture.md). Actualizado el 2026-12-01 (versión 6.3.3).
 
 ---
 
