@@ -77,7 +77,7 @@ internal object AnilistAutoReview {
         val localName = local?.name ?: titleFromSlug(first.second)
         val titleScore = AnilistCompare.titleScore(localName, candidate)
         val discard = local != null && candidate != null && titleScore != null && titleScore < AnilistMatcher.DUDOSO_FROM
-        val compared = AnilistCompare.compare(candidate, titleScore, facts.year, facts.episodes, facts.genres, facts.airing, facts.studio, facts.format, facts.mal, facts.names, facts.duration)
+        val compared = AnilistCompare.compare(candidate, titleScore, facts.year, facts.episodes, facts.genres, facts.airing, facts.studio, facts.format, facts.mal, facts.names, facts.duration, AnilistCompare.titleSimilarity(localName, candidate))
         return Judgement(localName, titleScore, compared, discard, if (local != null && facts.done) compared.auto else null)
     }
 }

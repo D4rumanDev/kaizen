@@ -5307,11 +5307,79 @@ class GenreNamesTest {
         assertEquals(Match.DIFFERENT, AnilistCompare.studio("Toei Animation", "Madhouse"))
     }
 
+    private val cand = FichaData.ofAnilistJson("""{"id":5,"title":{"romaji":"Strike the Blood Final"},"synonyms":[],"seasonYear":2020,"episodes":12,"status":"FINISHED","format":"TV"}""")!!
+    private fun fact(label: String, m: Match, w: Double, main: Boolean = false) = AnilistCompare.Fact(label, m, w, main)
+    private val mainSame = listOf(fact("año", Match.SAME, AnilistCompare.W_YEAR, true), fact("episodios", Match.SAME, AnilistCompare.W_EPISODES, true))
+
     @Test
-    fun `el parecido total pesa el titulo y cuenta solo lo que se sabe`() {
-        assertEquals(1.0, AnilistCompare.overall(1.0, listOf(Match.SAME, Match.UNKNOWN)), 1e-9)
-        assertEquals(0.25, AnilistCompare.overall(0.28, listOf(Match.DIFFERENT, Match.SAME, Match.DIFFERENT)), 0.1)
-        assertEquals(0.5, AnilistCompare.overall(0.5, emptyList()), 1e-9)
+    fun `el parecido empieza en 100 por cien y solo resta`() {
+        val p = AnilistCompare.parecido(1.0, mainSame)
+        assertEquals(1.0, p.value, 1e-9)
+        assertTrue(p.deductions.isEmpty())
+        assertNull(p.limit)
+        // Un título que casi coincide resta lo que le falta; nunca suma.
+        assertEquals(0.97, AnilistCompare.parecido(0.97, mainSame).value, 1e-9)
+        assertEquals("título", AnilistCompare.parecido(0.97, mainSame).deductions.single().label)
+        // El 1,06 del emparejador (con bonos) no pasa de 100 %.
+        assertEquals(1.0, AnilistCompare.parecido(1.06, mainSame).value, 1e-9)
+    }
+
+    @Test
+    fun `sin año o sin episodios el parecido no llega a 100 por cien y dice cuales faltan`() {
+        val both = AnilistCompare.parecido(1.0, listOf(fact("año", Match.UNKNOWN, 0.3, true), fact("episodios", Match.UNKNOWN, 0.3, true)))
+        assertEquals(0.9, both.value, 1e-9)
+        assertEquals(0.9, both.limit!!, 1e-9)
+        assertEquals(listOf("año", "episodios"), both.limitedBy)
+        val one = AnilistCompare.parecido(1.0, listOf(fact("año", Match.UNKNOWN, 0.3, true), fact("episodios", Match.SAME, 0.3, true)))
+        assertEquals(0.95, one.value, 1e-9)
+        // Un dato que no es principal y falta no cuenta ni limita (constitución §4.3).
+        assertEquals(1.0, AnilistCompare.parecido(1.0, mainSame + fact("estudio", Match.UNKNOWN, 0.1)).value, 1e-9)
+    }
+
+    @Test
+    fun `cada dato que difiere resta su peso y uno que se parece, la mitad`() {
+        val p = AnilistCompare.parecido(1.0, listOf(fact("año", Match.DIFFERENT, AnilistCompare.W_YEAR, true), fact("episodios", Match.DIFFERENT, AnilistCompare.W_EPISODES, true)))
+        assertEquals(0.4, p.value, 1e-9)
+        assertEquals(listOf("año (distinto)", "episodios (distinto)"), p.deductions.map { it.label })
+        assertEquals(listOf(0.3, 0.3), p.deductions.map { it.amount })
+        val close = AnilistCompare.parecido(1.0, mainSame + fact("formato", Match.CLOSE, AnilistCompare.W_FORMAT))
+        assertEquals(0.875, close.value, 1e-9)
+        assertEquals("formato (parecido)", close.deductions.single().label)
+        // Un dato que coincide no resta.
+        assertTrue(AnilistCompare.parecido(1.0, mainSame + fact("formato", Match.SAME, AnilistCompare.W_FORMAT)).deductions.isEmpty())
+    }
+
+    @Test
+    fun `el parecido siempre esta entre 0 y 100 por cien`() {
+        val all = Match.values().toList()
+        for (title in listOf(-0.5, 0.0, 0.3, 0.7, 1.0, 1.09, 2.0)) for (a in all) for (e in all) for (f in all) for (s in all) {
+            val v = AnilistCompare.parecido(title, listOf(fact("año", a, 0.3, true), fact("episodios", e, 0.3, true), fact("formato", f, 0.25), fact("estado", s, 0.1))).value
+            assertTrue("título $title $a $e $f $s → $v", v in 0.0..1.0)
+        }
+    }
+
+    @Test
+    fun `la pantalla dice el parecido, el titulo sin bonos, lo que resta y el limite`() {
+        val c = AnilistCompare.compare(cand, 1.06, localYear = null, localEpisodes = null, localGenres = emptyList(), localAiring = null, localStudio = null, localFormat = null, localMal = null, names = emptyList(), similarity = 0.97)
+        val (head, extra) = AnilistCompare.summary(c)
+        assertEquals("Parecido con todos los datos: 90 % (título 97 %)", head)
+        assertEquals("Resta: título −3 %. Máximo 90 %: faltan año y episodios para comparar.", extra)
+        // Con un solo dato principal sin comparar el máximo es 95 % y el verbo concuerda («falta año», «faltan episodios»).
+        val noEpisodes = AnilistCompare.compare(cand, 1.0, 2020, null, emptyList(), null, null, null, null, emptyList(), similarity = 1.0)
+        assertEquals("Máximo 95 %: faltan episodios para comparar.", AnilistCompare.summary(noEpisodes).second)
+        val noYear = AnilistCompare.compare(cand.let { FichaData.ofAnilistJson("""{"id":5,"title":{"romaji":"Strike the Blood Final"},"synonyms":[],"episodes":12,"status":"FINISHED","format":"TV"}""")!! }, 1.0, null, 12, emptyList(), null, null, null, null, emptyList(), similarity = 1.0)
+        assertEquals("Máximo 95 %: falta año para comparar.", AnilistCompare.summary(noYear).second)
+        // Un parecido casi perfecto no se redondea a 100 %, y lo que resta nunca se escribe como 0 %.
+        val near = AnilistCompare.compare(cand, 1.0, 2020, 12, emptyList(), null, null, null, null, emptyList(), similarity = 0.996)
+        assertEquals("Parecido con todos los datos: 99 % (título 99 %)" to "Resta: título −1 %.", AnilistCompare.summary(near))
+        val ok = AnilistCompare.compare(cand, 1.0, 2020, 12, emptyList(), null, null, null, null, emptyList(), similarity = 1.0)
+        assertEquals("Parecido con todos los datos: 100 % (título 100 %)" to null, AnilistCompare.summary(ok))
+    }
+
+    @Test
+    fun `sin titulo no hay parecido ni textos de restas`() {
+        val c = AnilistCompare.compare(cand, null, 2020, 12, emptyList(), null, null, null, null, emptyList())
+        assertEquals("Parecido con todos los datos: … %" to null, AnilistCompare.summary(c))
     }
 }
 

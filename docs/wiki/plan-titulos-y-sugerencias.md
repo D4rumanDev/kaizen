@@ -5,10 +5,12 @@ tags:
   - kaizen
   - plan
   - ui
-updated: 2026-11-30
+updated: 2026-12-01
 ---
 
 # Plan: títulos que se desplazan y sugerencias de búsqueda
+
+**Estado a 1-dic-2026:** §1 (títulos que se desplazan) **hecho en la 6.3.2** (commit `56e8c77`; visto en la tableta, sin ver con mando en una tele). §2 (sugerencias en la búsqueda) **sin empezar**.
 
 Decidido el 30-nov-2026 tras comparar la interfaz de Kaizen con la de SmartTube (por los nombres de sus clases; sin leer su código). **Aceptado:** títulos que se desplazan y sugerencias en la búsqueda. **Descartado por el usuario:** búsqueda por voz, hora de fin e imagen en imagen (no aporta si no se pueden leer los subtítulos). Estado (30-nov): **§1 implementado y publicado en la 6.3.2** (`CardMarquee.kt`, `CardText`, `LocalCardFocused` publicado por `FocusCard`; el diseño real difiere del descrito abajo, que era el inicial). Visto en la tableta con una tarjeta seleccionada con el dedo; **falta verlo en una tele con mando**. §2 sin empezar.
 

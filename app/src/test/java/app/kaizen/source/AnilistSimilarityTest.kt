@@ -1,0 +1,56 @@
+package app.kaizen.source
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** `AnilistMatcher.similarity` es el mismo parecido sin los bonos y con tope 1; `score` (nivel, enlaces guardados, descarte) no cambia. */
+class AnilistSimilarityTest {
+    private fun candidate(vararg names: String, format: String? = "TV", year: Int? = null) =
+        AnilistMatcher.Candidate(1L, format, names.getOrNull(0), names.getOrNull(1), names.getOrNull(2), emptyList(), year)
+
+    @Test
+    fun `un nombre exacto vale 1,03 con los bonos de siempre y 1 sin ellos`() {
+        val c = candidate("Foo Bar")
+        val title = AnilistMatcher.normalize("Foo Bar")
+        assertEquals(1.03, AnilistMatcher.score(title, c), 1e-9)
+        assertEquals(1.0, AnilistMatcher.similarity(title, c), 1e-9)
+    }
+
+    @Test
+    fun `con el año y el formato que cuadran el emparejador llega a 1,09 y la similitud sigue en 1`() {
+        val c = candidate("Foo Bar", format = "MOVIE", year = 2020)
+        val title = AnilistMatcher.normalize("Foo Bar Movie 2020")
+        assertTrue(AnilistMatcher.score(title, c) > 1.03)
+        assertEquals(1.0, AnilistMatcher.similarity(title, c), 1e-9)
+    }
+
+    @Test
+    fun `la similitud nunca pasa de 1 ni de la puntuacion y lo que resta se queda`() {
+        val titles = listOf("Foo Bar", "Foo Bar 2nd Season", "Foo Bar Movie", "Fo Bar", "Otra Cosa Distinta", "Foo Bar 2019", "Foo Bar OVA", "")
+        val names = listOf("Foo Bar", "Foo Bar 2nd Season", "Foo Bar Final", "Foo Baz", "Otra Cosa")
+        for (t in titles) for (n in names) for (format in listOf("TV", "MOVIE", "OVA", "ONA", null)) for (year in listOf(null, 2019, 2020)) {
+            val c = candidate(n, format = format, year = year)
+            val title = AnilistMatcher.normalize(t)
+            val similarity = AnilistMatcher.similarity(title, c)
+            assertTrue("$t / $n $format $year → $similarity", similarity in 0.0..1.0)
+            assertTrue("$t / $n $format $year", similarity <= maxOf(AnilistMatcher.score(title, c), 0.0) + 1e-9)
+        }
+        // Una temporada distinta sigue restando: «2nd season» frente a la primera no llega a 1.
+        assertTrue(AnilistMatcher.similarity(AnilistMatcher.normalize("Foo Bar 2nd Season"), candidate("Foo Bar")) < 1.0)
+    }
+
+    @Test
+    fun `las penalizaciones del emparejador no cambian con los bonos activados`() {
+        // Una temporada distinta resta 0,25 (no hay bono): 1 − 0,25. Fijado con el comportamiento de antes del cambio (el diff solo añade el parámetro de los bonos).
+        assertEquals(0.75, AnilistMatcher.score(AnilistMatcher.normalize("Foo Bar 2nd Season"), candidate("Foo Bar")), 1e-9)
+        assertEquals(0.75, AnilistMatcher.similarity(AnilistMatcher.normalize("Foo Bar 2nd Season"), candidate("Foo Bar")), 1e-9)
+        // Un nombre que no se parece sigue bajo el umbral de descarte (0,1) con y sin bonos.
+        assertTrue(AnilistMatcher.score(AnilistMatcher.normalize("Otra Cosa Distinta"), candidate("Foo Bar")) < AnilistMatcher.DUDOSO_FROM)
+    }
+
+    @Test
+    fun `la version del emparejado no cambia`() {
+        assertEquals(3, AnilistMatcher.VERSION)
+    }
+}

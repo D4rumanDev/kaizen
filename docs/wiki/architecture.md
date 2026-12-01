@@ -5,7 +5,7 @@ tags:
   - architecture
   - modules
   - data-flow
-updated: 2026-11-19
+updated: 2026-12-01
 ---
 
 # Mapa Arquitectónico de Kaizen
@@ -64,7 +64,7 @@ Las uniones de series salen de que dos fichas compartan anime de AniList (más l
 ### C. Emparejado con AniList (`source`)
 
 - `AnilistMatcher` decide el anime de AniList de una ficha (nivel seguro, probable, dudoso o ninguno) comparando nombres, temporada, año y formato; una película, un OVA o un especial no se enlaza con una serie de TV. `AnilistSync` y `AnilistSyncRunner` lo ejecutan en segundo plano con el ritmo de AniList.
-- **Pruebas**: `LinkEvidence`/`AnilistCompare` comparan año, episodios, géneros, estado, estudio, formato e `idMal` de la web con los del anime; con pruebas a favor y ninguna en contra se aplica solo; si no, va a revisión (Configuración › Series › Propuestas con AniList, `AnilistReview`).
+- **Pruebas**: `LinkEvidence`/`AnilistCompare` comparan año, episodios, géneros, estado, estudio, formato e `idMal` de la web con los del anime (el parecido que se enseña en las dudas, `AnilistCompare.parecido`, empieza en 100 % y solo resta; ver [emparejado-anilist.md](emparejado-anilist.md)); con pruebas a favor y ninguna en contra se aplica solo; si no, va a revisión (Configuración › Series › Propuestas con AniList, `AnilistReview`).
 - **Datos**: `AnimeFicha` (lo de AniList) y `WebFicha` (lo que dice cada web, `WebFichaSchema`) viven en `catalog-db`. `FichaData` es el único lector tipado de ese JSON. `FichaFill` completa en segundo plano las fichas de las webs para aportar pruebas al emparejado.
 - **Semilla inicial (`AnilistSeed`)**: en una instalación limpia puede importar los enlaces automáticos firmados publicados por el repositorio satélite.
 - `Animeoteca` aporta el texto en español de la ficha.
@@ -135,7 +135,11 @@ Las uniones de series salen de que dos fichas compartan anime de AniList (más l
   - `KaizenBadge`: chapas «Novedad» (capítulo 1) y «Final» (último capítulo) en las tarjetas de capítulos.
   - `KaizenLegend`: leyendas visuales compartidas (`Legend`, `MatchLegend`, `LogLegend`).
   - `LoadState`: patrón `Loadable` (`Loading`, `Failed`, `Ready`) para pantallas reactivas.
-  - `TextEditDialog`: teclado en pantalla para editar URLs y textos con mando a distancia.
+  - `TextEditDialog`: teclado en pantalla para editar URLs y textos con mando a distancia; desde el 30-nov se apoya en `KaizenDialog`, y las pantallas completas (`ArrangeDialog`, `DebugLogDialog`, `SmbPickerDialog`, `VerifySourceDialog`) en el esqueleto común `KaizenScreenDialog` (`tv/ui/KaizenDialog.kt`).
+  - `KaizenSidebar` es el único menú lateral: la pantalla principal y la ficha (`FichaMenu`) lo comparten; `enabled` se aplica por entrada porque `focusProperties` no atraviesa un `focusGroup`. `SectionHeader` vive junto a `SectionTitle` en `components/KaizenSection.kt`.
+  - **Foco inicial y atrás de la pantalla principal** (`tv/ui/screens/LandingFocus.kt`): `initialFocus`, `panelCloseFocus` y `backAction` son funciones puras con prueba (`LandingFocusTest`).
+- **Tableta y dedo (6.3.0 a 6.3.2)**: `isTelevision` (`tv/ui/DeviceKind.kt`) separa la tele de la tableta; en tableta el menú lateral arranca cerrado y no se fuerza el foco. Los botones y menús de TV Material solo atienden al mando, así que `Modifier.touchClick` (`tv/ui/TouchClick.kt`) reconoce el toque en la pasada inicial y consume el «subir» para no duplicar. `TouchSelection.kt` hace que el primer toque en una tarjeta de capítulo la seleccione (marco, panel de datos, «Reproducir» y «Ficha») y el segundo reproduzca; en la tele OK sigue activando a la primera. `ChapterSwipe.kt` (reproductor): deslizar hacia arriba abre la lista de capítulos y hacia abajo la cierra. Los deslizamientos de borde (menú a la izquierda, panel de orden a la derecha) son funciones `@Composable` que devuelven el modificador (`edgeSwipes`, `touchClick`, `chapterSwipes`), sin `composed`.
+- **Títulos que se desplazan (`tv/ui/CardMarquee.kt`)**: con el foco quieto en una tarjeta, tras el mismo retardo que el panel de datos (`focusPanelDelay`), el título de una línea se desplaza (`CardText`; `LocalCardFocused` lo publica `FocusCard`). No hay movimiento con «Animaciones: desactivadas».
 
 ### H. Segundo plano y control (`jobscheduler`, `control`, `commons`)
 

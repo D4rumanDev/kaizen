@@ -257,9 +257,10 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
             Text("¿Es el mismo anime?  ·  ${index + 1} de $total", color = Color.White, fontSize = Text20, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Legend(MatchLegend)
         }
-        val overall = compared.overall
-        Text("Parecido con todos los datos: ${overall?.let { "%.0f".format(it * 100) } ?: "…"} %" + (titleScore?.let { " (título ${"%.0f".format(it.coerceAtLeast(0.0) * 100)} %)" } ?: "") +
-            ". Si dices que sí, la ficha usa los datos de AniList.", color = White70, fontSize = Text16)
+        // El parecido y lo que resta se calculan en un solo sitio (AnilistCompare.compare); aquí solo se escriben.
+        val (resemblance, breakdown) = AnilistCompare.summary(compared)
+        Text("$resemblance. Si dices que sí, la ficha usa los datos de AniList.", color = White70, fontSize = Text16)
+        breakdown?.let { Text(it, color = White70, fontSize = Text16, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             Cover(local?.covers.orEmpty(), Modifier.size(PreviewPosterWidth, PreviewPosterHeight).clip(PreviewPosterShape))
             // Filas apretadas: con el título en dos líneas, diez filas a 8 dp de separación no caben en el alto de la TV y los botones tapaban las últimas (Estado, Estudio, Géneros).

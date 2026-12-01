@@ -6,7 +6,7 @@ tags:
   - red
   - tls
   - dns
-updated: 2026-11-20
+updated: 2026-12-01
 ---
 
 # Red: DNS, TLS y proxy local
@@ -66,10 +66,12 @@ Los operadores bloquean por IP las direcciones de Cloudflare compartidas con web
 ## Cómo sale una petición a una fuente, paso a paso
 
 ```
- 0  HORA            ¿la fecha y hora de la tele son correctas?            [PROPUESTO]
+ 0  HORA            ¿la fecha y hora de la tele son correctas?            [HECHO: ClockCheck]
     │               Con la hora mal, todos los certificados fallan. Se compara con la
     │               cabecera Date de cualquier respuesta; si difiere >5 min: aviso
     ▼               «La hora de la tele está mal» y no se culpa a la fuente.
+                    (`ClockCheck`: una muestra por web, mediana, tolerancia de 5 min; anota
+                    también los certificados fuera de fecha.)
  1  CONEXIÓN        ¿hay red con salida? Wi-Fi / Ethernet / ninguna       [HECHO: NetworkState]
     │               Sin salida: «Sin Internet», no se mide ni se pausa nada.
     ▼               (Mostrar el tipo de red en la tarjeta Internet: propuesto.)
@@ -92,8 +94,11 @@ Los operadores bloquean por IP las direcciones de Cloudflare compartidas con web
  7  RESPUESTA       Cloudflare pide verificación → bypass (WebView)       [HECHO: bypass]
     │               HTTP 403/5xx seguidos → pausa de la fuente 2/5/10 min y 1 h
     ▼
- 8  ÚLTIMO RECURSO  si sigue bloqueada: túnel WARP «solo con bloqueo»     [HECHO, mejoras pendientes]
-    │
+ 8  ÚLTIMO RECURSO  si sigue bloqueada: túnel WARP «solo con bloqueo»     [HECHO]
+    │               Lleva todo internet menos la red local (`WarpRoutes`), usa el DNS de la
+    │               red, baja 5 min después de levantarse el bloqueo y «solo con bloqueo» solo
+    │               sube si la fuente bloqueada además falla. Limitar `AllowedIPs` a los rangos
+    │               de Cloudflare: pendiente de medir (ver pendientes).
     ▼
  9  PANEL FUENTES   por qué camino responde cada fuente (red, otra IP, relevo, WARP),
                     la causa del fallo y «Arreglar conexión» (una pulsación).
@@ -120,5 +125,5 @@ Desde el 20-nov-2026 no llega a direcciones privadas ([`PrivateAddress`](../../a
 - El relevo DNS no consulta registros AAAA: en una red solo IPv6 o con NAT64 no daría nada útil. Añadirlos tiene el riesgo de esperas largas con un IPv6 roto.
 - El filtro de direcciones privadas no cubre los prefijos que traducen IPv4 dentro de IPv6 (NAT64, `64:ff9b::/96`).
 - No hay fijación de certificados.
-- La clave privada de WARP (cuenta gratuita anónima) está en las preferencias de la app (`KaizenStore`), sin cifrar; la protegen el sandbox de Android y `allowBackup=false`.
+- La clave privada de WARP (cuenta gratuita anónima) se guarda cifrada con el Keystore de Android (desde el 29-nov; la clave antigua en claro se migra al primer uso); la protegen además el sandbox de Android y `allowBackup=false`. «Renovar la cuenta de WARP» crea una cuenta nueva.
 - Cleartext solo para `127.0.0.1`, `localhost`, `streamtape.com`, `tapecontent.net` y `mediafire.com` (`network_security.xml`).

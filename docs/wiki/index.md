@@ -6,7 +6,7 @@ tags:
   - memory
   - android-tv
   - kaizen
-updated: 2026-11-27
+updated: 2026-12-01
 ---
 
 # Base de conocimiento de Kaizen (`docs/wiki`)
@@ -25,7 +25,7 @@ Cómo está ordenada: la **guía** dice cómo es Kaizen y qué reglas sigue; la 
 - **[Mapa del código](../CODEBASE-MAP.md)**: dónde está cada cosa. Puntos de entrada, paquetes, ficheros clave, actividades, intents de ADB y receptores, herramientas y cómo comprobar un cambio.
 - **[Stack tecnológico](stack.md)**: versiones de Kotlin (`2.4.21`), Java (JDK 17 Adoptium), AGP (`9.4.1`) y KSP; variantes de compilación (tipo `tv` con ABI `arm64-v8a`); entorno de prueba en hardware real (tvbox).
 - **[Constitución de ingeniería](sdd/constitution.md)**: las reglas no negociables.
-- **[Uniones de series portables: propuesta](propuesta-uniones-portables.md) · [plan de actuación](plan-uniones-portables.md) · [especificación](sdd/specs/uniones-portables.md) · [plan técnico](sdd/plans/uniones-portables.md) · [análisis de consistencia](sdd/analysis/uniones-portables.md)**: por qué las uniones separadas vuelven y cómo evitarlo del todo (28-nov; especificación aprobada; análisis APROBADO (segunda pasada); implementado y auditado en el PC (28-nov, 6.3.0, sin instalar)).
+- **[Uniones de series portables: propuesta](propuesta-uniones-portables.md) · [plan de actuación](plan-uniones-portables.md) · [especificación](sdd/specs/uniones-portables.md) · [plan técnico](sdd/plans/uniones-portables.md) · [análisis de consistencia](sdd/analysis/uniones-portables.md)**: por qué las uniones separadas vuelven y cómo evitarlo del todo (28-nov; especificación aprobada; análisis APROBADO; implementado y auditado en el PC; instalado y migrado en la Shield y la BRAVIA el 29-nov con la 6.3.0; T022 a T025 aprobadas el 1-dic, con la verificación y la reinstalación de la BRAVIA aún parciales: ver [progreso](sdd/progress/uniones-portables.md)).
   - Estándares obligatorios de plataforma (Android TV / Leanback).
   - Canons de navegación por D-pad, rendimiento de arranque y ciclo de catálogo.
   - Guardas contra ANRs en volúmenes ampliados / disco lento (instalación obligatoria con `-f`).
@@ -41,7 +41,8 @@ Cómo está ordenada: la **guía** dice cómo es Kaizen y qué reglas sigue; la 
 
 ## 3. Operación: lo que se hace y lo que queda
 
-- **[Pendientes](pendientes.md)**: lo que queda por hacer, comprobar o decidir (tablas, menú, copias, repositorio).
+- **[Pendientes](pendientes.md)**: lo que queda por hacer, comprobar o decidir (uniones portables, comprobaciones en la tele, conexión con LaLiga, sugerencias de búsqueda).
+- **[Plan: títulos que se desplazan y sugerencias de búsqueda](plan-titulos-y-sugerencias.md)**: los títulos ya están (6.3.2); las sugerencias de búsqueda, sin empezar.
 - **[Instalar Kaizen en otro equipo](instalar-en-otro-equipo.md)**: guion paso a paso para instalar la release del APK.
 
 ## 4. Registro: la historia
