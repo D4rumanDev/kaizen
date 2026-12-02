@@ -29,7 +29,9 @@ import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -206,45 +208,83 @@ internal fun SourcesPage() {
     // Se recompone al cambiar las fuentes marcadas o las pausas.
     val changes by remember { KaizenSettings.sourceIdsFlow.combine(HostGate.down) { ids, down -> ids to down }.combine(HostGate.failureVersion) { pair, failures -> pair to failures } }
         .collectAsStateWithLifecycle(initialValue = null)
-    /** Última comprobación por fuente. */
-    val lastCheck = remember { mutableStateMapOf<String, HostGate.CheckResult>() }
     val bypass by BypassStatus.snapshot.collectAsStateWithLifecycle()
     // El estado de la red se ve al instante: sin esperar a ninguna medición.
     val network by NetworkState.mode.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val state = remember { ConnectionPanelState(context) }
+    val blocked = state.blocked
+    val warp = state.warp
 
-    // Los datos de cada paso de la ruta (ver [buildSteps]): se leen fuera del hilo principal al abrir y cada pocos segundos.
-    var blocked by remember { mutableStateOf<Set<String>?>(null) }
-    var warp by remember { mutableStateOf<WarpTunnel.Snapshot?>(null) }
-    var watching by remember { mutableStateOf(LaLigaBlock.isWatching()) }
-    var transport by remember { mutableStateOf<String?>(null) }
-    var clockStatus by remember { mutableStateOf(ClockCheck.Status(ClockCheck.State.UNKNOWN)) }
-    var dnsFailing by remember { mutableStateOf<List<String>?>(null) }
+    LaunchedEffect(Unit) { state.readBlocked() }
+    LaunchedEffect(Unit) { state.refreshWhileOpen() }
+    // Sin conexión no se mide nada; al volver la red se mide (la clave cambia y se relanza).
+    LaunchedEffect(network == NetworkState.Mode.ONLINE) { state.probeSources(online = network == NetworkState.Mode.ONLINE) }
+
+    CardGrid {
+        // Leer el valor aquí suscribe la rejilla: se rehace al cambiar las fuentes marcadas o las pausas.
+        changes
+        val selected = AnimeSources.selected
+        val all = AnimeSources.all
+        val blockedSources = selected.filter { blocked != null && it.host in blocked.orEmpty() }
+        val summary = summarize(
+            buildSteps(ChainInput(state.clockStatus, network, state.transport, state.dnsFailing, blocked, state.watching, blockedSources.count { state.lastCheck[it.id]?.ok == true }, blockedSources.count { state.lastCheck[it.id] != null }, bypass, warp)),
+            state.transport
+        )
+
+        // La conexión: una línea cuando todo va bien; si no, solo lo que falla y un botón. El detalle paso a paso queda en el registro y por ADB; el modo de WARP, en Configuración.
+        fullWidth { SectionTitle("Conexión", trailing = if (summary.hasProblems || state.fixing) { { KaizenButton(if (state.fixing) "Arreglando…" else "Arreglar conexión", state::fix) } } else null) }
+        fullWidth { Text(if (state.fixing) "Arreglando la conexión…" else summary.headline, color = Color.White, fontSize = Text16, fontWeight = FontWeight.Bold) }
+        summary.problems.forEach { (step, line) -> fullWidth { ProblemLine(step.health, line) } }
+        // Todas las fuentes. Pulsar una la activa o la desactiva (como en los botones del reproductor); siempre queda al menos una.
+        fullWidth { SectionTitle("Fuentes") }
+        items(all.size, key = { all[it].id }, contentType = { "source" }) { index ->
+            val source = all[index]
+            val active = source in selected
+            val pausedUntil = HostGate.downUntil(source.host)
+            val result = state.lastCheck[source.id]
+            val failure = HostGate.recentFailure(source.host)
+            val status = sourceState(active, pausedUntil, result, failure, state.probing, { timeFormat.format(Date(it)) }, blocked.orEmpty().contains(source.host), network, ConnectionDoctor.routeOf(source.host, warp?.up == true))
+            IconTextCard(if (status.text.isEmpty()) source.name else "${source.name}\n${status.text}", { setSourceActive(source.id, !active) },
+                background = if (active) ActiveCard else InactiveCard, contentColor = if (active) Color.White else InactiveContent) {
+                SourceLogo(source, size = 40.dp, disabled = !active, health = status.health)
+            }
+        }
+    }
+}
+
+/**
+ * El estado de «Fuentes» y lo que hace con él: la última comprobación de cada fuente, los datos de cada paso de la ruta (ver [buildSteps]) y «Arreglar conexión».
+ * Vive fuera de la función de la pantalla para que esta solo dibuje; los campos son estado de Compose y la pantalla se recompone al cambiar.
+ */
+@Stable
+private class ConnectionPanelState(private val context: Context) {
+    /** Última comprobación por fuente. */
+    val lastCheck = mutableStateMapOf<String, HostGate.CheckResult>()
+    var blocked by mutableStateOf<Set<String>?>(null)
+    var warp by mutableStateOf<WarpTunnel.Snapshot?>(null)
+    var watching by mutableStateOf(LaLigaBlock.isWatching())
+    var transport by mutableStateOf<String?>(null)
+    var clockStatus by mutableStateOf(ClockCheck.Status(ClockCheck.State.UNKNOWN))
+    var dnsFailing by mutableStateOf<List<String>?>(null)
     /** «Arreglar conexión» en marcha: mientras tanto otra pulsación se ignora. */
-    var fixing by remember { mutableStateOf(false) }
-    // Mientras dura la primera medición de las fuentes las tarjetas no ponen texto, solo el círculo vacío (antes ponían «Activa» y a los segundos cambiaban).
-    var probing by remember { mutableStateOf(true) }
+    var fixing by mutableStateOf(false)
+    /** Mientras dura la primera medición de las fuentes las tarjetas no ponen texto, solo el círculo vacío (antes ponían «Activa» y a los segundos cambiaban). */
+    var probing by mutableStateOf(true)
 
     // Los bloqueos y la reparación miran las fuentes activas (las que el usuario usa): una desactivada y bloqueada no debe parar la ruta ni salir en rojo.
     suspend fun readBlocked(force: Boolean = false) { blocked = runCatchingCoop { LaLigaBlock.blockedHostsOrNull(AnimeSources.selected.map { it.host }, force) }.getOrNull() }
-    suspend fun readWarp() { warp = withContext(Dispatchers.IO) { runCatching { WarpTunnel.snapshot(context) }.getOrNull() } }
+    private suspend fun readWarp() { warp = withContext(Dispatchers.IO) { runCatching { WarpTunnel.snapshot(context) }.getOrNull() } }
+    private suspend fun checkDns() { dnsFailing = withContext(Dispatchers.IO) { DnsCheck.failing(AnimeSources.selected.map { it.host }) } }
+
     /** Reintentar la red: borra las pruebas de «sin Internet» y hace una sonda real, para que el estado salga de lo que responde y no solo de borrar. */
-    suspend fun retryNetwork() {
+    private suspend fun retryNetwork() {
         NetworkState.retry()
         AnimeSources.selected.firstOrNull()?.let { source -> withContext(Dispatchers.IO) { runCatchingCoop { HostGate.probe("https://${source.host}/") } } }
     }
-    suspend fun checkDns() { dnsFailing = withContext(Dispatchers.IO) { DnsCheck.failing(AnimeSources.selected.map { it.host }) } }
 
-    /** «Arreglar conexión»: enciende el desvío de IP, relee los bloqueos, comprueba todas las fuentes y, si alguna sigue bloqueada, prepara el túnel. */
-    suspend fun repair() {
-        val report = ConnectionDoctor.repair(AnimeSources.selected.map { it.host })
-        AnimeSources.selected.forEach { source -> report.results[source.host]?.let { lastCheck[source.id] = it } }
-        readBlocked(); readWarp()
-        KaizenToast.toastLong(report.summary())
-    }
-
-    LaunchedEffect(Unit) { readBlocked() }
-    LaunchedEffect(Unit) {
+    /** Los datos de cada paso de la ruta se leen fuera del hilo principal al abrir y cada pocos segundos, mientras la pantalla está abierta. */
+    suspend fun refreshWhileOpen() {
         while (true) {
             readWarp()
             watching = LaLigaBlock.isWatching()
@@ -253,9 +293,10 @@ internal fun SourcesPage() {
             delay(WARP_REFRESH)
         }
     }
-    // Sin conexión no se mide nada; al volver la red se mide (la clave cambia y se relanza).
-    LaunchedEffect(network == NetworkState.Mode.ONLINE) {
-        if (network != NetworkState.Mode.ONLINE) { probing = false; return@LaunchedEffect }
+
+    /** La primera medición de todas las fuentes activas (sin conexión no se mide nada) y la de los nombres que no se resuelven. */
+    suspend fun probeSources(online: Boolean) {
+        if (!online) { probing = false; return }
         probing = true
         try {
             val results = withContext(Dispatchers.IO) {
@@ -266,6 +307,14 @@ internal fun SourcesPage() {
             probing = false
         }
         checkDns()
+    }
+
+    /** «Arreglar conexión»: enciende el desvío de IP, relee los bloqueos, comprueba todas las fuentes y, si alguna sigue bloqueada, prepara el túnel. */
+    private suspend fun repair() {
+        val report = ConnectionDoctor.repair(AnimeSources.selected.map { it.host })
+        AnimeSources.selected.forEach { source -> report.results[source.host]?.let { lastCheck[source.id] = it } }
+        readBlocked(); readWarp()
+        KaizenToast.toastLong(report.summary())
     }
 
     /**
@@ -292,37 +341,6 @@ internal fun SourcesPage() {
                 logError(e)
             } finally {
                 fixing = false
-            }
-        }
-    }
-
-    CardGrid {
-        // Leer el valor aquí suscribe la rejilla: se rehace al cambiar las fuentes marcadas o las pausas.
-        changes
-        val selected = AnimeSources.selected
-        val all = AnimeSources.all
-        val blockedSources = selected.filter { blocked != null && it.host in blocked.orEmpty() }
-        val summary = summarize(
-            buildSteps(ChainInput(clockStatus, network, transport, dnsFailing, blocked, watching, blockedSources.count { lastCheck[it.id]?.ok == true }, blockedSources.count { lastCheck[it.id] != null }, bypass, warp)),
-            transport
-        )
-
-        // La conexión: una línea cuando todo va bien; si no, solo lo que falla y un botón. El detalle paso a paso queda en el registro y por ADB; el modo de WARP, en Configuración.
-        fullWidth { SectionTitle("Conexión", trailing = if (summary.hasProblems || fixing) { { KaizenButton(if (fixing) "Arreglando…" else "Arreglar conexión", ::fix, Modifier.size(280.dp, 48.dp)) } } else null) }
-        fullWidth { Text(if (fixing) "Arreglando la conexión…" else summary.headline, color = Color.White, fontSize = Text16, fontWeight = FontWeight.Bold) }
-        summary.problems.forEach { (step, line) -> fullWidth { ProblemLine(step.health, line) } }
-        // Todas las fuentes. Pulsar una la activa o la desactiva (como en los botones del reproductor); siempre queda al menos una.
-        fullWidth { SectionTitle("Fuentes") }
-        items(all.size, key = { all[it].id }, contentType = { "source" }) { index ->
-            val source = all[index]
-            val active = source in selected
-            val pausedUntil = HostGate.downUntil(source.host)
-            val result = lastCheck[source.id]
-            val failure = HostGate.recentFailure(source.host)
-            val state = sourceState(active, pausedUntil, result, failure, probing, { timeFormat.format(Date(it)) }, blocked.orEmpty().contains(source.host), network, ConnectionDoctor.routeOf(source.host, warp?.up == true))
-            IconTextCard(if (state.text.isEmpty()) source.name else "${source.name}\n${state.text}", { setSourceActive(source.id, !active) },
-                background = if (active) ActiveCard else InactiveCard, contentColor = if (active) Color.White else InactiveContent) {
-                SourceLogo(source, size = 40.dp, disabled = !active, health = state.health)
             }
         }
     }

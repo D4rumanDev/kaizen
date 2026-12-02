@@ -224,11 +224,13 @@ object WarpTunnel {
         val listed = if (mode == WarpMode.ON_BLOCK) LaLigaBlock.blockedHosts(AnimeSources.selected.map { it.host }) else emptyList()
         val unrescued = listed.filter { HostGate.isDown(it) || HostGate.recentFailure(it) != null }
         // Con el túnel subido el propio túnel hace que los fallos desaparezcan: mientras la lista siga diciendo que están bloqueadas no se baja (si no, subiría y bajaría todo el partido).
-        val blocked = unrescued.isNotEmpty() || (listed.isNotEmpty() && isUp())
+        // También cuenta un fallo de vídeo o de carátulas por una IP de la lista ([LaLigaBlock.noteFailure]): las fuentes pueden responder por el desvío mientras lo demás no.
+        val failingElsewhere = mode == WarpMode.ON_BLOCK && LaLigaBlock.failedRecently()
+        val blocked = unrescued.isNotEmpty() || failingElsewhere || (listed.isNotEmpty() && isUp())
         val now = System.currentTimeMillis()
         if (blocked) clearSince = 0L else if (clearSince == 0L) clearSince = now
         when (WarpPolicy.decide(mode, blocked, isUp(), clearSince, now)) {
-            WarpAction.START -> start(if (mode == WarpMode.ALWAYS) "modo siempre" else "bloqueadas sin respuesta: ${unrescued.joinToString()}")
+            WarpAction.START -> start(if (mode == WarpMode.ALWAYS) "modo siempre" else if (unrescued.isEmpty()) "fallos de vídeo o carátulas por IP bloqueada" else "bloqueadas sin respuesta: ${unrescued.joinToString()}")
             WarpAction.STOP -> { stop(if (mode == WarpMode.OFF) "modo apagado" else "sin bloqueo desde hace ${WarpPolicy.KEEP_AFTER_CLEAR.inWholeMinutes} min"); null }
             WarpAction.NONE -> null
         }

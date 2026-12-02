@@ -44,6 +44,7 @@ object KaizenStore {
         Entry("kaizen_taste", Scope.CACHE, "Gustos aprendidos para recomendar (se recalculan)"),
         Entry("kaizen_servers", Scope.STATE, "Servidor recordado de cada serie"),
         Entry("kaizen_connection_stats", Scope.STATE, "Intentos de conexión de las estadísticas"),
+        Entry("kaizen_laliga", Scope.CACHE, "Última lista de IP bloqueadas por LaLiga (hayahora) y las IP de Cloudflare vistas (alternativas del desvío): valen unas horas tras reiniciar la app"),
         Entry("kaizen_cleanup", Scope.CACHE, "Fichero antiguo de una versión anterior: ya no lo usa ningún código"),
         Entry("WebViewChromiumPrefs", Scope.LIBRARY, "Lo crea el WebView de Android"),
         Entry("AwOriginVisitLoggerPrefs", Scope.LIBRARY, "Lo crea el WebView de Android"),

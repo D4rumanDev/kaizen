@@ -3,6 +3,7 @@ package app.kaizen.commons
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 
 /**
@@ -24,8 +25,11 @@ object BlockDetour {
     /** Tras un fallo de conexión, cuánto se mantiene la desviación forzada de ese nombre. */
     private val FORCED = 2.minutes
 
-    /** Una IP vista hace más que esto deja de ofrecerse como alternativa. */
-    private val POOL_TTL = 30.minutes
+    /**
+     * Una IP vista hace más que esto deja de ofrecerse como alternativa. Las IP de Cloudflare cambian poco y el conjunto se guarda en disco al verlas: con 30 minutos y solo en
+     * memoria, al reiniciar durante un partido no había alternativas y la web bloqueada fallaba (visto en la Shield el 2-dic, 15 s después de instalar).
+     */
+    private val POOL_TTL = 6.hours
 
     /** Una IP sustituta que no sirvió no se vuelve a ofrecer en este tiempo. */
     private val BAD = 10.minutes
@@ -75,6 +79,15 @@ object BlockDetour {
 
     fun isForced(host: String): Boolean = (forced[host] ?: 0L) > clock()
 
+    /** Si [ip] es una de las IP alternativas con las que se conecta ahora a [host] (el fallo de una de ellas dice algo de las alternativas; el de otra IP, no). */
+    internal fun usesAlternative(host: String, ip: String): Boolean = used[host]?.ips?.any { it.hostAddress == ip } == true
+
+    /** Si el desvío puede actuar ahora: el ajuste encendido y la validación TLS estricta. */
+    fun isOn(): Boolean = enabled() && !permissive()
+
+    /** Cuántas IP alternativas libres hay ahora para [host] cuyas IP de la red son [ips] (solo lee; para el registro de bloqueos). */
+    internal fun freeAlternatives(host: String, ips: List<InetAddress>): Int = candidates(host, ips, blocked()).size
+
     /** ¿Se está conectando a [host] por una IP alternativa ahora? Para «Fuentes». */
     fun isDetoured(host: String): Boolean = used[host]?.let { clock() - it.at < SHOWN.inWholeMilliseconds } == true
 
@@ -85,20 +98,52 @@ object BlockDetour {
     }
 
     internal fun reset() {
-        pool.clear(); bad.clear(); used.clear(); forced.clear()
+        pool.clear(); bad.clear(); used.clear(); forced.clear(); restored = true; lastSave = 0L
+        load = { KaizenStore.prefs("kaizen_laliga").getString("pool", null) }; store = { KaizenStore.prefs("kaizen_laliga").edit().putString("pool", it).apply() }
         enabled = { KaizenSettings.detourBlocks }; permissive = { TlsPolicy.isPermissive }; blocked = LaLigaBlock::cachedBlocked; clock = System::currentTimeMillis
     }
 
     private fun isCloudflare(ips: List<InetAddress>): Boolean = ips.filterIsInstance<Inet4Address>().let { v4 -> v4.isNotEmpty() && v4.all(CloudflareRanges::contains) }
 
     private fun learn(ips: List<InetAddress>, list: Set<String>?) {
+        restoreOnce()
         val now = clock()
-        ips.filterIsInstance<Inet4Address>().filter { list == null || it.hostAddress.orEmpty() !in list }.forEach { pool[it.hostAddress.orEmpty()] = now }
+        var added = false
+        ips.filterIsInstance<Inet4Address>().filter { list == null || it.hostAddress.orEmpty() !in list }.forEach { if (pool.put(it.hostAddress.orEmpty(), now) == null) added = true }
         if (pool.size > MAX_POOL) pool.entries.sortedBy { it.value }.take(pool.size - MAX_POOL).forEach { pool.remove(it.key) }
+        // Una IP nueva se guarda al momento; una ya conocida solo refresca su marca de tiempo, y esa también hay que guardarla (cada [SAVE_EVERY] como mucho): si no, tras un día
+        // viendo las mismas IP la guardada tendría la hora de la primera vez, caducaría al reiniciar y volvería a no haber alternativas.
+        if (added || now - lastSave >= SAVE_EVERY.inWholeMilliseconds) save(now)
+    }
+
+    /** Lo guardado de otras sesiones se lee una vez, antes de la primera consulta; sin Android (las pruebas) no hay nada que leer. */
+    @Volatile private var restored = false
+    private fun restoreOnce() {
+        if (restored) return
+        restored = true
+        runCatching { load()?.let(::decodePool)?.forEach { (ip, at) -> pool.merge(ip, at) { a, b -> maxOf(a, b) } } }
+    }
+
+    /** Cómo se guarda el conjunto (texto `ip:marca,ip:marca`): sustituible en las pruebas, que no tienen Android. */
+    @Volatile internal var load: () -> String? = { KaizenStore.prefs("kaizen_laliga").getString("pool", null) }
+    @Volatile internal var store: (String) -> Unit = { KaizenStore.prefs("kaizen_laliga").edit().putString("pool", it).apply() }
+    @Volatile private var lastSave = 0L
+    private val SAVE_EVERY = 10.minutes
+
+    internal fun encodePool(pool: Map<String, Long>): String = pool.entries.joinToString(",") { "${it.key}:${it.value}" }
+
+    /** Lo leído tolera basura: lo que no sea `ip:número` se ignora. */
+    internal fun decodePool(text: String): Map<String, Long> =
+        text.split(',').mapNotNull { it.split(':').takeIf { p -> p.size == 2 }?.let { p -> p[1].toLongOrNull()?.let { at -> p[0] to at } } }.toMap()
+
+    private fun save(now: Long) {
+        lastSave = now
+        runCatching { store(encodePool(pool)) }
     }
 
     /** Hasta [CANDIDATES] IP de Cloudflare vistas hace poco que no sean de [exclude], ni estén bloqueadas ni descartadas, con el nombre de [host] puesto. */
     private fun candidates(host: String, exclude: List<InetAddress>, list: Set<String>?): List<InetAddress> {
+        restoreOnce()
         val now = clock()
         val skip = exclude.mapTo(HashSet()) { it.hostAddress }
         return pool.entries.filter { now - it.value < POOL_TTL.inWholeMilliseconds }.sortedByDescending { it.value }.map { it.key }

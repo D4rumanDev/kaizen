@@ -862,6 +862,8 @@ class JsoupGatedTest {
         HostGate.onDown = {}
         HostGate.isNetworkUp = { true }
         HostGate.clock = System::currentTimeMillis
+        // Las peticiones salen por el cliente de la app (JsoupBridge); sin Android, uno de OkHttp sin más.
+        JsoupBridge.clientOverride = okhttp3.OkHttpClient()
         hits = 0
         server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             reply("/ok", 200, "<html><body><p>hola</p></body></html>")
@@ -869,12 +871,25 @@ class JsoupGatedTest {
             reply("/block", 403, "bloqueado")
             reply("/cf", 403, "<html><title>Just a moment...</title></html>", "cf-mitigated" to "challenge")
             reply("/down", 502, "caido")
+            // Solo comprime si el cliente pide gzip, como los servidores de verdad.
+            createContext("/gz") { exchange ->
+                val bytes = "<html><body><p>comprimida</p></body></html>".toByteArray()
+                val gzip = exchange.requestHeaders.getFirst("Accept-Encoding").orEmpty().contains("gzip")
+                val body = if (gzip) java.io.ByteArrayOutputStream().also { out -> java.util.zip.GZIPOutputStream(out).use { it.write(bytes) } }.toByteArray() else bytes
+                exchange.responseHeaders.add("Content-Type", "text/html; charset=utf-8")
+                if (gzip) exchange.responseHeaders.add("Content-Encoding", "gzip")
+                exchange.sendResponseHeaders(200, body.size.toLong())
+                exchange.responseBody.use { it.write(body) }
+            }
             start()
         }
     }
 
     @After
-    fun tearDown() = server.stop(0)
+    fun tearDown() {
+        JsoupBridge.clientOverride = null
+        server.stop(0)
+    }
 
     private fun HttpServer.reply(path: String, code: Int, body: String, vararg headers: Pair<String, String>) {
         createContext(path) { exchange ->
@@ -885,6 +900,13 @@ class JsoupGatedTest {
             exchange.sendResponseHeaders(code, bytes.size.toLong())
             exchange.responseBody.use { it.write(bytes) }
         }
+    }
+
+    @Test
+    fun `una pagina gzip llega descomprimida aunque Jsoup pida gzip a mano`() {
+        // Con `Accept-Encoding` reenviado tal cual, OkHttp no descomprime y la página llegaba como bytes binarios.
+        assertEquals("comprimida", Jsoup.connect("$base/gz").header("Accept-Encoding", "gzip").getGated().select("p").text())
+        assertEquals("comprimida", Jsoup.connect("$base/gz").getGated().select("p").text())
     }
 
     @Test
@@ -928,17 +950,17 @@ class JsoupGatedTest {
     @Test
     fun `executeGated devuelve la respuesta sea cual sea y cuenta los bloqueos`() {
         val first = Jsoup.connect("$base/block").executeGated()
-        assertEquals(403, first.statusCode())
+        assertEquals(403, first.statusCode)
         assertTrue(!HostGate.isDown(host))
-        assertEquals(403, Jsoup.connect("$base/block").executeGated().statusCode())
+        assertEquals(403, Jsoup.connect("$base/block").executeGated().statusCode)
         assertTrue(HostGate.isDown(host))
         assertTrue(runCatching { Jsoup.connect("$base/ok").executeGated() }.exceptionOrNull() is HostGate.HostDownException)
     }
 
     @Test
     fun `executeGated no cuenta un 404 ni la verificacion de Cloudflare`() {
-        repeat(3) { assertEquals(404, Jsoup.connect("$base/missing").executeGated().statusCode()) }
-        repeat(3) { assertEquals(403, Jsoup.connect("$base/cf").executeGated().statusCode()) }
+        repeat(3) { assertEquals(404, Jsoup.connect("$base/missing").executeGated().statusCode) }
+        repeat(3) { assertEquals(403, Jsoup.connect("$base/cf").executeGated().statusCode) }
         assertTrue(!HostGate.isDown(host))
     }
 

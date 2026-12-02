@@ -63,6 +63,25 @@ object AppHttpClient {
     /** Sin caché: para vídeo (el proxy) y descargas grandes. */
     fun streaming(): OkHttpClient = base
 
+    /**
+     * Sin caché y **resolviendo con [FallbackDns]**: el DNS de la red con el desvío de IP de Cloudflare ([BlockDetour]) cuando un operador bloquea las IP de una web (los partidos de
+     * LaLiga). Es el cliente de todo lo que no son fuentes y sale a internet: vídeo del reproductor ([video]), carátulas y proxy local. Quien lo use añade [DetourRetry] **después** de
+     * sus propios interceptores (HostGate), para que el reintento cuente como una sola petición.
+     */
+    fun routed(): OkHttpClient = routedLazy.value
+    private val routedLazy = lazy { base.newBuilder().dns(FallbackDns).build() }
+
+    /**
+     * El cliente con validación TLS **siempre estricta** ([strict]) que también rodea los bloqueos: DNS de la app y reintento por otro camino. Para lo que no son fuentes ni vídeo
+     * y no admite validación permisiva (AniList, AniSkip, las actualizaciones de la app). Quien lo use ajusta sus tiempos con `newBuilder()`.
+     */
+    fun strictRouted(): OkHttpClient = strictRoutedLazy.value
+    private val strictRoutedLazy = lazy { strict().newBuilder().dns(FallbackDns).addInterceptor(DetourRetry).build() }
+
+    /** El cliente del reproductor interno: [routed] con el reintento por otro camino (el reproductor ya pasa por HostGate en su propia capa). */
+    fun video(): OkHttpClient = videoLazy.value
+    private val videoLazy = lazy { routed().newBuilder().addInterceptor(DetourRetry).build() }
+
     /** Cancela las peticiones en curso y cierra las conexiones abiertas (comparten dispatcher y pool). */
     fun shutdown() {
         if (!baseLazy.isInitialized()) return

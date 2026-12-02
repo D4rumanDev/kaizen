@@ -29,7 +29,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
@@ -376,7 +375,9 @@ class PlaybackController(private val activity: TVPlayer) {
 
     private fun mediaSourceFor(uri: Uri, headers: Map<String, String>?): androidx.media3.exoplayer.source.MediaSource {
         // Con HostGate: un servidor que bloquea o cae seguido se pausa también para el vídeo, y el reproductor propone otro.
-        val httpFactory = HostGateDataSource.Factory(DefaultHttpDataSource.Factory().apply {
+        // OkHttp con el DNS de la app y el reintento por otro camino ([AppHttpClient.video]): con un bloqueo de LaLiga el vídeo sale por una IP de Cloudflare que no lo esté. Antes iba por
+        // HttpURLConnection con el DNS del sistema y fallaba con las IP bloqueadas aunque las fuentes respondieran.
+        val httpFactory = HostGateDataSource.Factory(androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(app.kaizen.commons.AppHttpClient.video()).apply {
             setUserAgent(headers?.get("User-Agent") ?: app.kaizen.commons.UserAgent.current())
             setDefaultRequestProperties(headers ?: emptyMap())
         })

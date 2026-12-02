@@ -91,7 +91,7 @@ object ConnectionStats {
     /** Las causas que pueden salir de un intento de conexión con una fuente o un servidor (lo que cuentan las pestañas de Conexión); el resto son del reproductor y de la app. */
     val CONNECTION_CAUSES: List<Cause> = listOf(
         Cause.DNS, Cause.TIMEOUT, Cause.CONNECTION, Cause.TLS, Cause.BLOCKED, Cause.NOT_FOUND, Cause.REJECTED,
-        Cause.SERVER_ERROR, Cause.EXTRACTOR, Cause.NO_VIDEO, Cause.OTHER
+        Cause.SERVER_ERROR, Cause.EXTRACTOR, Cause.NO_VIDEO, Cause.LALIGA, Cause.OTHER
     )
 
     /** De quién es un fallo y con qué cifras se dice: [evidence] enseña la historia del servidor y de la fuente. */
@@ -175,10 +175,13 @@ object ConnectionStats {
         // Sin red no es que la fuente o el servidor fallen: no se les carga el fallo (ensuciaría su porcentaje).
         // Sin red, sin salida o en modo sin conexión no es culpa de la fuente ni del servidor: no cuenta.
         if (!ok && (cause == Cause.NO_NETWORK || cause == Cause.NO_INTERNET || cause == Cause.OFFLINE)) return
+        // Un bloqueo de LaLiga lo causa el operador, no la fuente ni el servidor: se anota la incidencia (E23, para saber cuántas) pero no suma a su porcentaje de fallos, que
+        // ordena los servidores y las fuentes (si no, un partido los hundiría tres días).
+        val byOperator = !ok && cause == Cause.LALIGA
         runCatching {
             synchronized(this) {
                 val today = dayOf(clock())
-                write("${kind.code}$SEP$today$SEP$name", today) { saved ->
+                if (!byOperator) write("${kind.code}$SEP$today$SEP$name", today) { saved ->
                     val (good, bad) = parse(saved)
                     if (ok) "${good + 1};$bad" else "$good;${bad + 1}"
                 }

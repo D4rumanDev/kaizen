@@ -15,6 +15,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -87,6 +88,9 @@ internal fun FocusCard(
     val selected = TouchSelection.current === token
     DisposableEffect(token) { onDispose { if (TouchSelection.current === token) TouchSelection.current = null } }
     val lit = focused || selected
+    // Pulsada (OK del mando o dedo): se hunde y se pinta de azul un momento, para distinguirlo del foco, que se ve igual de continuo.
+    val press = remember { MutableInteractionSource() }
+    val pressed = press.rememberShowPressed()
     // El ajuste se lee en cada cambio de foco, no una sola vez al crear la tarjeta: con la ventana de Configuración abierta las tarjetas de detrás siguen creadas y conservaban el zoom aunque se apagara.
     val scale by animateFloatAsState(if (lit && KaizenSettings.focusZoom) 1.06f else 1f, animationSpec = Motion.spec(150), label = "focusScale")
     val click = { if (tapAction(television, onFicha != null, selected) == TapAction.SELECT) TouchSelection.current = token else onClick() }
@@ -96,11 +100,12 @@ internal fun FocusCard(
             scaleX = scale
             scaleY = scale
         }
+        .pressedScale(pressed)
         .onFocusChanged { focused = it.isFocused; onFocusChange?.invoke(it.isFocused); if (it.isFocused) onCardFocus() }
         .shadow(if (lit) 8.dp else 0.dp, CardShape, clip = false)
         .clip(CardShape)
-        .background(if (lit) CardColorFocused else background)
-        .then(if (lit) Modifier.border(BorderStroke(3.dp, AccentLight), CardShape) else Modifier)
+        .background(if (pressed) Accent else if (lit) CardColorFocused else background)
+        .then(if (pressed) Modifier.border(BorderStroke(3.dp, Color.White), CardShape) else if (lit) Modifier.border(BorderStroke(3.dp, AccentLight), CardShape) else Modifier)
         // El contenido queda dentro del borde del foco: ni la imagen ni el texto quedan bajo la línea azul.
         .padding(CardInset)
         // La tecla Menú del mando abre el menú de la tarjeta sin tener que mantener OK pulsado.
@@ -112,7 +117,7 @@ internal fun FocusCard(
                 false
             }
         }
-        .combinedClickable(onClick = click, onLongClick = onLongClick)
+        .combinedClickable(interactionSource = press, indication = null, onClick = click, onLongClick = onLongClick)
     // Los textos de dentro (títulos que se desplazan, panel de datos) leen el foco de la tarjeta de aquí, sin recomponer el resto del contenido.
     val body: @Composable ColumnScope.() -> Unit = { CompositionLocalProvider(LocalCardFocused provides lit) { content() } }
     if (onFicha != null) {

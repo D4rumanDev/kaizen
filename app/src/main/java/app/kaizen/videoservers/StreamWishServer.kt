@@ -29,7 +29,7 @@ class StreamWishServer(context: Context, baseLink: String) : Server(context, bas
                 jsoupCookies(option.url)
                     .ignoreContentType(true)
                     .ignoreHttpErrors(true)
-                    .executeGated().let { it.statusCode() in (200..299) && it.body().startsWith("#") }
+                    .executeGated().let { it.statusCode in (200..299) && it.body().startsWith("#") }
             }
             if (selected == null) continue
             return VideoServer(name, selected)

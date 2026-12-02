@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.Alignment
 import app.kaizen.tv.ui.components.Legend
 import app.kaizen.tv.ui.components.LogLegend
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -26,6 +25,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,48 +74,18 @@ private val StripedRow = Color(0x14FFFFFF)
  */
 @Composable
 internal fun DebugLogDialog(onDismiss: () -> Unit) {
-    var lines by remember { mutableStateOf<List<LogLine>>(emptyList()) }
-    var loaded by remember { mutableStateOf(false) }
-    var session by remember { mutableStateOf(AppErrors.sessionLine()) }
-    var health by remember { mutableStateOf<DebugLog.Health?>(null) }
-    var healthText by remember { mutableStateOf("") }
     val last = remember { FocusRequester() }
     val state = rememberLazyListState()
+    val feed = remember { DebugLogFeed(state, last) }
+    val lines = feed.lines
+    val loaded = feed.loaded
+    val session = feed.session
+    val health = feed.health
+    val healthText = feed.healthText
     // La fila enfocada: su texto completo se lee en el panel del pie (en la tabla cada anotación ocupa una línea).
     var selected by remember { mutableStateOf<LogLine?>(null) }
 
-    LaunchedEffect(Unit) {
-        var stamp: Triple<Long, Long, Int>? = null
-        while (true) {
-            // Solo se vuelve a leer y analizar si el fichero cambió (hora de modificación y tamaño) o si hay líneas esperando en memoria porque el disco falla.
-            val current = withContext(Dispatchers.IO) {
-                val waiting = DebugLog.health().waiting
-                runCatching { DebugLog.file.let { Triple(it.lastModified(), it.length(), waiting) } }.getOrElse { Triple(0L, 0L, waiting) }
-            }
-            if (!loaded || current != stamp) {
-                stamp = current
-                val fresh = withContext(Dispatchers.IO) { entryLines(DebugLog.parse(DebugLog.read())).filter { it.kind != LogLine.Kind.DETAIL } }
-                val following = !loaded || state.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= lines.lastIndex } ?: true
-                val firstLoad = !loaded
-                lines = fresh
-                loaded = true
-                if (following && fresh.isNotEmpty()) {
-                    // Al final del todo, con la última fila entera a la vista: se espera a que la lista componga las filas nuevas (con `scrollToItem` justo después de cambiar
-                    // las líneas quedaba una fila corta y la última se escondía tras el panel del pie) y se baja hasta donde llegue.
-                    withFrameNanos { }
-                    withFrameNanos { }
-                    runCatching { state.scrollToItem(fresh.lastIndex); state.scrollBy(SCROLL_TO_END) }
-                }
-                if (firstLoad && fresh.isNotEmpty()) {
-                    delay(100.milliseconds)
-                    runCatching { last.requestFocus() }
-                }
-            }
-            session = AppErrors.sessionLine()
-            withContext(Dispatchers.IO) { DebugLog.health() to DebugLog.healthLine() }.let { (h, text) -> health = h; healthText = text }
-            delay(REFRESH)
-        }
-    }
+    LaunchedEffect(Unit) { feed.keepUpToDate() }
 
     KaizenScreenDialog(onDismissRequest = onDismiss, padding = PaddingValues(24.dp)) {
         Text("Registro · nivel: ${DebugLog.LEVELS[KaizenSettings.debugLevel.coerceIn(0, DebugLog.LEVELS.lastIndex)]} · ${lines.count { it.kind == LogLine.Kind.ENTRY }} anotaciones",
@@ -164,6 +135,52 @@ internal fun DebugLogDialog(onDismiss: () -> Unit) {
                 // Un solo color fijo: antes cambiaba (rojo en los errores, gris en el resto) al mover el foco y molestaba.
                 color = Color.White, fontSize = Text14, maxLines = 9, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth().height(FooterHeight).padding(horizontal = 6.dp, vertical = 4.dp))
+        }
+    }
+}
+
+/**
+ * Lo que enseña el visor del registro y cómo se mantiene al día mientras está abierto: las líneas, la línea de sesión y la salud del disco. Vive fuera de la función de la pantalla
+ * para que esta solo dibuje; [listState] y [lastRow] son de la lista (para seguir las líneas nuevas y dar el foco a la última).
+ */
+@Stable
+private class DebugLogFeed(private val listState: LazyListState, private val lastRow: FocusRequester) {
+    var lines by mutableStateOf<List<LogLine>>(emptyList())
+    var loaded by mutableStateOf(false)
+    var session by mutableStateOf(AppErrors.sessionLine())
+    var health by mutableStateOf<DebugLog.Health?>(null)
+    var healthText by mutableStateOf("")
+
+    suspend fun keepUpToDate() {
+        var stamp: Triple<Long, Long, Int>? = null
+        while (true) {
+            // Solo se vuelve a leer y analizar si el fichero cambió (hora de modificación y tamaño) o si hay líneas esperando en memoria porque el disco falla.
+            val current = withContext(Dispatchers.IO) {
+                val waiting = DebugLog.health().waiting
+                runCatching { DebugLog.file.let { Triple(it.lastModified(), it.length(), waiting) } }.getOrElse { Triple(0L, 0L, waiting) }
+            }
+            if (!loaded || current != stamp) {
+                stamp = current
+                val fresh = withContext(Dispatchers.IO) { entryLines(DebugLog.parse(DebugLog.read())).filter { it.kind != LogLine.Kind.DETAIL } }
+                val following = !loaded || listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= lines.lastIndex } ?: true
+                val firstLoad = !loaded
+                lines = fresh
+                loaded = true
+                if (following && fresh.isNotEmpty()) {
+                    // Al final del todo, con la última fila entera a la vista: se espera a que la lista componga las filas nuevas (con `scrollToItem` justo después de cambiar
+                    // las líneas quedaba una fila corta y la última se escondía tras el panel del pie) y se baja hasta donde llegue.
+                    withFrameNanos { }
+                    withFrameNanos { }
+                    runCatching { listState.scrollToItem(fresh.lastIndex); listState.scrollBy(SCROLL_TO_END) }
+                }
+                if (firstLoad && fresh.isNotEmpty()) {
+                    delay(100.milliseconds)
+                    runCatching { lastRow.requestFocus() }
+                }
+            }
+            session = AppErrors.sessionLine()
+            withContext(Dispatchers.IO) { DebugLog.health() to DebugLog.healthLine() }.let { (h, text) -> health = h; healthText = text }
+            delay(REFRESH)
         }
     }
 }

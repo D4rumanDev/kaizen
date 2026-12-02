@@ -208,7 +208,7 @@ class App : Application(), Configuration.Provider {
     private fun configureImageLoader() {
         // Las portadas comparten conexiones y TLS con el resto de la app pero no la cola de peticiones: el recorrido del
         // catálogo (cientos de páginas) no las hace esperar.
-        imageHttpClient = AppHttpClient.streaming().newBuilder()
+        imageHttpClient = AppHttpClient.routed().newBuilder()
             .dispatcher(Dispatcher().apply { maxRequests = IMAGE_MAX_REQUESTS; maxRequestsPerHost = IMAGE_MAX_PER_HOST })
             // Las fuentes cuya web rechaza la firma de OkHttp (también su CDN de portadas) reciben la de un navegador.
             .addInterceptor { chain ->
@@ -221,6 +221,7 @@ class App : Application(), Configuration.Provider {
             // HostGate sin turno (las portadas siguen en paralelo): un servidor en pausa no recibe peticiones, y un 403 de
             // bloqueo o una caída seguidos lo pausan. Un 404 de una portada no cuenta.
             .addInterceptor(HostGateInterceptor)
+            .addInterceptor(app.kaizen.commons.DetourRetry)
             .build()
         // Los proveedores de contenido (ChannelArtProvider) se publican antes de onCreate: el launcher puede pedir una imagen mientras esto aún no ha corrido y crear el cargador
         // por defecto; `setSafe` lanzaría entonces y la app no arrancaba (visto en la TV). Con el fallo se sigue con el cargador que ya exista.

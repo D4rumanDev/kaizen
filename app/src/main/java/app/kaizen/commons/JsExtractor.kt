@@ -3,9 +3,6 @@ package app.kaizen.commons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import okhttp3.ConnectionSpec
-import okhttp3.OkHttpClient
-import okhttp3.TlsVersion
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -14,36 +11,12 @@ import org.jsoup.Jsoup
 import java.nio.charset.Charset
 import javax.net.ssl.SSLHandshakeException
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 
 object JsExtractor {
-    private var client: OkHttpClient = createClient()
-
-    private fun createClient(): OkHttpClient {
-        return OkHttpClient.Builder()
-            .connectTimeout(10.seconds)
-            .readTimeout(10.seconds)
-            .retryOnConnectionFailure(true)
-            .connectionSpecs(
-                listOf(
-                    ConnectionSpec.Builder(ConnectionSpec.COMPATIBLE_TLS)
-                        .tlsVersions(TlsVersion.TLS_1_3, TlsVersion.TLS_1_2, TlsVersion.TLS_1_1, TlsVersion.TLS_1_0)
-                        .build(),
-                    ConnectionSpec.MODERN_TLS,
-                    ConnectionSpec.CLEARTEXT
-                )
-            )
-            .addInterceptor {
-                it.proceed(
-                    it.request().newBuilder().headers(BypassUtil.getOKHttpHeaders()).build()
-                )
-            }.build()
-    }
-
     suspend fun processLink(link: String, key: String? = null, tries: Int = 0): JSONArray? {
         try {
             val response = fetchUrl(link)
-            val rawArrayJs = extractDataArray(response)
+            val rawArrayJs = extractDataArray(link, response)
             val jsonString = executeJS(rawArrayJs, key) ?: return null
             val parsed = JSONTokener(jsonString).nextValue()
             return when (val fixed = fixMojibakeRecursive(parsed)) {
@@ -53,7 +26,6 @@ object JsExtractor {
             }
         }catch (e: SSLHandshakeException) {
             logError(e)
-            client = createClient()
             if (tries < 3) {
                 return processLink(link, key, tries + 1)
             }
@@ -67,7 +39,7 @@ object JsExtractor {
     suspend fun processLinkMultiple(link: String, keys: List<String>, tries: Int = 0): Map<String, JSONArray?> {
         try {
             val response = fetchUrl(link)
-            val rawArrayJs = extractDataArray(response)
+            val rawArrayJs = extractDataArray(link, response)
             return keys.associateWith {
                 try {
                     val jsonString = executeJS(rawArrayJs, it) ?: return@associateWith null
@@ -83,7 +55,6 @@ object JsExtractor {
                 }
             }
         } catch (e: SSLHandshakeException) {
-            client = createClient()
             if (tries < 3) {
                 return processLinkMultiple(link, keys, tries + 1)
             }
@@ -94,11 +65,8 @@ object JsExtractor {
     private suspend fun fetchUrl(url: String, tries: Int = 0): String = withContext(Dispatchers.IO) {
         try {
             HostGate.call(url) {
-                if (tries > 0) {
-                    Jsoup.connect(url).userAgent(UserAgent.current())
-                } else {
-                    jsoupCookies(url)
-                }.ignoreContentType(true).execute().body()
+                val connection = if (tries > 0) Jsoup.connect(url).userAgent(UserAgent.current()) else jsoupCookies(url)
+                JsoupBridge.execute(connection, ignoreHttpErrors = false).body()
             }
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
@@ -178,13 +146,21 @@ object JsExtractor {
         return -1
     }
 
-    private fun extractDataArray(content: String): String {
+    /**
+     * El bloque `data: [...]` de la página [link]. Si no está, el error dice **qué página** era, cuánto medía y cómo empezaba: sin eso, «data: [ not found» no distinguía una web que
+     * devolvió una página de aviso, un desafío o un error, de una serie que ya no existe (visto en la Shield el 2-dic, cada pocos minutos, sin saber de qué petición venía).
+     */
+    private fun extractDataArray(link: String, content: String): String {
         val regex = Regex("""data:\s*\[""")
-        val match = regex.find(content) ?: throw IllegalArgumentException("data: [ not found")
+        val match = regex.find(content) ?: throw IllegalArgumentException("data: [ not found en $link (${content.length} caracteres): ${describeStart(content)}")
         val startIdx = match.range.last
         val endIdx = extractBalanced(content, startIdx, '[', ']')
         return content.substring(startIdx, endIdx + 1)
     }
+
+    /** Los primeros caracteres de una respuesta que no era la esperada, en una línea y sin saltos (el título o el aviso de la página suele bastar para saber qué era). */
+    internal fun describeStart(content: String, max: Int = 160): String =
+        content.trimStart().take(max * 3).replace(Regex("""\s+"""), " ").trim().take(max).ifEmpty { "(vacía)" }
 
     private fun fixMojibake(input: String): String {
         if (input.none { it.code > 127 }) return input

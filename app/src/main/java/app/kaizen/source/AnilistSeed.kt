@@ -6,8 +6,6 @@ import app.kaizen.source.spec.SpecBundle
 import app.kaizen.source.spec.RepoConfig
 import com.google.gson.Gson
 import com.google.gson.annotations.SerializedName
-import java.io.ByteArrayInputStream
-import java.util.zip.GZIPInputStream
 
 /**
  * Enlaces de partida con AniList para una instalación limpia: el repositorio de fuentes (`enlaces-anilist.json.gz` y su firma `enlaces-anilist.sig`, con la misma clave que las
@@ -52,7 +50,7 @@ internal object AnilistSeed {
      */
     fun rows(data: ByteArray, signature: ByteArray, publicKey: String, matcherVersion: Int, now: Long): List<AnimeFuente>? {
         if (data.size > MAX_COMPRESSED || !SpecBundle.verify(publicKey, data, signature)) return null
-        val file = runCatching { Gson().fromJson(String(unzip(data) ?: return null, Charsets.UTF_8), SeedFile::class.java) }.getOrNull() ?: return null
+        val file = runCatching { Gson().fromJson(String(AnimeFicha.gunzipCapped(data, MAX_UNCOMPRESSED) ?: return null, Charsets.UTF_8), SeedFile::class.java) }.getOrNull() ?: return null
         if (file.version != VERSION || file.matcherVersion != matcherVersion) return null
         val links = file.links?.takeIf { it.isNotEmpty() && it.size <= MAX_ROWS } ?: return null
         return links.map { l ->
@@ -63,21 +61,6 @@ internal object AnilistSeed {
             AnimeFuente(fuente, slug, id, AnimeFuente.APLICADO, AnimeFuente.AUTO, level, (l.puntuacion ?: 1.0).coerceIn(0.0, 2.0), now)
         }
     }
-
-    /** Descomprime con tope: un fichero que crece más allá de [MAX_UNCOMPRESSED] se rechaza. */
-    private fun unzip(data: ByteArray): ByteArray? = runCatching {
-        GZIPInputStream(ByteArrayInputStream(data)).use { input ->
-            val out = java.io.ByteArrayOutputStream()
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val n = input.read(buffer)
-                if (n < 0) break
-                if (out.size() + n > MAX_UNCOMPRESSED) return null
-                out.write(buffer, 0, n)
-            }
-            out.toByteArray()
-        }
-    }.getOrNull()
 
     /**
      * Si la tabla de enlaces [dao] está vacía, descarga el fichero ([fetch] da los bytes de una dirección) y guarda sus enlaces. Devuelve cuántos añadió (0 si no estaba vacía, si no

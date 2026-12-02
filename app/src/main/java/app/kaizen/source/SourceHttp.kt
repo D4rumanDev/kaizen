@@ -1,6 +1,7 @@
 package app.kaizen.source
 
 import app.kaizen.commons.AppHttpClient
+import app.kaizen.commons.DetourRetry
 import app.kaizen.commons.FallbackDns
 import app.kaizen.commons.HostGate
 import app.kaizen.commons.runCatchingCoop
@@ -14,10 +15,6 @@ import org.jsoup.HttpStatusException
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import java.io.IOException
-import java.net.ConnectException
-import java.net.NoRouteToHostException
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import app.kaizen.commons.connectTimeout
@@ -51,10 +48,9 @@ internal object SourceHttp {
     private fun lightClient(): OkHttpClient = light ?: client(READ_TIMEOUT).also { light = it }
     private fun heavyClient(): OkHttpClient = heavy ?: client(HEAVY_READ_TIMEOUT).also { heavy = it }
 
-    private fun client(read: Duration): OkHttpClient = (clientOverride ?: AppHttpClient.streaming()).newBuilder()
+    private fun client(read: Duration): OkHttpClient = (clientOverride?.newBuilder()?.dns(FallbackDns) ?: AppHttpClient.routed().newBuilder())
         .connectTimeout(CONNECT_TIMEOUT)
         .readTimeout(read)
-        .dns(FallbackDns)
         // El reto de Cloudflare lo intenta pasar un WebView oculto (sin Android, en las pruebas, no hay cliente real que lo necesite).
         .apply { if (clientOverride == null) addInterceptor(CloudflareInterceptor) }
         // Lo guardado de una verificación hecha por el usuario va solo a la web donde se hizo, también en las redirecciones.
@@ -68,6 +64,8 @@ internal object SourceHttp {
                 if (agent != null) header("User-Agent", agent)
             }.build())
         }
+        // El reintento por otro camino (IP alternativa de Cloudflare o relevo) lo hace el interceptor común, el último: la verificación de Cloudflare ve ya el resultado final.
+        .addInterceptor(DetourRetry)
         .build()
 
     /** Respuesta ya descargada: el cuerpo se lee una sola vez y se puede pedir como texto, bytes o documento. */
@@ -133,18 +131,7 @@ internal object SourceHttp {
             app.kaizen.commons.ClockCheck.noteFailure(e)
             // Sin respuesta: el DNS de la red pudo dar una IP que no se alcanza (p. ej. bloqueada por un partido). Se reintenta una vez por otro camino
             // (IP alternativa de Cloudflare o IP de 9.9.9.9), pero solo si la red resolvió el nombre: lo que filtra se respeta ([FallbackDns.prefer]).
-            if (!options.relay || !isConnectFailure(e)) throw e
-            // Si ya iba por otro camino y tampoco conecta, no se insiste: se vuelve al DNS de la red.
-            if (FallbackDns.isPreferred(host)) { FallbackDns.forget(host); throw e }
-            if (!FallbackDns.prefer(host)) throw e
-            try {
-                app.kaizen.commons.RequestCounter.note(url)
-                base.newCall(request).execute()
-            } catch (retry: IOException) {
-                FallbackDns.forget(host)
-                retry.addSuppressed(e)
-                throw retry
-            }
+            throw e
         }
         response.use {
             val code = it.code
@@ -176,6 +163,8 @@ internal object SourceHttp {
     private fun build(url: String, ajax: Boolean, options: Options): Request {
         var target = url.toHttpUrl()
         val builder = Request.Builder().header("User-Agent", Server.BROWSER_USER_AGENT)
+        // Sin relevo: lo que el DNS de la red (p. ej. AdGuard) no resuelve o bloquea se respeta y la petición falla.
+        if (!options.relay) builder.tag(DetourRetry.NoRelay::class.java, DetourRetry.NoRelay)
         if (ajax) builder.header("X-Requested-With", "XMLHttpRequest")
         options.headers.forEach { (name, value) -> builder.header(name, value) }
         if (options.cookies.isNotEmpty()) builder.header("Cookie", options.cookies.entries.joinToString("; ") { "${it.key}=${it.value}" })
@@ -188,11 +177,6 @@ internal object SourceHttp {
         }
         return builder.url(target).build()
     }
-
-    /** El fallo es de llegar al servidor (no de lo que responde): lo que tiene sentido probar con otras IP. */
-    internal fun isConnectFailure(e: IOException): Boolean =
-        e is ConnectException || e is NoRouteToHostException || e is UnknownHostException ||
-            (e is SocketTimeoutException && e.message?.contains("connect", ignoreCase = true) == true)
 
     /** Respuesta de [url], o null si falla (red o código HTTP de error). La cancelación se relanza. */
     fun get(url: String, ajax: Boolean = false): Reply? = runCatchingCoop {

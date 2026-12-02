@@ -68,6 +68,8 @@ object AppErrors {
         // Una red que no da salida (el móvil de repetidor sin datos) es de la red, y se distingue de «sin ninguna red».
         if (NetworkState.mode.value == NetworkState.Mode.NO_INTERNET && (connection == Cause.DNS || connection == Cause.CONNECTION || connection == Cause.TIMEOUT)) return Cause.NO_INTERNET
         if (!online && (connection == Cause.DNS || connection == Cause.CONNECTION || connection == Cause.TIMEOUT)) return Cause.NO_NETWORK
+        // Una conexión que falla por una IP que el operador bloquea (la lista de LaLiga) es del operador: no se carga a la fuente ni al servidor.
+        if ((connection == Cause.CONNECTION || connection == Cause.TIMEOUT) && isLaLigaBlock(e)) return Cause.LALIGA
         if (connection != Cause.OTHER) return connection
         // Sin causa de red: manda el área, y si no, un error de programación es de la app.
         val programming = chain.any {
@@ -85,6 +87,16 @@ object AppErrors {
             else -> Cause.OTHER
         }
     }
+
+    /** Si [e] es un fallo de conexión a una IP de la lista de LaLiga en caché (sin lista no se sabe y no se afirma). */
+    internal fun isLaLigaBlock(e: Throwable?): Boolean {
+        val ip = generateSequence(e) { it.cause }.take(8).mapNotNull { it.message }.firstNotNullOfOrNull { BlockDiagnosis.parse(it)?.second } ?: return false
+        return BlockDetour.blocked()?.contains(ip) == true
+    }
+
+    /** [cause] como lo cuentan las estadísticas: un fallo de conexión o de tiempo por una IP bloqueada es [Cause.LALIGA]. */
+    internal fun withLaLiga(cause: Cause, e: Throwable?): Cause =
+        if ((cause == Cause.CONNECTION || cause == Cause.TIMEOUT) && isLaLigaBlock(e)) Cause.LALIGA else cause
 
     /**
      * La causa de un fallo de **conexión** para las estadísticas de fuentes y servidores: lo mismo que [classify] (con red caída, [Cause.NO_NETWORK],
@@ -156,6 +168,9 @@ object AppErrors {
         }
         // Sin la excepción: su rastro lleva el mensaje original con direcciones completas. El rastro, ya redactado, va al registro de depuración.
         runCatching { Log.w("KAIZEN", "${cause.tag} ${cause.label} [${area.label}]: $cut") }
+        // Un fallo por la IP: por qué camino salió y si había con qué rodear el bloqueo (una línea por servidor y parte de la app cada pocos minutos; ver [BlockDiagnosis]).
+        if (cause == Cause.LALIGA) LaLigaBlock.noteFailure()
+        if (cause == Cause.TIMEOUT || cause == Cause.CONNECTION || cause == Cause.LALIGA) BlockDiagnosis.note("${area.label}${context.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()}", cut)
         if (repeated) return
         // La primera línea es la anotación; la segunda (origen y solución) sale bajo ella en el visor, y detrás el rastro técnico.
         val where = context.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()

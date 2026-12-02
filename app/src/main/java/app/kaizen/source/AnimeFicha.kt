@@ -44,6 +44,21 @@ data class AnimeFicha(
         fun gzip(text: String): ByteArray = ByteArrayOutputStream().also { out -> GZIPOutputStream(out).use { it.write(text.toByteArray(Charsets.UTF_8)) } }.toByteArray()
 
         fun gunzip(bytes: ByteArray): String = GZIPInputStream(ByteArrayInputStream(bytes)).use { String(it.readBytes(), Charsets.UTF_8) }
+
+        /** Descomprime con tope: un fichero que crece más allá de [max] bytes se rechaza (null), igual que uno que no es gzip. Lo usan las semillas ([AnilistSeed], [CatalogSeed]). */
+        fun gunzipCapped(data: ByteArray, max: Int): ByteArray? = runCatching {
+            GZIPInputStream(ByteArrayInputStream(data)).use { input ->
+                val out = ByteArrayOutputStream()
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    if (out.size() + n > max) return null
+                    out.write(buffer, 0, n)
+                }
+                out.toByteArray()
+            }
+        }.getOrNull()
     }
 }
 

@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.SystemClock
 import app.kaizen.bypass.BypassStatus
 import app.kaizen.bypass.Request
-import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.jsoup.HttpStatusException
@@ -62,9 +61,9 @@ class BypassUtil {
 
         fun isNeeded(url: String = testLink): Boolean {
             return try {
-                RequestCounter.note(url)
-                val response = jsoupCookies(url).timeout(CHECK_TIMEOUT.toInt(DurationUnit.MILLISECONDS)).execute()
-                response.statusCode().let { it == 503 || it == 403 }.also { needed -> if (!needed) BypassStatus.notNeeded() }
+                // Por el cliente común (desvío de IP y reintento): con la IP de la web bloqueada la sonda daba «no responde» sin intentar otro camino.
+                val response = JsoupBridge.execute(jsoupCookies(url).timeout(CHECK_TIMEOUT.toInt(DurationUnit.MILLISECONDS)), ignoreHttpErrors = true)
+                response.statusCode.let { it == 503 || it == 403 }.also { needed -> if (!needed) BypassStatus.notNeeded() }
             } catch (e: HttpStatusException) {
                 e.statusCode.let { it == 503 || it == 403 }
             } catch (e: Exception) {
@@ -92,20 +91,6 @@ class BypassUtil {
             val host = url?.toHttpUrlOrNull()?.host ?: return emptyMap()
             val site = testLink.toHttpUrl().host
             return if (host == site || host.endsWith(".$site")) getMapCookie() else emptyMap()
-        }
-
-        fun getOKHttpHeaders(): Headers {
-            return Headers.Builder().apply {
-                add("Cookie",getStringCookie())
-                add("User-Agent", userAgent)
-            }.build()
-        }
-
-        fun getStringCookie(): String {
-            val builder = StringBuilder()
-            for ((key, value) in getMapCookie())
-                builder.append("$key=$value;")
-            return builder.toString().dropLastWhile { it == ' ' || it == ';' }
         }
 
         var bypassCookies: String?

@@ -196,14 +196,6 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
     }
     // Lo que dicen las webs, juntado en un solo sitio (LocalFacts) que comparten esta pantalla y la revisión por ADB.
     val lf = LocalFacts.of(local, facts.first, facts.second)
-    val episodes = lf.done to lf.episodes
-    val localAiring = lf.airing
-    val localGenres = lf.genres
-    val localStudio = lf.studio
-    val localMal = lf.mal
-    val localDuration = lf.duration
-    val localNames = lf.names
-    val localYear = lf.year
     // Una petición a AniList por serie que se mira (con el ritmo de AniList): el candidato no está descargado hasta que se decide.
     val asked by produceState<Result<AnilistFichaRaw?>?>(null, series.anilistId) { value = runCatchingCoop { AnilistReview.candidate(series.anilistId) }.onFailure(::logError) }
     val raw = asked?.getOrNull()
@@ -231,7 +223,6 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
         }
     }
     val compared = judgement.compared
-    val aired = compared.aired
     // Con todos los datos delante: si es clarísimo que es el mismo anime (o que no) se resuelve sin preguntar y se sigue.
     val verdict = judgement.verdict
     LaunchedEffect(verdict) {
@@ -261,31 +252,7 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
             // Filas apretadas: con el título en dos líneas, diez filas a 8 dp de separación no caben en el alto de la TV y los botones tapaban las últimas (Estado, Estudio, Géneros).
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 // La cabecera dice de qué web (o webs) es lo que se compara y con qué anime de AniList; el slug no se enseña (sale del título) ni hace falta una fila de «Fuente».
-                CompareRow("", series.fichas.map { (source, _) -> AnimeSources.of(source).name }.distinct().joinToString(", ").ifEmpty { "En tus fuentes" }, "AniList #${series.anilistId}", Match.UNKNOWN, header = true)
-                CompareRow("Título", localName, if (loading) "…" else (candidate?.romaji ?: candidate?.english ?: candidate?.native ?: "—"), AnilistCompare.title(localName, candidate), lines = 2)
-                CompareRow("Año", localYear?.toString() ?: "—", candidate?.anio?.toString() ?: if (loading) "…" else "—", compared.year)
-                CompareRow(
-                    "Episodios", if (!episodes.first) "…" else episodes.second?.toString() ?: "—",
-                    when {
-                        loading -> "…"
-                        aired != null && candidate?.episodios != null && aired != candidate.episodios -> "$aired emitidos de ${candidate.episodios}"
-                        else -> aired?.toString() ?: "—"
-                    },
-                    compared.episodes
-                )
-                // Si la web no da el formato se usa el que dice el título («… OVA», «… Movie»), marcado para que se vea de dónde sale.
-                CompareRow("Formato", AnilistLabels.format(lf.format)?.let { it } ?: AnilistLabels.format(AnilistCompare.titleFormat(localName))?.let { "$it (del título)" } ?: "—", AnilistLabels.format(candidate?.formato) ?: "—", compared.format)
-                // La duración solo se enseña si se pudo comparar (fichas de un episodio y la web la da): en una serie larga no aporta y no gasta una fila.
-                if (compared.duration != Match.UNKNOWN) CompareRow("Duración", "$localDuration min", "${candidate?.duracion} min", compared.duration)
-                // El id de MyAnimeList solo se enseña si hay dos y no coinciden (si coinciden ya está dicho y no aporta; sin uno de los dos, no hay nada que comparar).
-                if (compared.mal == Match.DIFFERENT) CompareRow("Id MAL", "#$localMal", "#${candidate?.idMal}", Match.DIFFERENT)
-                CompareRow("Estado", localAiring?.let { if (it) "En emisión" else "Finalizada" } ?: "—", AnilistLabels.status(candidate?.estado) ?: "—", compared.status)
-                CompareRow("Estudio", localStudio ?: "—", candidate?.estudio ?: "—", compared.studio)
-                // Otros nombres de la web (inglés, sinónimos…): si alguno es uno de AniList lo confirma y cuenta como coincidencia; si no hay ninguno, no resta.
-                if (localNames.isNotEmpty()) CompareRow("Otros nombres", localNames.take(2).joinToString(" · "), compared.sharedName ?: candidate?.nombres?.filter { it != candidate.romaji }?.take(2)?.joinToString(" · ")?.ifEmpty { null } ?: if (loading) "…" else "—",
-                    if (compared.sharedName != null) Match.SAME else Match.UNKNOWN)
-                CompareRow("Géneros", localGenres.joinToString(", ").ifEmpty { "—" }, candidate?.generos?.take(5)?.joinToString(", ")?.ifEmpty { null } ?: "—", compared.genres)
-                if (asked != null && raw == null) Text(appString(R.string.ui_anilist_sin_respuesta_saltar), color = StatusWarn, fontSize = Text14)
+                ComparisonTable(series, localName, lf, candidate, compared, loading, noAnswer = asked != null && raw == null)
             }
             Cover(listOfNotNull(candidate?.portada), Modifier.size(PreviewPosterWidth, PreviewPosterHeight).clip(PreviewPosterShape))
         }
@@ -300,6 +267,49 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
             if (canUndo) KaizenButton("Deshacer", onClick = onUndo)
         }
     }
+}
+
+/**
+ * Las filas que comparan lo que dice la web con lo que dice AniList (título, año, episodios, formato…). Solo pinta: lo que se compara ([compared]) y los datos de la web
+ * ([facts]) llegan hechos. [noAnswer]: AniList no respondió para esta serie.
+ */
+@Composable
+private fun ComparisonTable(series: PendingSeries, localName: String, facts: LocalFacts, candidate: FichaData?, compared: AnilistCompare.Compared, loading: Boolean, noAnswer: Boolean) {
+    val lf = facts
+    val episodes = lf.done to lf.episodes
+    val aired = compared.aired
+    val localAiring = lf.airing
+    val localGenres = lf.genres
+    val localStudio = lf.studio
+    val localMal = lf.mal
+    val localDuration = lf.duration
+    val localNames = lf.names
+    val localYear = lf.year
+    CompareRow("", series.fichas.map { (source, _) -> AnimeSources.of(source).name }.distinct().joinToString(", ").ifEmpty { "En tus fuentes" }, "AniList #${series.anilistId}", Match.UNKNOWN, header = true)
+    CompareRow("Título", localName, if (loading) "…" else (candidate?.romaji ?: candidate?.english ?: candidate?.native ?: "—"), AnilistCompare.title(localName, candidate), lines = 2)
+    CompareRow("Año", localYear?.toString() ?: "—", candidate?.anio?.toString() ?: if (loading) "…" else "—", compared.year)
+    CompareRow(
+        "Episodios", if (!episodes.first) "…" else episodes.second?.toString() ?: "—",
+        when {
+            loading -> "…"
+            aired != null && candidate?.episodios != null && aired != candidate.episodios -> "$aired emitidos de ${candidate.episodios}"
+            else -> aired?.toString() ?: "—"
+        },
+        compared.episodes
+    )
+    // Si la web no da el formato se usa el que dice el título («… OVA», «… Movie»), marcado para que se vea de dónde sale.
+    CompareRow("Formato", AnilistLabels.format(lf.format)?.let { it } ?: AnilistLabels.format(AnilistCompare.titleFormat(localName))?.let { "$it (del título)" } ?: "—", AnilistLabels.format(candidate?.formato) ?: "—", compared.format)
+    // La duración solo se enseña si se pudo comparar (fichas de un episodio y la web la da): en una serie larga no aporta y no gasta una fila.
+    if (compared.duration != Match.UNKNOWN) CompareRow("Duración", "$localDuration min", "${candidate?.duracion} min", compared.duration)
+    // El id de MyAnimeList solo se enseña si hay dos y no coinciden (si coinciden ya está dicho y no aporta; sin uno de los dos, no hay nada que comparar).
+    if (compared.mal == Match.DIFFERENT) CompareRow("Id MAL", "#$localMal", "#${candidate?.idMal}", Match.DIFFERENT)
+    CompareRow("Estado", localAiring?.let { if (it) "En emisión" else "Finalizada" } ?: "—", AnilistLabels.status(candidate?.estado) ?: "—", compared.status)
+    CompareRow("Estudio", localStudio ?: "—", candidate?.estudio ?: "—", compared.studio)
+    // Otros nombres de la web (inglés, sinónimos…): si alguno es uno de AniList lo confirma y cuenta como coincidencia; si no hay ninguno, no resta.
+    if (localNames.isNotEmpty()) CompareRow("Otros nombres", localNames.take(2).joinToString(" · "), compared.sharedName ?: candidate?.nombres?.filter { it != candidate.romaji }?.take(2)?.joinToString(" · ")?.ifEmpty { null } ?: if (loading) "…" else "—",
+        if (compared.sharedName != null) Match.SAME else Match.UNKNOWN)
+    CompareRow("Géneros", localGenres.joinToString(", ").ifEmpty { "—" }, candidate?.generos?.take(5)?.joinToString(", ")?.ifEmpty { null } ?: "—", compared.genres)
+    if (noAnswer) Text(appString(R.string.ui_anilist_sin_respuesta_saltar), color = StatusWarn, fontSize = Text14)
 }
 
 /** El parecido con todos los datos y, en dos columnas, lo que resta cada cosa; debajo, el máximo si faltan el año o los episodios. Sin restas ni límite solo se ve el parecido. */

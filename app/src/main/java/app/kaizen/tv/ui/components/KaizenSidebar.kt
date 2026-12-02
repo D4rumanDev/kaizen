@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,15 +89,22 @@ internal fun NavigationDrawerScope.KaizenSidebar(
             .focusGroup()
     ) {
         headers.forEach { header ->
+            val press = remember { MutableInteractionSource() }
+            val pressed = press.rememberShowPressed()
             NavigationDrawerItem(
                 selected = header.id == current,
                 onClick = { onSelect(header.id) },
-                // La sección en uso va en gris claro y lleno; el foco, en blanco; el resto, apagado: se distinguen a primera vista.
+                interactionSource = press,
+                // La sección en uso va en gris claro y lleno; el foco, en blanco; el resto, apagado: se distinguen a primera vista. Pulsada, en azul claro con letra blanca
+                // (ni el blanco del foco ni el azul de la sección en uso), un momento: así se nota que se ha pulsado.
                 colors = NavigationDrawerItemDefaults.colors(
-                    selectedContainerColor = Accent, selectedContentColor = Color.White,
-                    focusedContainerColor = Color.White, focusedContentColor = SurfaceDark,
-                    focusedSelectedContainerColor = Color.White, focusedSelectedContentColor = SurfaceDark,
-                    inactiveContentColor = Color.White.copy(alpha = 0.55f)
+                    containerColor = if (pressed) AccentLight else Color.Transparent,
+                    selectedContainerColor = if (pressed) AccentLight else Accent, selectedContentColor = Color.White,
+                    focusedContainerColor = if (pressed) AccentLight else Color.White, focusedContentColor = if (pressed) Color.White else SurfaceDark,
+                    focusedSelectedContainerColor = if (pressed) AccentLight else Color.White, focusedSelectedContentColor = if (pressed) Color.White else SurfaceDark,
+                    pressedContainerColor = AccentLight, pressedContentColor = Color.White,
+                    pressedSelectedContainerColor = AccentLight, pressedSelectedContentColor = Color.White,
+                    inactiveContentColor = if (pressed) Color.White else Color.White.copy(alpha = 0.55f)
                 ),
                 // El mismo redondeo que el resto de la interfaz (antes, píldora) y tamaños de la propuesta.
                 shape = NavigationDrawerItemDefaults.shape(ShapeMd),
@@ -107,7 +116,8 @@ internal fun NavigationDrawerScope.KaizenSidebar(
                 // [enabled] = false (la ficha mientras carga): nada enfocable, para que el foco no caiga en «Inicio» y se lo quite después la portada.
                 // Va en cada entrada y no en el grupo: `focusProperties` no atraviesa un `focusGroup`.
                 modifier = Modifier.focusProperties { canFocus = enabled }.focusRequester(headerRequesters.getValue(header.id))
-                    .touchClick { onSelect(header.id) }
+                    .touchClick(source = press) { onSelect(header.id) }
+                    .pressedScale(pressed)
                     .onFocusChanged { if (it.isFocused) onFocusedHeader(header.id) }
             ) { Text(header.title, fontSize = Text14, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }

@@ -4,7 +4,6 @@ package app.kaizen.tv.settings
 
 import app.kaizen.R
 import app.kaizen.commons.appString
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -14,7 +13,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -45,7 +47,6 @@ import app.kaizen.commons.logError
 import app.kaizen.tv.ui.KaizenToast
 import app.kaizen.tv.ui.components.FocusCard
 import app.kaizen.tv.ui.components.KaizenButton
-import app.kaizen.tv.ui.theme.Background
 import app.kaizen.tv.ui.theme.FailureRed
 import app.kaizen.tv.ui.theme.StatusOk
 import app.kaizen.tv.ui.theme.Text14
@@ -53,6 +54,7 @@ import app.kaizen.tv.ui.theme.Text16
 import app.kaizen.tv.ui.theme.Text18
 import app.kaizen.tv.ui.theme.White60
 import app.kaizen.tv.ui.theme.White70
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -67,39 +69,86 @@ import kotlinx.coroutines.withContext
 internal fun SmbPickerDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val saved = remember { SmbFolder.splitUrl(KaizenSettings.smbUrl.orEmpty()) }
-    var host by remember { mutableStateOf(saved?.first ?: KaizenSettings.smbLastServer.orEmpty()) }
-    var user by remember { mutableStateOf(KaizenSettings.smbUser.orEmpty()) }
-    var password by remember { mutableStateOf("") }
-    var guest by remember { mutableStateOf(saved != null && KaizenSettings.smbUser.isNullOrBlank()) }
-    val hasSavedPassword = remember { !KaizenSettings.smbPassword.isNullOrEmpty() }
-    // La carpeta compartida elegida: [recurso, carpetas…]. Es la ruta del formulario y también por donde se va examinando.
-    var path by remember { mutableStateOf(saved?.second.orEmpty()) }
-    var browsing by remember { mutableStateOf(false) }
-    var entries by remember { mutableStateOf<List<String>?>(null) }
-    var loading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var reload by remember { mutableIntStateOf(0) }
-    var returnTo by remember { mutableStateOf<String?>(null) }
-    var editing by remember { mutableStateOf<TextItem?>(null) }
-    var status by remember { mutableStateOf<String?>(null) }
-    var statusIsError by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    val found = remember { mutableStateListOf<SmbDiscovery.Found>() }
-
-    // Sin contraseña escrita, la guardada: así volver a conectar no obliga a teclearla otra vez.
-    fun effectiveUser(): String? = if (guest) null else user.trim().ifBlank { null }
-    fun effectivePassword(): String = if (guest) "" else password.ifEmpty { KaizenSettings.smbPassword.orEmpty() }
-    fun folder(parts: List<String>) = SmbFolder(SmbFolder.urlOf(host, parts), effectiveUser(), effectivePassword())
+    // El cierre que se llama es siempre el último recibido, aunque la pantalla se recomponga con otro.
+    val dismiss by rememberUpdatedState(onDismiss)
+    val state = remember { SmbPickerState(scope) { dismiss() } }
 
     // Servidores que se anuncian en la red (si no está apagado en los ajustes).
-    LaunchedEffect(Unit) {
+    LaunchedEffect(Unit) { state.discoverServers(context) }
+    // La lista de la carpeta que se examina: se pide al entrar y cada vez que cambia la ruta o se pide reintentar.
+    LaunchedEffect(state.browsing, state.path, state.reload) { state.loadFolder() }
+
+    KaizenScreenDialog(onDismissRequest = state::back, padding = PaddingValues(horizontal = 48.dp, vertical = 32.dp), spacing = 12.dp) {
+        Text(appString(R.string.ui_carpeta_de_red), color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        if (!state.browsing) {
+            SmbForm(
+                host = state.host, guest = state.guest, user = state.user, password = state.password, hasSavedPassword = state.hasSavedPassword, path = state.path, hasSaved = state.saved != null,
+                status = state.status, statusIsError = state.statusIsError, busy = state.busy,
+                suggestions = (listOfNotNull(KaizenSettings.smbLastServer?.takeIf { it.isNotBlank() }?.let { SmbDiscovery.Found("Último usado", it) }) + state.found).distinctBy { it.address },
+                onHost = { state.host = it; state.status = null },
+                onEdit = { state.editing = it },
+                onGuest = { state.guest = !state.guest; state.status = null },
+                onUser = { state.user = it; state.status = null },
+                onPassword = { state.password = it; state.status = null },
+                onPath = { newHost, parts -> if (newHost != null) state.host = newHost; state.path = parts; state.status = null },
+                onBrowse = { state.browsing = true; state.entries = null; state.error = null; state.status = null },
+                onVerify = state::verify,
+                onCancel = onDismiss
+            )
+        } else {
+            SmbBrowser(
+                host = state.host, path = state.path, entries = state.entries, loading = state.loading, error = state.error, returnTo = state.returnTo,
+                onEnter = { name -> state.path = state.path + name },
+                onUp = state::back,
+                onRetry = { state.reload++ },
+                onFromStart = { state.path = emptyList() },
+                onChangeServer = state::backToForm,
+                onUse = state::useFolder,
+                onNewFolder = state::askNewFolder
+            )
+        }
+    }
+    state.editing?.let { item -> TextEditDialog(item) { state.editing = null } }
+}
+
+/**
+ * El estado del formulario de la carpeta de red y lo que hace con él (examinar, comprobar y guardar). Vive fuera de la función de la pantalla para que esta solo dibuje; los
+ * campos son estado de Compose. [onDismiss] cierra la pantalla.
+ */
+@Stable
+private class SmbPickerState(private val scope: CoroutineScope, private val onDismiss: () -> Unit) {
+    val saved = SmbFolder.splitUrl(KaizenSettings.smbUrl.orEmpty())
+    var host by mutableStateOf(saved?.first ?: KaizenSettings.smbLastServer.orEmpty())
+    var user by mutableStateOf(KaizenSettings.smbUser.orEmpty())
+    var password by mutableStateOf("")
+    var guest by mutableStateOf(saved != null && KaizenSettings.smbUser.isNullOrBlank())
+    val hasSavedPassword = !KaizenSettings.smbPassword.isNullOrEmpty()
+    /** La carpeta compartida elegida: [recurso, carpetas…]. Es la ruta del formulario y también por donde se va examinando. */
+    var path by mutableStateOf(saved?.second.orEmpty())
+    var browsing by mutableStateOf(false)
+    var entries by mutableStateOf<List<String>?>(null)
+    var loading by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+    var reload by mutableIntStateOf(0)
+    var returnTo by mutableStateOf<String?>(null)
+    var editing by mutableStateOf<TextItem?>(null)
+    var status by mutableStateOf<String?>(null)
+    var statusIsError by mutableStateOf(false)
+    var busy by mutableStateOf(false)
+    val found = mutableStateListOf<SmbDiscovery.Found>()
+
+    // Sin contraseña escrita, la guardada: así volver a conectar no obliga a teclearla otra vez.
+    private fun effectiveUser(): String? = if (guest) null else user.trim().ifBlank { null }
+    private fun effectivePassword(): String = if (guest) "" else password.ifEmpty { KaizenSettings.smbPassword.orEmpty() }
+    private fun folder(parts: List<String>) = SmbFolder(SmbFolder.urlOf(host, parts), effectiveUser(), effectivePassword())
+
+    suspend fun discoverServers(context: Context) {
         if (KaizenSettings.smbDiscovery) runCatching { SmbDiscovery.find(context).collect { f -> if (found.none { it.address == f.address }) found.add(f) } }
     }
 
-    // La lista de la carpeta que se examina: se pide al entrar y cada vez que cambia la ruta o se pide reintentar.
-    LaunchedEffect(browsing, path, reload) {
-        if (!browsing) return@LaunchedEffect
+    /** Pide la lista de la carpeta que se examina (si se está examinando). */
+    suspend fun loadFolder() {
+        if (!browsing) return
         loading = true
         error = null
         val result = withContext(Dispatchers.IO) { runCatching { folder(path).folders() } }
@@ -107,7 +156,7 @@ internal fun SmbPickerDialog(onDismiss: () -> Unit) {
         loading = false
     }
 
-    fun save(createdLater: Boolean) {
+    private fun save(createdLater: Boolean) {
         KaizenSettings.smbUrl = SmbFolder.urlOf(host, path)
         KaizenSettings.smbUser = effectiveUser()
         KaizenSettings.smbPassword = effectivePassword().ifEmpty { null }
@@ -145,52 +194,34 @@ internal fun SmbPickerDialog(onDismiss: () -> Unit) {
         }
     }
 
+    /** Atrás: al examinar sube un nivel y, desde el formulario, cierra. */
     fun back() {
         when {
             browsing && path.isNotEmpty() -> { returnTo = path.last(); path = path.dropLast(1) }
-            browsing -> { browsing = false; entries = null; error = null }
+            browsing -> backToForm()
             else -> onDismiss()
         }
     }
 
-    KaizenScreenDialog(onDismissRequest = ::back, padding = PaddingValues(horizontal = 48.dp, vertical = 32.dp), spacing = 12.dp) {
-        Text(appString(R.string.ui_carpeta_de_red), color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        if (!browsing) {
-            SmbForm(
-                host = host, guest = guest, user = user, password = password, hasSavedPassword = hasSavedPassword, path = path, hasSaved = saved != null,
-                status = status, statusIsError = statusIsError, busy = busy,
-                suggestions = (listOfNotNull(KaizenSettings.smbLastServer?.takeIf { it.isNotBlank() }?.let { SmbDiscovery.Found("Último usado", it) }) + found).distinctBy { it.address },
-                onHost = { host = it; status = null },
-                onEdit = { editing = it },
-                onGuest = { guest = !guest; status = null },
-                onUser = { user = it; status = null },
-                onPassword = { password = it; status = null },
-                onPath = { newHost, parts -> if (newHost != null) host = newHost; path = parts; status = null },
-                onBrowse = { browsing = true; entries = null; error = null; status = null },
-                onVerify = ::verify,
-                onCancel = onDismiss
-            )
-        } else {
-            SmbBrowser(
-                host = host, path = path, entries = entries, loading = loading, error = error, returnTo = returnTo,
-                onEnter = { name -> path = path + name },
-                onUp = ::back,
-                onRetry = { reload++ },
-                onFromStart = { path = emptyList() },
-                onChangeServer = { browsing = false; entries = null; error = null },
-                onUse = { browsing = false; entries = null; error = null; statusIsError = false; status = "Carpeta elegida. Pulsa «Verificar y guardar» para comprobarla y guardarla." },
-                onNewFolder = {
-                    editing = TextItem("Nueva carpeta", { "" }, { "" }, { name ->
-                        scope.launch {
-                            val done = withContext(Dispatchers.IO) { runCatching { folder(path).makeFolder(name) } }
-                            done.onSuccess { reload++ }.onFailure { logError(it); KaizenToast.toastLong("No se pudo crear la carpeta: ${SmbErrors.describe(it, host)}") }
-                        }
-                    }, validate = ::folderNameProblem, hint = "Kaizen", help = "Se crea dentro de ${if (path.isEmpty()) host else path.last()}.")
-                }
-            )
-        }
+    /** Vuelve del examinador al formulario sin elegir carpeta. */
+    fun backToForm() { browsing = false; entries = null; error = null }
+
+    /** «Usar esta carpeta»: vuelve al formulario con la carpeta elegida, pendiente de comprobar. */
+    fun useFolder() {
+        backToForm()
+        statusIsError = false
+        status = "Carpeta elegida. Pulsa «Verificar y guardar» para comprobarla y guardarla."
     }
-    editing?.let { item -> TextEditDialog(item) { editing = null } }
+
+    /** «Nueva carpeta»: pide el nombre y la crea dentro de la que se examina. */
+    fun askNewFolder() {
+        editing = TextItem("Nueva carpeta", { "" }, { "" }, { name ->
+            scope.launch {
+                val done = withContext(Dispatchers.IO) { runCatching { folder(path).makeFolder(name) } }
+                done.onSuccess { reload++ }.onFailure { logError(it); KaizenToast.toastLong("No se pudo crear la carpeta: ${SmbErrors.describe(it, host)}") }
+            }
+        }, validate = ::folderNameProblem, hint = "Kaizen", help = "Se crea dentro de ${if (path.isEmpty()) host else path.last()}.")
+    }
 }
 
 /** Por qué un nombre de carpeta no vale (null si vale): vacío o con los caracteres que SMB no admite. */

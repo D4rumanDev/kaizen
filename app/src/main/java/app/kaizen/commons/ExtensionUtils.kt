@@ -43,9 +43,8 @@ val canGroupNotifications: Boolean
 fun Connection.getGated(): Document {
     val url = request().url().toString()
     return HostGate.call(url) {
-        RequestCounter.note(url)
-        val response = ignoreHttpErrors(true).execute()
-        val code = response.statusCode()
+        val response = JsoupBridge.execute(this, ignoreHttpErrors = true)
+        val code = response.statusCode
         if (code >= 400) throw HostGate.failureFor(url, code, response.header("cf-mitigated")) ?: HttpStatusException("HTTP error fetching URL", code, url)
         response.parse()
     }
@@ -55,13 +54,12 @@ fun Connection.getGated(): Document {
  * Como `execute()` de Jsoup con `ignoreHttpErrors`: devuelve la respuesta sea cual sea su código (quien llama lo comprueba), pero
  * si el servidor está en pausa no se le pide nada ([HostGate.HostDownException]) y se anota lo que responde para el corte.
  */
-fun Connection.executeGated(): Connection.Response {
+internal fun Connection.executeGated(): app.kaizen.source.SourceHttp.Reply {
     val url = request().url().toString()
     HostGate.allow(url)
-    RequestCounter.note(url)
     try {
-        val response = ignoreHttpErrors(true).execute()
-        HostGate.report(url, response.statusCode(), response.header("cf-mitigated"))
+        val response = JsoupBridge.execute(this, ignoreHttpErrors = true)
+        HostGate.report(url, response.statusCode, response.header("cf-mitigated"))
         return response
     } catch (e: IOException) {
         HostGate.reportFailure(url, e)

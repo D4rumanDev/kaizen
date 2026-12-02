@@ -33,7 +33,7 @@ internal fun causeOfFailure(errorCode: Int, e: Throwable?): Cause {
     return when {
         chain.any { it is app.kaizen.commons.HostGate.OfflineException } -> Cause.NO_NETWORK
         chain.any { it is app.kaizen.commons.HostGate.HostDownException } -> Cause.PAUSED
-        else -> ConnectionStats.causeOfPlayback(errorCode, e)
+        else -> app.kaizen.commons.AppErrors.withLaLiga(ConnectionStats.causeOfPlayback(errorCode, e), e)
     }
 }
 

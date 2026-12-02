@@ -3,11 +3,8 @@ package app.kaizen.tv.settings
 import app.kaizen.tv.ui.touchClick
 import app.kaizen.R
 import app.kaizen.commons.appString
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf

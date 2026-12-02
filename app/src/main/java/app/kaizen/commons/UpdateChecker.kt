@@ -97,7 +97,7 @@ internal object UpdateChecker {
     /** Devuelve el cuerpo JSON de «última release». Las pruebas lo cambian. */
     @Volatile internal var fetcher: suspend () -> String = ::fetchFromGitHub
 
-    private val client by lazy { AppHttpClient.strict().newBuilder().connectTimeout(8.seconds).readTimeout(15.seconds).callTimeout(20.seconds).dns(FallbackDns).build() }
+    private val client by lazy { AppHttpClient.strictRouted().newBuilder().connectTimeout(8.seconds).readTimeout(15.seconds).callTimeout(20.seconds).build() }
 
     private suspend fun fetchFromGitHub(): String = withContext(Dispatchers.IO) {
         val request = Request.Builder().url(API).header("User-Agent", UserAgent.current()).header("Accept", "application/vnd.github+json").build()

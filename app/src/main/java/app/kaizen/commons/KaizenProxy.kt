@@ -42,13 +42,13 @@ object KaizenProxy {
      * también funciona aquí.
      */
     private val clientLazy = lazy {
-        AppHttpClient.streaming().newBuilder()
+        AppHttpClient.routed().newBuilder()
             // Sin el proxy del sistema (un SOCKS crea su propio socket y se saltaría el guardián) y con su propio pool (una conexión que abrió otro cliente sin guardián no se reutiliza aquí).
             .proxy(java.net.Proxy.NO_PROXY)
             .connectionPool(okhttp3.ConnectionPool())
             .socketFactory(GuardedSocketFactory())
-            .dns(FallbackDns)
             .addInterceptor(HostGateInterceptor)
+            .addInterceptor(DetourRetry)
             .build()
     }
     private val client: okhttp3.OkHttpClient get() = clientLazy.value

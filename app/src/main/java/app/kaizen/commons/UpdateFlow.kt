@@ -47,7 +47,7 @@ internal object UpdateFlow {
     private class AndroidEnv(private val app: Context) : Env {
         // Sin redirecciones entre https y http; la dirección de partida ya es https de nuestra release.
         override val client: OkHttpClient by lazy {
-            AppHttpClient.strict().newBuilder().followSslRedirects(false).connectTimeout(10.seconds).readTimeout(30.seconds).callTimeout(10.minutes).dns(FallbackDns).build()
+            AppHttpClient.strictRouted().newBuilder().followSslRedirects(false).connectTimeout(10.seconds).readTimeout(30.seconds).callTimeout(10.minutes).build()
         }
         override val folder: File get() = File(app.cacheDir, "updates")
         override fun canInstall() = UpdateInstall.canInstall(app)

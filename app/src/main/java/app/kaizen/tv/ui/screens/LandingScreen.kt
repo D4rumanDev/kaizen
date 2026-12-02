@@ -30,6 +30,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -100,12 +102,9 @@ fun LandingScreen(model: MainViewModel, activity: ComponentActivity, requested: 
     val sortIds = remember { MainSections.CONFIGURABLE_ROWS.map { it.first } - MainSections.SOURCES }
     val sortStates = sortIds.associateWith { rememberSavedListSort(it) }
     // Ligados a la sección: al cambiar de sección empiezan cerrado y sin armar, sin carreras con el foco de la sección nueva.
-    var sidePanelOpen by remember(current) { mutableStateOf(false) }
-    var stripFocused by remember { mutableStateOf(false) }
-    // El panel de la derecha solo se alcanza cuando ya hubo una tarjeta con foco en la sección.
-    var panelArmed by remember(current) { mutableStateOf(false) }
-    val armPanel = remember(current) { { panelArmed = true } }
-    var stripClosing by remember { mutableStateOf(false) }
+    // El panel de la derecha solo se alcanza cuando ya hubo una tarjeta con foco en la sección ([SidePanelState.armed]).
+    val panel = remember(current) { SidePanelState() }
+    val armPanel = remember(current) { { panel.armed = true } }
     val content = remember { FocusRequester() }
     // Sección pedida desde fuera (el menú de una ficha): se muestra y el foco entra en ella.
     LaunchedEffect(requested) {
@@ -133,45 +132,13 @@ fun LandingScreen(model: MainViewModel, activity: ComponentActivity, requested: 
     // Al cerrar el panel de la derecha el foco vuelve a las tarjetas.
     // Si la sección no tiene tarjetas el foco caería en la tira del borde y reabriría el panel: entonces pasa al menú lateral.
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-    // Se reintenta hasta que el foco esté donde toca o el usuario ya haya entrado en el contenido (entonces no se le quita). La decisión de cada intento es [initialFocus].
-    LaunchedEffect(Unit) {
-        repeat(initialFocusTries(television)) {
-            withFrameNanos { }
-            when (initialFocus(television, contentFocused, menuFocused)) {
-                InitialFocus.DONE -> return@LaunchedEffect
-                InitialFocus.REQUEST_MENU -> runCatching { menuTarget()?.requestFocus() }
-                InitialFocus.CLEAR_MENU -> { focusManager.clearFocus(); return@LaunchedEffect }
-                InitialFocus.WAIT -> Unit
-            }
-            delay(INITIAL_FOCUS_DELAY)
-        }
-    }
-    // [touch]: cerrado con el dedo (tableta). No hay mando que necesite un foco al que volver, y llevarlo al menú lo abriría.
-    // Un cierre que llega mientras otro termina lo releva: si no, el primero soltaría `stripClosing` con el segundo aún en marcha.
-    var closing by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    val closeSidePanel = { touch: Boolean ->
-        // Primero el foco a las tarjetas y luego se quita el panel: así no pasa por el menú lateral al desaparecer el panel.
-        runCatching { content.requestFocus() }
-        sidePanelOpen = false
-        stripClosing = true
-        closing?.cancel()
-        closing = scope.launch {
-            delay(MENU_REFOCUS)
-            // Sin tarjetas (p. ej. un filtro que no deja ninguna) el foco quedaría en el panel que se quita o en la tira: al menú (solo con mando).
-            when (panelCloseFocus(touch, stripFocused, contentFocused)) {
-                PanelCloseFocus.MENU -> runCatching { menuTarget()?.requestFocus() }
-                PanelCloseFocus.CLEAR -> focusManager.clearFocus()
-                PanelCloseFocus.NONE -> Unit
-            }
-            delay(MENU_REFOCUS)
-            stripClosing = false
-        }
-        Unit
-    }
+    InitialFocusEffect(television, contentFocused = { contentFocused }, menuFocused = { menuFocused }, requestMenu = { menuTarget()?.requestFocus() }, clearFocus = { focusManager.clearFocus() })
+    val menuTargetNow by rememberUpdatedState(menuTarget)
+    val closer = remember { SidePanelCloser(scope, content, focusManager, menuTarget = { menuTargetNow() }, contentFocused = { contentFocused }) }
     // Un solo manejador de Atrás (el último registrado gana): primero cierra el panel de la derecha si está abierto.
     BackHandler {
-        when (backAction(sidePanelOpen, contentFocused)) {
-            BackAction.CLOSE_PANEL -> closeSidePanel(false)
+        when (backAction(panel.open, contentFocused)) {
+            BackAction.CLOSE_PANEL -> closer.close(panel, touch = false)
             BackAction.FOCUS_MENU -> runCatching { menuTarget()?.requestFocus() }
             BackAction.LEAVE -> onBackAtMenu()
         }
@@ -197,7 +164,7 @@ fun LandingScreen(model: MainViewModel, activity: ComponentActivity, requested: 
             // Tableta: sin mando no hay foco, así que los dos paneles se abren y se cierran deslizando desde el borde (ver [edgeSwipes]).
             modifier = Modifier.edgeSwipes(
                 onOpenMenu = { runCatching { menuTarget()?.requestFocus() } },
-                onOpenPanel = { if (sortStates[current] != null && !stripClosing) sidePanelOpen = true },
+                onOpenPanel = { if (sortStates[current] != null && !closer.closing) panel.open = true },
                 onCloseMenu = {
                     if (menuFocused) {
                         runCatching { content.requestFocus() }
@@ -205,7 +172,7 @@ fun LandingScreen(model: MainViewModel, activity: ComponentActivity, requested: 
                         scope.launch { delay(MENU_REFOCUS); if (menuFocused) focusManager.clearFocus() }
                     }
                 },
-                onClosePanel = { if (sidePanelOpen) closeSidePanel(true) }
+                onClosePanel = { if (panel.open) closer.close(panel, touch = true) }
             ),
             drawerContent = {
                 KaizenSidebar(headers, current, health, headerRequesters, onMenuFocus = { menuFocused = it },
@@ -234,7 +201,7 @@ fun LandingScreen(model: MainViewModel, activity: ComponentActivity, requested: 
                     // Panel de orden (y filtro) oculto a la derecha, solo en las secciones con tarjetas que se pueden ordenar.
                     sortStates[current]?.let { sort ->
                         Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight()) {
-                            SidePanel(sort, sidePanelOpen, enabled = panelArmed, onOpen = { if (!stripClosing) sidePanelOpen = true }, onClose = { closeSidePanel(false) }, onStripFocus = { stripFocused = it }, showSeen = current == MainSections.HOME)
+                            SidePanel(sort, panel.open, enabled = panel.armed, onOpen = { if (!closer.closing) panel.open = true }, onClose = { closer.close(panel, touch = false) }, onStripFocus = { closer.stripFocused = it }, showSeen = current == MainSections.HOME)
                         }
                     }
                 }
@@ -243,27 +210,103 @@ fun LandingScreen(model: MainViewModel, activity: ComponentActivity, requested: 
         }
     }
     // Al cerrar el menú de una tarjeta que ya no existe (p. ej. «Quitar de Seguir viendo») el foco caería en el menú lateral: vuelve al contenido.
-    menuItem?.let { item ->
-        CardMenu.Menu(item) {
-            menuItem = null
-            scope.launch {
-                delay(MENU_REFOCUS)
-                if (!contentFocused) runCatching { content.requestFocus() }
-                // «Quitar de Seguir viendo»: la tarjeta desaparece cuando el modelo se recarga, un poco después de cerrar el menú, y el foco
-                // cae en el menú lateral, que tras FOCUS_SELECT_DELAY cambiaría de sección (a Recientes). Se vigila un segundo y el foco
-                // vuelve al contenido en cuanto sale, antes de que eso pase.
-                if (item is app.kaizen.tv.anime.ContinueItem) repeat(REFOCUS_WATCH_TICKS) {
-                    delay(REFOCUS_WATCH)
-                    if (!contentFocused) runCatching { content.requestFocus() }
-                }
-            }
-        }
-    }
+    CardMenuHost(menuItem, scope, contentFocused = { contentFocused }, requestContent = { content.requestFocus() }, onClosed = { menuItem = null })
     verifyHost?.let { host -> VerifySourceDialog(host) { verifyHost = null } }
     updateRelease?.let { release -> UpdateDialog(release) { updateRelease = null } }
     UiScaleConfirm(activity)
 }
 
+
+
+/** Lo del panel de orden de la derecha que empieza de nuevo al cambiar de sección: cerrado y sin armar, sin carreras con el foco de la sección nueva. */
+@Stable
+private class SidePanelState {
+    var open by mutableStateOf(false)
+    /** Armado: ya hubo una tarjeta con foco en la sección, y solo entonces se alcanza el panel. */
+    var armed by mutableStateOf(false)
+}
+
+/**
+ * Cierra el panel de orden y devuelve el foco donde toca. Sobrevive al cambio de sección: [closing] y [stripFocused] describen la tira del borde, que no cambia con ella.
+ * [menuTarget] y [contentFocused] se leen en cada uso (al cerrar, no al crear), porque el menú al que vuelve el foco depende de la sección de ese momento.
+ */
+@Stable
+private class SidePanelCloser(
+    private val scope: kotlinx.coroutines.CoroutineScope,
+    private val content: FocusRequester,
+    private val focusManager: androidx.compose.ui.focus.FocusManager,
+    private val menuTarget: () -> FocusRequester?,
+    private val contentFocused: () -> Boolean
+) {
+    /** La tira del borde tiene el foco. */
+    var stripFocused by mutableStateOf(false)
+    /** Hay un cierre en marcha: mientras dura no se vuelve a abrir el panel. */
+    var closing by mutableStateOf(false)
+    private var job: kotlinx.coroutines.Job? = null
+
+    /**
+     * [touch]: cerrado con el dedo (tableta). No hay mando que necesite un foco al que volver, y llevarlo al menú lo abriría.
+     * Un cierre que llega mientras otro termina lo releva: si no, el primero soltaría [closing] con el segundo aún en marcha.
+     */
+    fun close(panel: SidePanelState, touch: Boolean) {
+        // Primero el foco a las tarjetas y luego se quita el panel: así no pasa por el menú lateral al desaparecer el panel.
+        runCatching { content.requestFocus() }
+        panel.open = false
+        closing = true
+        job?.cancel()
+        job = scope.launch {
+            delay(MENU_REFOCUS)
+            // Sin tarjetas (p. ej. un filtro que no deja ninguna) el foco quedaría en el panel que se quita o en la tira: al menú (solo con mando).
+            when (panelCloseFocus(touch, stripFocused, contentFocused())) {
+                PanelCloseFocus.MENU -> runCatching { menuTarget()?.requestFocus() }
+                PanelCloseFocus.CLEAR -> focusManager.clearFocus()
+                PanelCloseFocus.NONE -> Unit
+            }
+            delay(MENU_REFOCUS)
+            closing = false
+        }
+    }
+}
+
+/**
+ * Se reintenta hasta que el foco esté donde toca o el usuario ya haya entrado en el contenido (entonces no se le quita). La decisión de cada intento es [initialFocus]. Los estados del
+ * foco llegan como funciones: se leen en el momento de cada intento, no al componer.
+ */
+@Composable
+private fun InitialFocusEffect(television: Boolean, contentFocused: () -> Boolean, menuFocused: () -> Boolean, requestMenu: () -> Unit, clearFocus: () -> Unit) {
+    LaunchedEffect(Unit) {
+        repeat(initialFocusTries(television)) {
+            withFrameNanos { }
+            when (initialFocus(television, contentFocused(), menuFocused())) {
+                InitialFocus.DONE -> return@LaunchedEffect
+                InitialFocus.REQUEST_MENU -> runCatching { requestMenu() }
+                InitialFocus.CLEAR_MENU -> { clearFocus(); return@LaunchedEffect }
+                InitialFocus.WAIT -> Unit
+            }
+            delay(INITIAL_FOCUS_DELAY)
+        }
+    }
+}
+
+/** El menú de una tarjeta ([item], null si no hay ninguno abierto). Al cerrarlo ([onClosed]) el foco vuelve al contenido: una tarjeta que ya no existe lo dejaría en el menú lateral. */
+@Composable
+private fun CardMenuHost(item: Any?, scope: kotlinx.coroutines.CoroutineScope, contentFocused: () -> Boolean, requestContent: () -> Unit, onClosed: () -> Unit) {
+    if (item == null) return
+    CardMenu.Menu(item) {
+        onClosed()
+        scope.launch {
+            delay(MENU_REFOCUS)
+            if (!contentFocused()) runCatching { requestContent() }
+            // «Quitar de Seguir viendo»: la tarjeta desaparece cuando el modelo se recarga, un poco después de cerrar el menú, y el foco
+            // cae en el menú lateral, que tras FOCUS_SELECT_DELAY cambiaría de sección (a Recientes). Se vigila un segundo y el foco
+            // vuelve al contenido en cuanto sale, antes de que eso pase.
+            if (item is app.kaizen.tv.anime.ContinueItem) repeat(REFOCUS_WATCH_TICKS) {
+                delay(REFOCUS_WATCH)
+                if (!contentFocused()) runCatching { requestContent() }
+            }
+        }
+    }
+}
 
 /**
  * El contenido de la pantalla principal con el ancho del menú cerrado (el mayor que le da la biblioteca): el menú, al abrirse, pasa por encima y tapa lo que quede

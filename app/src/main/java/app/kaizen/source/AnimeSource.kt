@@ -352,6 +352,15 @@ internal fun siteDate(day: Int, monthAbbr: String, now: Long = System.currentTim
 private val RELATIVE_UNITS = java.util.concurrent.ConcurrentHashMap<String, Regex>()
 private val WEEKDAY_AND_DAY = Regex("""(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)\s+(\d{1,2})""")
 
+/** El calendario puesto en las 12:00 del día de [now]: las fechas relativas («ayer», «hace 3 días») se cuentan desde el mediodía para no saltar de día por la hora. */
+private fun noonOf(now: Long): java.util.Calendar = java.util.Calendar.getInstance().apply {
+    timeInMillis = now
+    set(java.util.Calendar.HOUR_OF_DAY, 12)
+    set(java.util.Calendar.MINUTE, 0)
+    set(java.util.Calendar.SECOND, 0)
+    set(java.util.Calendar.MILLISECOND, 0)
+}
+
 /**
  * Fecha relativa de jkanime: «Hoy», «Ayer», «hace N minutos/horas/días/semanas/meses». 0 si el texto no la tiene.
  * Minutos y horas son exactos; de un día en adelante se toma el mediodía de ese día.
@@ -361,12 +370,7 @@ internal fun relativeDate(text: String, now: Long = System.currentTimeMillis()):
     fun amount(unit: String): Int? = RELATIVE_UNITS.getOrPut(unit) { Regex("""(\d+)\s+$unit""") }.find(lower)?.groupValues?.get(1)?.toIntOrNull()
     // «Miércoles 07»: día de la semana y del mes (jkanime lo usa a partir de dos días).
     WEEKDAY_AND_DAY.find(lower)?.groupValues?.get(2)?.toIntOrNull()?.let { day ->
-        val calendar = java.util.Calendar.getInstance()
-        calendar.timeInMillis = now
-        calendar.set(java.util.Calendar.HOUR_OF_DAY, 12)
-        calendar.set(java.util.Calendar.MINUTE, 0)
-        calendar.set(java.util.Calendar.SECOND, 0)
-        calendar.set(java.util.Calendar.MILLISECOND, 0)
+        val calendar = noonOf(now)
         if (day > calendar.get(java.util.Calendar.DAY_OF_MONTH)) calendar.add(java.util.Calendar.MONTH, -1) // es del mes anterior
         calendar.set(java.util.Calendar.DAY_OF_MONTH, day.coerceAtMost(calendar.getActualMaximum(java.util.Calendar.DAY_OF_MONTH)))
         return calendar.timeInMillis
@@ -378,12 +382,7 @@ internal fun relativeDate(text: String, now: Long = System.currentTimeMillis()):
         lower.contains("ayer") -> 1
         else -> amount("d[ií]as?") ?: amount("semanas?")?.let { it * 7 } ?: amount("mes(?:es)?")?.let { it * 30 } ?: return 0L
     }
-    val calendar = java.util.Calendar.getInstance()
-    calendar.timeInMillis = now
-    calendar.set(java.util.Calendar.HOUR_OF_DAY, 12)
-    calendar.set(java.util.Calendar.MINUTE, 0)
-    calendar.set(java.util.Calendar.SECOND, 0)
-    calendar.set(java.util.Calendar.MILLISECOND, 0)
+    val calendar = noonOf(now)
     calendar.add(java.util.Calendar.DAY_OF_MONTH, -daysAgo)
     return calendar.timeInMillis
 }

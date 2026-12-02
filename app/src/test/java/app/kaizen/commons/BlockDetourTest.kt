@@ -147,8 +147,34 @@ class BlockDetourTest {
 
     @Test
     fun `una IP vista hace mucho ya no se ofrece como alternativa`() {
-        now += 31 * 60_000L
+        now += 6 * 3_600_000L + 60_000L
         assertEquals(blockedIps, BlockDetour.apply("animeav1.com", blockedIps))
+    }
+
+    @Test
+    fun `una IP vista hace unas horas sigue valiendo (el reinicio de la app no la pierde)`() {
+        now += 31 * 60_000L
+        assertTrue(BlockDetour.apply("animeav1.com", blockedIps) != blockedIps)
+    }
+
+    @Test
+    fun `la marca de una IP ya conocida tambien se guarda, si no caduca al reiniciar`() {
+        val saved = mutableListOf<String>()
+        BlockDetour.store = { saved += it }
+        BlockDetour.apply("verani.me", listOf(free))
+        assertTrue("hace menos de diez minutos no se vuelve a guardar", saved.isEmpty())
+        now += 11 * 60_000L
+        BlockDetour.apply("verani.me", listOf(free))
+        assertEquals(1, saved.size)
+        assertEquals(now, BlockDetour.decodePool(saved.single())["104.21.43.141"])
+    }
+
+    @Test
+    fun `lo guardado se lee igual y la basura se ignora`() {
+        val pool = mapOf("104.21.43.141" to 123L, "172.67.180.52" to 456L)
+        assertEquals(pool, BlockDetour.decodePool(BlockDetour.encodePool(pool)))
+        assertEquals(mapOf("1.2.3.4" to 5L), BlockDetour.decodePool("1.2.3.4:5,basura,6.7.8.9:x,::,"))
+        assertEquals(emptyMap<String, Long>(), BlockDetour.decodePool(""))
     }
 
     @Test

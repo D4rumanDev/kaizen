@@ -5,8 +5,6 @@ import app.kaizen.commons.HostGate
 import app.kaizen.source.spec.SpecBundle
 import com.google.gson.Gson
 import com.google.gson.annotations.SerializedName
-import java.io.ByteArrayInputStream
-import java.util.zip.GZIPInputStream
 import kotlin.time.Duration.Companion.days
 
 /**
@@ -87,7 +85,7 @@ internal object CatalogSeed {
      */
     fun read(data: ByteArray, signature: ByteArray, publicKey: String, knownSources: Set<String>, now: Long = System.currentTimeMillis()): Seed? {
         if (data.size > MAX_COMPRESSED || !SpecBundle.verify(publicKey, data, signature)) return null
-        val file = runCatching { Gson().fromJson(String(unzip(data) ?: return null, Charsets.UTF_8), SeedFile::class.java) }.getOrNull() ?: return null
+        val file = runCatching { Gson().fromJson(String(AnimeFicha.gunzipCapped(data, MAX_UNCOMPRESSED) ?: return null, Charsets.UTF_8), SeedFile::class.java) }.getOrNull() ?: return null
         if (file.version != VERSION) return null
         val createdAt = file.createdAt?.takeIf { it > 0 && it <= now + MAX_FUTURE.inWholeMilliseconds } ?: return null
         val series = file.series?.takeIf { it.isNotEmpty() && it.size <= MAX_SERIES } ?: return null
@@ -103,21 +101,6 @@ internal object CatalogSeed {
         }
         return Seed(createdAt, entries)
     }
-
-    /** Descomprime con tope: un fichero que crece más allá de [MAX_UNCOMPRESSED] se rechaza. */
-    private fun unzip(data: ByteArray): ByteArray? = runCatching {
-        GZIPInputStream(ByteArrayInputStream(data)).use { input ->
-            val out = java.io.ByteArrayOutputStream()
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val n = input.read(buffer)
-                if (n < 0) break
-                if (out.size() + n > MAX_UNCOMPRESSED) return null
-                out.write(buffer, 0, n)
-            }
-            out.toByteArray()
-        }
-    }.getOrNull()
 
     /** La descarga de verdad: por el turno de `HostGate` y con tope de tamaño. */
     fun download(url: String): ByteArray = HostGate.call(url) { SourceHttp.execute(url) { maxBodySize(MAX_COMPRESSED + 1) }.bodyAsBytes() }

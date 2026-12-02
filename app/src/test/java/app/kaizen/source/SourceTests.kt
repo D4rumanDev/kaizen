@@ -6476,13 +6476,13 @@ class SourceHttpTest {
 
     @Test
     fun `solo un fallo de llegar al servidor activa el relevo`() {
-        assertTrue(SourceHttp.isConnectFailure(ConnectException("refused")))
-        assertTrue(SourceHttp.isConnectFailure(UnknownHostException("x")))
-        assertTrue(SourceHttp.isConnectFailure(SocketTimeoutException("failed to connect to /1.2.3.4 (port 443) after 6000ms")))
-        assertTrue(!SourceHttp.isConnectFailure(SocketTimeoutException("Read timed out")))
-        assertTrue(!SourceHttp.isConnectFailure(SSLHandshakeException("x")))
-        assertTrue(!SourceHttp.isConnectFailure(HttpStatusException("x", 500, "u")))
-        assertTrue(!SourceHttp.isConnectFailure(IOException("otro")))
+        assertTrue(FallbackDns.isConnectFailure(ConnectException("refused")))
+        assertTrue(FallbackDns.isConnectFailure(UnknownHostException("x")))
+        assertTrue(FallbackDns.isConnectFailure(SocketTimeoutException("failed to connect to /1.2.3.4 (port 443) after 6000ms")))
+        assertTrue(!FallbackDns.isConnectFailure(SocketTimeoutException("Read timed out")))
+        assertTrue(!FallbackDns.isConnectFailure(SSLHandshakeException("x")))
+        assertTrue(!FallbackDns.isConnectFailure(HttpStatusException("x", 500, "u")))
+        assertTrue(!FallbackDns.isConnectFailure(IOException("otro")))
     }
 
     @Test

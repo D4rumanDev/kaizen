@@ -1,7 +1,6 @@
 package app.kaizen.source
 
 import app.kaizen.commons.AppHttpClient
-import app.kaizen.commons.FallbackDns
 import app.kaizen.commons.HostGate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -41,7 +40,7 @@ internal object AnilistHttp {
 
     @Volatile internal var clientOverride: OkHttpClient? = null
     private val defaultClient: OkHttpClient by lazy {
-        AppHttpClient.strict().newBuilder().connectTimeout(8.seconds).readTimeout(30.seconds).dns(FallbackDns).build()
+        AppHttpClient.strictRouted().newBuilder().connectTimeout(8.seconds).readTimeout(30.seconds).build()
     }
     internal val client: OkHttpClient get() = clientOverride ?: defaultClient
 

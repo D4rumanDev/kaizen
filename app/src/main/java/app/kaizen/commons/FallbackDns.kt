@@ -127,6 +127,44 @@ object FallbackDns : Dns {
         return true
     }
 
+    /** El fallo es de llegar al servidor (no de lo que responde): lo que tiene sentido probar con otras IP. */
+    internal fun isConnectFailure(e: java.io.IOException): Boolean =
+        e is java.net.ConnectException || e is java.net.NoRouteToHostException || e is java.net.UnknownHostException ||
+            (e is java.net.SocketTimeoutException && e.message?.contains("connect", ignoreCase = true) == true)
+
+    /**
+     * Tras el fallo [e] al pedir a [host], lo vuelve a pedir **una vez** con [retry] por otro camino (IP alternativa de Cloudflare o relevo, ver [prefer]); si no
+     * procede o tampoco sirve, relanza el fallo. Es la única definición del reintento: las fuentes ([app.kaizen.source.SourceHttp]), el vídeo, las carátulas y el
+     * proxy local pasan por aquí ([DetourRetry]).
+     */
+    fun <T> retryOtherWay(host: String, e: java.io.IOException, retry: () -> T): T {
+        if (!isConnectFailure(e)) throw e
+        // Si ya iba por otro camino y tampoco conecta, no se insiste: se vuelve al DNS de la red. Pero solo si la conexión que falló iba **por ese camino**: otra petición (o una
+        // anterior, con la lista de LaLiga aún sin leer o sin IP alternativas al arrancar) pudo conectar a la IP bloqueada, y su fallo no dice nada de las alternativas, que pueden
+        // servir bien. Descartarlas por ese fallo las dejaba diez minutos sin uso y todo volvía a fallar (visto en la Shield el 2-dic).
+        if (isPreferred(host)) {
+            if (wentOtherWay(host, e)) { forget(host); throw e }
+            return retry()
+        }
+        if (!prefer(host)) throw e
+        try {
+            return retry()
+        } catch (again: java.io.IOException) {
+            forget(host)
+            again.addSuppressed(e)
+            throw again
+        }
+    }
+
+    /** La IP v4 a la que no se conectó en el fallo [e] ("failed to connect to host/IP"); null si el texto no la dice. */
+    private fun failedIp(e: Throwable): String? = generateSequence(e) { it.cause }.take(6).mapNotNull { it.message }.firstNotNullOfOrNull { BlockDiagnosis.parse(it)?.second }
+
+    /** Si la conexión que falló en [e] iba por el camino alternativo de [host] (una IP alternativa de Cloudflare o una del relevo); sin IP en el texto se supone que sí. */
+    private fun wentOtherWay(host: String, e: Throwable): Boolean {
+        val ip = failedIp(e) ?: return true
+        return BlockDetour.usesAlternative(host, ip) || (isRelayed(host) && answers[host]?.second.orEmpty().any { it.hostAddress == ip })
+    }
+
     /** Vuelve al camino normal para [host] (el relevo o la IP alternativa tampoco sirvieron). */
     fun forget(host: String) {
         preferred.remove(host)
