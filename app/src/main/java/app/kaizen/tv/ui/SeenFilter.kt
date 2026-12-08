@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.WhileSubscribed
 import kotlin.time.Duration.Companion.seconds
 
 /** Qué capítulos de «Recientes» se muestran: todos, solo los vistos o solo los no vistos. */
@@ -30,17 +29,16 @@ internal class SeenIndex(records: List<Record>, private val resuming: (seriesId:
 /**
  * Los capítulos vistos (id de serie y número), en memoria y compartidos por todas las tarjetas de «Recientes». Es el criterio de `RecordDao.chapterIsSeen`
  * (el registro con ese número cuya serie es la de la ficha), pero con **una** suscripción a Room para toda la pantalla: antes cada tarjeta abría la suya y cada
- * cambio en lo visto relanzaba una consulta por tarjeta. null mientras se lee la primera vez. Se mantiene mientras alguien lo mira (y unos segundos después).
+ * cambio en lo visto relanzaba una consulta por tarjeta. null mientras se lee la primera vez. Se mantiene siempre al día desde el primer uso: con `WhileSubscribed`, al salir de la
+ * pantalla se paraba y conservaba el último conjunto, y al volver (tras ver un capítulo) las tarjetas pintaban un instante con ese conjunto viejo, sin marca en el último capítulo
+ * visto (lo que anotaba «Tarjeta desfasada»). Es una sola suscripción que solo calcula cuando cambia lo visto.
  */
 internal object SeenChapters {
-    // Antes de [all]: lo usa al crearse.
-    private val KEEP = 5.seconds
-
     val all: kotlinx.coroutines.flow.StateFlow<Set<Pair<Long, Double>>?> by lazy {
         app.kaizen.domain.Library.history
             .map { records -> seenOf(records) }
             .flowOn(kotlinx.coroutines.Dispatchers.Default)
-            .stateIn(app.kaizen.commons.AppScope, SharingStarted.WhileSubscribed(KEEP), null)
+            .stateIn(app.kaizen.commons.AppScope, SharingStarted.Eagerly, null)
     }
 
     /** Lo visto de [records] por serie y número (los registros sin serie no cuentan: la consulta de Room tampoco los encuentra). */
