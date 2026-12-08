@@ -97,6 +97,7 @@ class AdbControlReceiver : BroadcastReceiver() {
         ACTION_WALK -> walk()
         ACTION_SPLIT -> split(intent)
         ACTION_IMPORT -> import(intent)
+        ACTION_REMOVE -> remove(intent)
         else -> status()
     }
 
@@ -308,6 +309,21 @@ class AdbControlReceiver : BroadcastReceiver() {
         return ok("Series separadas: $moved grupos de ${parsed.size}" + if (oversized > 0) " ($oversized omitidos por tener más de $MAX_GROUP_SIZE fichas)" else "")
     }
 
+    /**
+     * Quita favoritos y capítulos vistos por clave portable (`--es keys "f/fuente:slug,r/fuente:slug#1.0"`; ver [RemoveKeys]). Sin `--ez confirm true` no quita nada:
+     * dice cuántas de las claves existen. Quita la **serie** de la ficha (como la interfaz: lo guardado con otras fuentes de la misma serie también). La baja se
+     * anota sola como lápida en la siguiente sincronización, salvo que sea un borrado masivo (ver [app.kaizen.commons.sync.Removals.massive]).
+     */
+    private suspend fun remove(intent: Intent): Reply {
+        val keys = when (val parsed = RemoveKeys.parse(intent.getStringExtra("keys"))) {
+            is RemoveKeys.Parsed.Error -> return fail(parsed.reason)
+            is RemoveKeys.Parsed.Ok -> parsed.keys
+        }
+        val apply = intent.getBooleanExtra("confirm", false)
+        val found = runCatchingCoop { KaizenBackup.remove(keys, dryRun = !apply) }.onFailure(::logError).getOrElse { return fail("No se pudo quitar: ${it.javaClass.simpleName}") }
+        return ok(if (apply) "Quitado: $found de ${keys.size} claves" else "Sin quitar (falta --ez confirm true): existen $found de ${keys.size} claves")
+    }
+
     /** Solo un fichero .json de la carpeta de copias, por su nombre: ninguna ruta. */
     private suspend fun import(intent: Intent): Reply {
         val name = intent.getStringExtra("file").orEmpty()
@@ -360,6 +376,7 @@ class AdbControlReceiver : BroadcastReceiver() {
         const val ACTION_WALK = "app.kaizen.action.WALK"
         const val ACTION_IMPORT = "app.kaizen.action.IMPORT"
         const val ACTION_SPLIT = "app.kaizen.action.SPLIT"
+        const val ACTION_REMOVE = "app.kaizen.action.REMOVE"
         const val ACTION_EXPORT_FICHAS = "app.kaizen.action.EXPORT_FICHAS"
         const val ACTION_FICHA_GET = "app.kaizen.action.FICHA_GET"
         const val ACTION_FILL_FICHAS = "app.kaizen.action.FILL_FICHAS"
@@ -380,7 +397,7 @@ class AdbControlReceiver : BroadcastReceiver() {
         const val ACTION_SETTINGS_RESET = "app.kaizen.action.SETTINGS_RESET"
         const val ACTION_IMAGE_MISSES = "app.kaizen.action.IMAGE_MISSES"
         private val ACTIONS = setOf(
-            ACTION_BACKUP, ACTION_STATUS, ACTION_WALK, ACTION_IMPORT, ACTION_SPLIT, ACTION_EXPORT_FICHAS, ACTION_FICHA_GET, ACTION_FILL_FICHAS,
+            ACTION_BACKUP, ACTION_STATUS, ACTION_WALK, ACTION_IMPORT, ACTION_SPLIT, ACTION_REMOVE, ACTION_EXPORT_FICHAS, ACTION_FICHA_GET, ACTION_FILL_FICHAS,
             ACTION_SETTINGS, ACTION_SETTING_GET, ACTION_SETTING_SET, ACTION_LALIGA, ACTION_IMAGE_MISSES,
             ACTION_CALLS, ACTION_STORE, ACTION_ANILIST_AUTO, ACTION_WARP, ACTION_SOURCES, ACTION_SOURCES_CHECK, ACTION_ERRORS, ACTION_BYPASS, ACTION_CACHE_CLEAR, ACTION_LOG_CLEAR, ACTION_SETTINGS_RESET
         )

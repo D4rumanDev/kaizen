@@ -103,6 +103,7 @@
                 <action android:name="app.kaizen.action.WALK" />
                 <action android:name="app.kaizen.action.IMPORT" />
                 <action android:name="app.kaizen.action.SPLIT" />
+                <action android:name="app.kaizen.action.REMOVE" />
                 <action android:name="app.kaizen.action.EXPORT_FICHAS" />
             </intent-filter>
         </receiver>

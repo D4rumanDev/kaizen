@@ -209,18 +209,18 @@ object KaizenBackup {
         SyncKeys.Presence(favorites.toSet(), records.toSet(), keys, bySeries.toSet(), byFicha.toSet(), statusIds, SeriesLedger::peek)
     }
 
-    /** Quita lo que dicen estas claves (favoritos, capítulos vistos, capítulos en curso y estados); devuelve cuántas había. */
-    suspend fun remove(keys: Collection<String>): Int = withContext(Dispatchers.IO) {
+    /** Quita lo que dicen estas claves (favoritos, capítulos vistos, capítulos en curso y estados; la acción `REMOVE` de ADB solo manda favoritos y capítulos vistos); devuelve cuántas había. Con [dryRun] solo las cuenta y no quita nada. */
+    suspend fun remove(keys: Collection<String>, dryRun: Boolean = false): Int = withContext(Dispatchers.IO) {
         val db = CacheDB.INSTANCE
         SeriesLedger.ensureLoaded()
         SyncKeys.remove(keys, object : SyncKeys.Target {
             override fun removeFavorite(source: String, slug: String) =
-                db.favoriteAV1DAO().isFav(source, slug).also { if (it) db.favoriteAV1DAO().removeFav(source, slug) }
+                db.favoriteAV1DAO().isFav(source, slug).also { if (it && !dryRun) db.favoriteAV1DAO().removeFav(source, slug) }
             override fun removeRecord(source: String, slug: String, number: Double) =
-                db.recordAV1DAO().chapterIsSeen(source, slug, number).also { if (it) db.recordAV1DAO().deleteChapter(source, slug, number) }
+                db.recordAV1DAO().chapterIsSeen(source, slug, number).also { if (it && !dryRun) db.recordAV1DAO().deleteChapter(source, slug, number) }
             override fun removeProgress(source: String, slug: String, number: Double) =
-                KaizenProgress.removeChapter(SeriesLedger.peek(source, slug), listOf("$source:$slug"), number)
-            override fun removeStatus(source: String, slug: String) = SeriesStatuses.removeSeries(source, slug)
+                !dryRun && KaizenProgress.removeChapter(SeriesLedger.peek(source, slug), listOf("$source:$slug"), number)
+            override fun removeStatus(source: String, slug: String) = !dryRun && SeriesStatuses.removeSeries(source, slug)
         })
     }
 
