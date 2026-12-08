@@ -3,6 +3,9 @@ package app.kaizen.commons
 import java.io.IOException
 import kotlin.time.Duration.Companion.hours
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,7 +26,7 @@ class UpdateCheckerTest {
         override var skippedTag: String? = null,
     ) : UpdateChecker.State
 
-    private val notices = mutableListOf<String>()
+    private val notices = java.util.Collections.synchronizedList(mutableListOf<String>())
     private lateinit var state: FakeState
     private var requests = 0
     private var body = release("v6.3.0")
@@ -275,10 +278,29 @@ class UpdateCheckerTest {
         state.checkedAt = now - 3_600_000L // se miró con éxito hace una hora
         runBlocking { UpdateChecker.checkAfterOutage(now) { notices += it } }
         assertEquals("ya se miró hace menos de 24 h", 0, requests)
-        state.checkedAt = 0L
+    }
+
+    @Test
+    fun alVolverInternetConElAjusteApagadoNoSePideNada() {
+        val now = 100L * 3_600_000L
         state.mode = "off"
+        state.attemptedAt = now - 60_000L
         runBlocking { UpdateChecker.checkAfterOutage(now) { notices += it } }
         assertEquals("con «No mirar» no hay peticiones", 0, requests)
+    }
+
+    @Test
+    fun dosComprobacionesAlMismoTiempoPidenYAvisanUnaSolaVez() {
+        val now = 100L * 3_600_000L
+        UpdateChecker.fetcher = { requests++; delay(200); body } // la primera sigue en vuelo cuando entra la segunda
+        runBlocking(Dispatchers.Default) {
+            val a = async { UpdateChecker.check(false, now) { notices += it } }
+            val b = async { UpdateChecker.checkAfterOutage(now) { notices += it } }
+            a.await()
+            b.await()
+        }
+        assertEquals("la segunda espera y ve lo que anotó la primera", 1, requests)
+        assertEquals(1, notices.size)
     }
 
     // ---- fila de Acerca de

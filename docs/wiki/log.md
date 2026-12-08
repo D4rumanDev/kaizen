@@ -14,6 +14,10 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 
 ---
 
+## 2026-12-08 (tarde): la autoactualizacion se reintenta al volver Internet
+
+- `NetworkState.onBack` (solo al pasar de NO_INTERNET a ONLINE) lanza `UpdateChecker.checkAfterOutage`: borra el ultimo intento fallido pero respeta las 24 h y el ajuste. `UpdateFlow.lookupFailure` dice «Sin Internet ahora mismo» si el fallo fue de red. `SettingsShare` guarda `settingsSeenAt` para que una copia remota ya aplicada no vuelva a ganar. Commit `a7c28ae`, instalado en Shield y BRAVIA.
+
 ## 2026-12-08 — Reproductor de la tablet, ajustes sincronizados, saltos de AniSkip y umbral del 50 % (rama `tablet-reproductor`)
 
 - **Tablet:** `TVPlayer` oculta las barras del sistema (pantalla completa), declara `configChanges` y `sensorLandscape` (girar ya no recrea la actividad ni reinicia el vídeo) y el aviso «Saltar opening/cierre» responde al dedo (`touchClick`).

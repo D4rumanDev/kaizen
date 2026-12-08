@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 
@@ -145,7 +147,12 @@ internal object UpdateChecker {
      * Mira GitHub si el ajuste está en «Avisar» y toca (o [force], que es el botón «Comprobar ahora» y no mira el ajuste ni el límite). Si hay una versión nueva la anota y,
      * la primera vez que la ve, llama a [notify]. Un fallo de red devuelve [Outcome.Failed] sin cambiar nada; la cancelación se propaga.
      */
-    suspend fun check(force: Boolean, now: Long = System.currentTimeMillis(), notify: (String) -> Unit): Outcome {
+    suspend fun check(force: Boolean, now: Long = System.currentTimeMillis(), notify: (String) -> Unit): Outcome = lock.withLock { checkLocked(force, now, notify) }
+
+    /** Una sola comprobación a la vez: la del arranque, la de volver Internet y el botón no se pisan (dos peticiones, dos avisos). La segunda espera y ve lo que anotó la primera. */
+    private val lock = Mutex()
+
+    private suspend fun checkLocked(force: Boolean, now: Long, notify: (String) -> Unit): Outcome {
         val s = state
         if (!force && (s.mode != "notice" || !due(now, s.checkedAt) || !retryable(now, s.attemptedAt))) return Outcome.Skipped
         s.attemptedAt = now
@@ -177,8 +184,10 @@ internal object UpdateChecker {
      * el ajuste y las [INTERVAL] desde la última comprobación con éxito. La app de una tele puede llevar días abierta, y sin esto solo miraba al arrancar.
      */
     suspend fun checkAfterOutage(now: Long = System.currentTimeMillis(), notify: (String) -> Unit): Outcome {
-        if (state.mode == "notice" && due(now, state.checkedAt)) state.attemptedAt = 0L
-        return check(force = false, now, notify)
+        lock.withLock {
+            if (state.mode == "notice" && due(now, state.checkedAt)) state.attemptedAt = 0L
+            return checkLocked(force = false, now, notify)
+        }
     }
 
     /** El texto de la fila de Configuración › Acerca de › Actualizaciones. */
