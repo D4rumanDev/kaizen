@@ -137,6 +137,8 @@ object SyncManager {
             // Con enlaces nuevos, las series de distintas webs que son el mismo anime se unen.
             if (share.linksIn > 0 || share.linksDropped > 0) runCatchingCoop { CatalogBuilder.regroup() }.onFailure(::logError)
         }.onFailure(::logError)
+        // Los ajustes de comportamiento y la disposición, por su propio fichero; un fallo aquí tampoco invalida lo demás.
+        if (KaizenSettings.syncSettings) runCatchingCoop { DebugLog.info("Datos", SettingsShare.run(store(), deviceId).toString()) }.onFailure(::logError)
         KaizenSettings.syncLastAt = System.currentTimeMillis()
         full
     } }

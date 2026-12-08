@@ -10,7 +10,7 @@ updated: 2026-12-01
 
 # Mapa del código de Kaizen (`docs/CODEBASE-MAP.md`)
 
-Orientación rápida para quien llega al proyecto: puntos de entrada, paquetes, dónde vive cada cosa y cómo se comprueba. Cómo funciona y por qué está en [architecture.md](wiki/architecture.md). Actualizado el 2026-12-01 (versión 6.3.3).
+Orientación rápida para quien llega al proyecto: puntos de entrada, paquetes, dónde vive cada cosa y cómo se comprueba. Cómo funciona y por qué está en [architecture.md](wiki/architecture.md). Actualizado el 2026-12-08 (versión 6.3.5).
 
 ---
 
@@ -49,7 +49,7 @@ app/kaizen/
 │   ├── exoplayer/ # Reproductor Media3 (PlaybackController, PlayerScreen, AFR, AniSkip)
 │   ├── search/, anime/, cards/, streaming/
 ├── commons/       # Infraestructura común
-│   ├── sync/      # Sincronización multi-dispositivo WebDAV o SMB (SyncManager, SyncDb, lápidas Removals.step, RemoteStore)
+│   ├── sync/      # Sincronización multi-dispositivo WebDAV o SMB (SyncManager, SyncDb, lápidas Removals.step, RemoteStore; SettingsShare: los ajustes de comportamiento y la disposición, un fichero `kaizen-preferencias-<id>.json` por equipo, gana el cambio más reciente)
 │   ├── Smb*.kt    # Copias de seguridad en una carpeta de red SMB (SmbBackup, SmbFolder con jcifs, SmbErrors, SmbDiscovery por mDNS; sync/SmbStore sincroniza por esa carpeta); asistente en tv/settings/SmbPickerDialog
 │   ├── SensitiveBlur.kt # Desenfoque de carátulas (modo parental «Contenido sensible»): Transformation de Coil3: reduce a 96 px, tres desenfoques de caja y amplía; válida en Android 9
 │   ├── warp/      # Túnel WireGuard/WARP integrado exclusivo para Kaizen (WarpTunnel, WarpPolicy)

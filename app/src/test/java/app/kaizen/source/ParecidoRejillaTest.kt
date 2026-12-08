@@ -110,11 +110,12 @@ class ParecidoRejillaTest {
             }
         }
         assertTrue(oldAccepts > 0)
-        // Año y episodios distintos (30 % y 40 %): con el título perfecto (30 %) o casi (95 % o más) se pregunta (puede ser un remake con el mismo nombre); con uno peor se descarta.
-        assertEquals(AnilistCompare.Auto.ASK, AnilistCompare.auto(1.0, Match.DIFFERENT, Match.DIFFERENT, emptyList()))
+        // Año y episodios distintos (30 % y 40 %): el parecido nunca pasa de 30 % y, por debajo del 50 %, se descarta (decidido el 8-dic-2026; antes, con el título perfecto o casi, se preguntaba por si era un remake con el mismo nombre).
+        assertEquals(AnilistCompare.Auto.REJECT, AnilistCompare.auto(1.0, Match.DIFFERENT, Match.DIFFERENT, emptyList()))
         assertEquals(AnilistCompare.Auto.REJECT, AnilistCompare.auto(0.9, Match.DIFFERENT, Match.DIFFERENT, emptyList()))
         assertEquals(AnilistCompare.Auto.REJECT, AnilistCompare.auto(0.8, Match.DIFFERENT, Match.DIFFERENT, emptyList()))
-        // El límite exacto (95 %: 100 − 5 − 30 − 40 = 25 %) pregunta, también con el error de la coma flotante.
-        assertEquals(AnilistCompare.Auto.ASK, AnilistCompare.auto(0.95, Match.DIFFERENT, Match.DIFFERENT, emptyList()))
+        assertEquals(AnilistCompare.Auto.REJECT, AnilistCompare.auto(0.95, Match.DIFFERENT, Match.DIFFERENT, emptyList()))
+        // El límite exacto (título 80 %, año distinto: 100 − 20 − 30 = 50 %) pregunta, también con el error de la coma flotante.
+        assertEquals(AnilistCompare.Auto.ASK, AnilistCompare.auto(0.8, Match.DIFFERENT, Match.SAME, emptyList()))
     }
 }

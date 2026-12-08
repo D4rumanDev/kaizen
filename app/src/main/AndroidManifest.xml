@@ -109,6 +109,8 @@
 
         <activity
             android:name=".tv.exoplayer.TVPlayer"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:screenOrientation="sensorLandscape"
             android:theme="@style/AppTheme.TV.Base" />
         <activity
             android:name=".tv.details.TVAnimesDetails"

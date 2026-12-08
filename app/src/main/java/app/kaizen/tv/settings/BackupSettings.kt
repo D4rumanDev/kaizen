@@ -121,6 +121,7 @@ internal class BackupSettingsItems(private val context: Context, private val ope
                 { if (it.isNotEmpty()) { KaizenSettings.syncPassword = it; if (KaizenSettings.syncPassword != it) KaizenToast.toastLong("No se pudo guardar la contraseña: el almacén de claves de la tele falla") } }, hint = "Escribe una nueva para cambiarla", masked = true,
                 help = "Se guarda cifrada en esta tele (Keystore), no sale en copias ni en el registro y solo se envía a ese servidor. Usa una contraseña de aplicación si tu servidor la ofrece."),
             CheckItem("Sincronizar con la copia diaria", "Al abrir la app y una vez al día. Sin servidor WebDAV usa la carpeta de red", KaizenSettings::syncAuto),
+            CheckItem("Sincronizar también los ajustes", "Reproductor, salto de opening y orden del menú viajan entre equipos; gana el cambio más reciente. Antes de aplicar se guarda una copia", KaizenSettings::syncSettings),
             ActionItem("Este dispositivo", { "Id ${SyncManager.deviceId} (así se llama su fichero en el servidor)" }) { }
         )
     }

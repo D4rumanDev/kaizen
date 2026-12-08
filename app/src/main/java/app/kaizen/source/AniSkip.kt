@@ -32,6 +32,12 @@ internal object AniSkip {
         fun inOpening(positionMs: Long) = within(positionMs, openingStartMs, openingEndMs)
         fun inEnding(positionMs: Long) = within(positionMs, endingStartMs, endingEndMs)
 
+        /**
+         * ¿El botón «Saltar opening» debe llevar hasta el final del opening? Sí mientras no haya acabado, también si se pulsa antes de que empiece (el aviso sale 2 s antes, el botón
+         * de la barra se puede pulsar en cualquier momento): antes solo valía dentro del tramo y fuera saltaba el valor fijo de Ajustes (85 s), que se quedaba corto o se pasaba.
+         */
+        fun toOpeningEnd(positionMs: Long): Boolean = openingStartMs != null && openingEndMs != null && positionMs >= openingStartMs - EARLY.inWholeMilliseconds && positionMs < openingEndMs - TAIL_MS
+
         private fun within(position: Long, start: Long?, end: Long?) = start != null && end != null && position >= start - LEAD_MS && position < end - TAIL_MS
 
         /**
@@ -56,6 +62,9 @@ internal object AniSkip {
     const val TOLERANCE_MS = 15_000L
 
     const val LEAD_MS = 2_000L
+
+    /** El botón de saltar vale hasta este tiempo antes de que empiece el opening; más lejos (un opening a los 8 min) saltaría media serie y vale el salto fijo. */
+    val EARLY = 30.seconds
     const val TAIL_MS = 1_000L
 
     /** Lee la respuesta de AniSkip; null si no trae ni opening ni cierre válidos. */

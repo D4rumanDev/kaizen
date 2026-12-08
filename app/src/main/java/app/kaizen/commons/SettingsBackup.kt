@@ -114,7 +114,7 @@ object SettingsBackup {
     internal fun snapshot(settings: List<AdbSetting>, layout: Layout, now: Long): Data =
         Data(KIND, VERSION, now, settings.filterNot { it.name.startsWith("sync_") || it.name.startsWith("repo_") }.associate { it.name to it.get() }, layout)
 
-    private fun currentLayout() = Layout(
+    internal fun currentLayout() = Layout(
         KaizenSettings.sourceIds.sorted(), KaizenSettings.menuOrder, KaizenSettings.playerButtonOrder,
         KaizenSettings.hiddenPlayerButtons.sorted(), KaizenSettings.hiddenRows.sorted()
     )
@@ -150,6 +150,10 @@ object SettingsBackup {
         if (layout.hiddenRows.isNotEmpty()) { sink.hiddenRows(layout.hiddenRows.toSet()); applied += "filas_ocultas" }
         return Report(applied, rejected)
     }
+
+    /** Aplica [data] a los ajustes de verdad, solo los de [settings] (lo demás se rechaza); lo usa la sincronización. */
+    internal fun applyNow(data: Data, settings: List<AdbSetting>): Report =
+        apply(data, settings, app.kaizen.source.AnimeSources.all.map { it.id }.toSet(), RealSink).also { Tuning.apply() }
 
     val directory: File get() = KaizenBackup.directory
 

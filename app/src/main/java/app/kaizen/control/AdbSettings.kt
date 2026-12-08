@@ -86,6 +86,7 @@ object AdbSettings {
                 validate = { v -> if (v.isBlank() || app.kaizen.source.spec.RepoConfig.validKey(v)) null else "clave no válida (ECDSA P-256, X.509 en base64)" }),
             // Sincronización entre dispositivos (la contraseña solo desde el menú: no debe quedar en el historial de una consola)
             bool("sync_auto", KaizenSettings::syncAuto),
+            bool("sync_ajustes", KaizenSettings::syncSettings),
             AdbSetting("sync_url", AdbSetting.Kind.TEXT, emptyList(), { KaizenSettings.syncUrl.orEmpty() }, { app.kaizen.commons.sync.SyncManager.setUrl(it) },
                 validate = { v -> if (v.isBlank() || app.kaizen.source.spec.RepoConfig.normalizeUrl(v) != null) null else "URL no válida (https, sin usuario ni ? ni #)" }),
             AdbSetting("sync_usuario", AdbSetting.Kind.TEXT, emptyList(), { KaizenSettings.syncUser.orEmpty() }, { KaizenSettings.syncUser = it.ifBlank { null } }),

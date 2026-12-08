@@ -1298,9 +1298,10 @@ class AnilistReviewTest {
         assertEquals(AnilistCompare.Auto.ASK, AnilistCompare.auto(0.5, s, s, listOf(s, s, s)))
         assertEquals(AnilistCompare.Auto.ASK, AnilistCompare.auto(0.9, s, s, listOf(d, s, s)))
         assertEquals(AnilistCompare.Auto.ASK, AnilistCompare.auto(0.9, s, u, listOf(s, s, u)))
-        // Año y episodios coinciden pero otro año (otra temporada): se pregunta.
-        assertEquals(AnilistCompare.Auto.ASK, AnilistCompare.auto(0.75, d, s, listOf(s, s, s)))
-        // Varios datos distintos y parecido bajo: se descarta.
+        // Otro año (otra temporada) con un título casi igual (parecido 65 %): se pregunta; con uno de 75 % el parecido baja a 45 % y se descarta.
+        assertEquals(AnilistCompare.Auto.ASK, AnilistCompare.auto(0.95, d, s, listOf(s, s, s)))
+        assertEquals(AnilistCompare.Auto.REJECT, AnilistCompare.auto(0.75, d, s, listOf(s, s, s)))
+        // Parecido por debajo del 50 %: se descarta.
         assertEquals(AnilistCompare.Auto.REJECT, AnilistCompare.auto(0.2, d, d, listOf(u, d, u)))
     }
 
@@ -7447,6 +7448,17 @@ class AniSkipTest {
         assertEquals(null, AniSkip.parse("""{"found":true,"results":[{"interval":{"startTime":0,"endTime":9000},"skipType":"op","episodeLength":1400}]}"""))
         assertEquals(null, AniSkip.parse("no es json"))
         assertEquals(null, AniSkip.parse("""{"found":true,"results":[{"interval":{"startTime":10,"endTime":50},"skipType":"recap","episodeLength":1400}]}"""))
+    }
+
+    @Test
+    fun elBotonSaltaHastaElFinalDelOpeningAunqueSePulseUnPocoAntesDeQueEmpiece() {
+        val times = AniSkip.parse(fma)!!
+        assertEquals(false, times.toOpeningEnd(5_000L))
+        assertEquals(true, times.toOpeningEnd(30_000L))
+        assertEquals(true, times.toOpeningEnd(100_000L))
+        assertEquals(false, times.toOpeningEnd(148_000L))
+        assertEquals(false, times.toOpeningEnd(600_000L))
+        assertEquals(false, AniSkip.Times(null, null, 1_000L, 2_000L).toOpeningEnd(0L))
     }
 
     @Test

@@ -14,6 +14,16 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 
 ---
 
+## 2026-12-08 — Reproductor de la tablet, ajustes sincronizados, saltos de AniSkip y umbral del 50 % (rama `tablet-reproductor`)
+
+- **Tablet:** `TVPlayer` oculta las barras del sistema (pantalla completa), declara `configChanges` y `sensorLandscape` (girar ya no recrea la actividad ni reinicia el vídeo) y el aviso «Saltar opening/cierre» responde al dedo (`touchClick`).
+- **AniSkip:** el botón de saltar lleva al final del opening aunque se pulse antes de que empiece, hasta 30 s antes (`Times.toOpeningEnd`); antes, fuera del tramo, saltaba el valor fijo de Ajustes (85 s), y más lejos del opening sigue valiendo ese salto.
+- **Ajustes entre equipos:** `SettingsShare` (un fichero `kaizen-preferencias-<id>.json` por equipo, gana el cambio más reciente, solo la lista `SYNCED` y la disposición; copia local antes de aplicar; si la copia falla, no se aplica; una copia con la hora más de 5 min adelantada se ignora, por un reloj mal puesto). Nuevo ajuste `sync_ajustes`. Conocido: una copia aceptada con la hora hasta 5 min adelantada puede volver a ganar a una edición local hecha en esa ventana.
+- **Dudosas de AniList:** se descartan con parecido por debajo del 50 % (`REJECT_BELOW` 0,50, sin exigir dos datos distintos). Decisión del usuario; descartar es «no se vuelve a preguntar».
+- **Editor del menú:** «Buscar» se rotula «(icono de arriba)». `.gitignore` ya no ignora `pendientes.md` ni `sdd/`.
+- **Sin hacer a propósito:** la descarga del reproductor (falta medir en la tele); Favoritos se queda como está.
+- **Estado:** `ship.js check` en verde (pruebas y `assembleTv`); auditoría independiente (`auditor-bee`) aprobada en la segunda ronda: la primera encontró el bloqueante de la hora futura, corregido. Sin ver en pantalla: tablet (giro, pantalla completa, toque en el aviso), la Shield y la sincronización real entre dos equipos.
+
 ## 2026-12-02 (noche) — 6.3.5 publicada: bloqueos de LaLiga, «pulsado», botón «Arreglar conexión» y limpieza
 
 - El botón tenía tamaño fijo (280×48 dp) y el botón de TV Material no estira su contenido: el texto quedaba arriba a la izquierda y con el foco parecía un rectángulo blanco pegado al título. Ahora se ajusta al texto, como el resto de botones (centrar dentro de `KaizenButton` habría estirado los ~60 botones de tamaño ajustado). Pendiente de verlo en la Shield (había una reproducción en curso).

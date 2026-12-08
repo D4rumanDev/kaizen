@@ -462,6 +462,11 @@ object KaizenSettings {
     /** Sincronizar también con la copia diaria. */
     var syncAuto: Boolean by booleanPref("kaizen_sync_auto", true)
 
+    /** Sincronizar también los ajustes de comportamiento y la disposición (ver `SettingsShare`), y lo último que se sincronizó: contenido y hora del último cambio. */
+    var syncSettings: Boolean by booleanPref("kaizen_sync_settings", true)
+    var settingsDigest: String? by stringPref("kaizen_settings_digest", null)
+    var settingsChangedAt: Long by longPref("kaizen_settings_changed_at", 0L)
+
     /** Fuentes del repositorio que se descargan; vacío = todas. */
     var repoSources: Set<String>
         get() = prefs.getStringSet("kaizen_repo_sources", null)?.toSet().orEmpty()

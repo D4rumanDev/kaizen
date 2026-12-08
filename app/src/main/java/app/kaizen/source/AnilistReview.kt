@@ -83,14 +83,14 @@ internal object AnilistCompare {
     const val MISSING_GENRE = 0.01
 
     /**
-     * Parecido mínimo para darla por buena sin preguntar (con las demás condiciones de [auto]) y por debajo del cual, con dos datos distintos, se descarta. Medidos con una rejilla
+     * Parecido mínimo para darla por buena sin preguntar (con las demás condiciones de [auto]) y por debajo del cual se descarta (50 %, decidido por el usuario el 8-dic-2026: una duda que se parece menos que eso no se une). Medidos con una rejilla
      * (`ParecidoRejillaTest`): el título que decide ([auto], `title`) lleva los bonos del emparejador (hasta +0,09) y el parecido que se enseña no, así que una aceptación de antes
-     * (título 0,75, Nisekoi) puede mostrar 66 %; 0,65 conserva las aceptaciones de antes salvo el 0,8 % (71 de 9 328 en la rejilla con hasta seis datos más): títulos de 0,70 a 0,80 con bonos de 0,06 o más, o con un formato «parecido», que pasan a preguntar (la dirección segura); sin bonos y con el formato igual no se pierde ninguna. 0,25 deja en
-     * «preguntar» un título de 85 % o más con año y episodios distintos (un remake con el mismo nombre) y descarta lo que además falla más. La escala nueva descarta más que la de antes porque
+     * (título 0,75, Nisekoi) puede mostrar 66 %; 0,65 conserva las aceptaciones de antes salvo el 0,8 % (71 de 9 328 en la rejilla con hasta seis datos más): títulos de 0,70 a 0,80 con bonos de 0,06 o más, o con un formato «parecido», que pasan a preguntar (la dirección segura); sin bonos y con el formato igual no se pierde ninguna. Desde el 8-dic-2026 el umbral de descarte es 0,50
+     * (antes 0,25, con dos datos distintos): un título de 85 % o más con año y episodios distintos (un remake con el mismo nombre) llega como mucho a 30 % y también se descarta. La escala nueva descarta más que la de antes porque
      * cada dato en contra resta: el descarte («no se vuelve a preguntar») es lo que hay que vigilar al probarla.
      */
     const val ACCEPT_FROM = 0.65
-    const val REJECT_BELOW = 0.25
+    const val REJECT_BELOW = 0.50
 
     /**
      * El parecido de la serie con su anime: empieza en 1 y solo resta (no hay bonos, no pasa de 1). Resta lo que falta al [title] (el parecido del nombre sin bonos) y la
@@ -114,7 +114,7 @@ internal object AnilistCompare {
 
     /**
      * Se da por buena sin preguntar solo si el año y los episodios coinciden, ningún dato difiere, al menos tres coinciden y el título y el
-     * parecido total son altos. Se descarta si al menos dos datos difieren y el parecido total es bajo. El resto lo decide el usuario.
+     * parecido total son altos. Se descarta si el parecido total baja del 50 %, sean cuantos sean los datos que difieren. El resto lo decide el usuario.
      */
     fun auto(title: Double, year: Match, episodes: Match, others: List<Match>, format: Match = Match.UNKNOWN, overall: Double? = null): Auto {
         // El formato solo puede frenar (distinto, o de otra clase) y nunca sumar: casi todo es «TV» y que coincida no prueba nada.
@@ -126,7 +126,7 @@ internal object AnilistCompare {
         val similarity = overall ?: parecido(title, listOf(Fact("año", year, W_YEAR, true), Fact("episodios", episodes, W_EPISODES, true), Fact("formato", strict, W_FORMAT)) + others.map { Fact("dato", it, W_MEDIUM) }).value
         return when {
             year == Match.SAME && episodes == Match.SAME && different == 0 && same >= 3 && title >= 0.7 && similarity >= ACCEPT_FROM - 1e-9 -> Auto.ACCEPT
-            known.size >= 2 && different >= 2 && similarity < REJECT_BELOW - 1e-9 -> Auto.REJECT
+            similarity < REJECT_BELOW - 1e-9 -> Auto.REJECT
             else -> Auto.ASK
         }
     }

@@ -607,7 +607,7 @@ class PlaybackController(private val activity: TVPlayer) {
                 dismissOpeningPrompt()
                 return
             }
-            if (times.inOpening(position) && openingEnd != null) {
+            if (times.toOpeningEnd(position) && openingEnd != null) {
                 seekBy(openingEnd - position)
                 dismissOpeningPrompt()
                 return

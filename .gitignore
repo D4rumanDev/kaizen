@@ -122,8 +122,6 @@ __pycache__/
 /.rsc/
 # Fuentes de tools/make_brand.py (icono y banner): viven en local
 /art/
-/docs/wiki/sdd/
-/docs/wiki/pendientes.md
 /docs/wiki/plan-configuracion.md
 
 /tools/basic-memory/

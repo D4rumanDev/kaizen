@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import app.kaizen.tv.ui.Clock
 import app.kaizen.tv.ui.KaizenDialog
 import app.kaizen.tv.ui.rememberAutoFocus
+import app.kaizen.tv.ui.touchClick
 import android.graphics.Color as AndroidColor
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -142,7 +143,8 @@ fun PlayerScreen(controller: PlaybackController) {
     ) {
         VideoSurface(controller)
         controller.hint?.let { Hint(it, Alignment.BottomCenter, bottom = 120) }
-        controller.openingPrompt?.let { Hint(it, Alignment.BottomEnd, bottom = 48) }
+        // Con el dedo (tablet) el aviso también se toca: salta igual que el OK del mando.
+        controller.openingPrompt?.let { Hint(it, Alignment.BottomEnd, bottom = 48) { controller.skipOpening() } }
         controller.debugText?.let { DebugPanel(it) }
         // Los controles entran y salen solo con un fundido (velocidad de Ajustes › Interfaz › Animaciones): con deslizamiento, el degradado
         // de arriba se veía bajar y subir como una banda oscura al cargarse y descargarse.
@@ -188,7 +190,7 @@ private fun VideoSurface(controller: PlaybackController) {
 }
 
 @Composable
-private fun BoxScope.Hint(text: String, alignment: Alignment, bottom: Int) {
+private fun BoxScope.Hint(text: String, alignment: Alignment, bottom: Int, onTouch: (() -> Unit)? = null) {
     Text(
         text,
         color = Color.White,
@@ -200,6 +202,7 @@ private fun BoxScope.Hint(text: String, alignment: Alignment, bottom: Int) {
             .clip(ShapePill)
             .background(HintBackground)
             .border(BorderStroke(1.dp, White20), ShapePill)
+            .touchClick(enabled = onTouch != null) { onTouch?.invoke() }
             .padding(horizontal = 24.dp, vertical = 10.dp)
     )
 }
