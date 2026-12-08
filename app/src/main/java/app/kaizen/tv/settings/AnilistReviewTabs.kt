@@ -298,7 +298,7 @@ private fun ComparisonTable(series: PendingSeries, localName: String, facts: Loc
         compared.episodes
     )
     // Si la web no da el formato se usa el que dice el título («… OVA», «… Movie»), marcado para que se vea de dónde sale.
-    CompareRow("Formato", AnilistLabels.format(lf.format)?.let { it } ?: AnilistLabels.format(AnilistCompare.titleFormat(localName))?.let { "$it (del título)" } ?: "—", AnilistLabels.format(candidate?.formato) ?: "—", compared.format)
+    CompareRow("Formato", AnilistLabels.format(lf.format) ?: AnilistLabels.format(AnilistCompare.titleFormat(localName))?.let { "$it (del título)" } ?: "—", AnilistLabels.format(candidate?.formato) ?: "—", compared.format)
     // La duración solo se enseña si se pudo comparar (fichas de un episodio y la web la da): en una serie larga no aporta y no gasta una fila.
     if (compared.duration != Match.UNKNOWN) CompareRow("Duración", "$localDuration min", "${candidate?.duracion} min", compared.duration)
     // El id de MyAnimeList solo se enseña si hay dos y no coinciden (si coinciden ya está dicho y no aporta; sin uno de los dos, no hay nada que comparar).

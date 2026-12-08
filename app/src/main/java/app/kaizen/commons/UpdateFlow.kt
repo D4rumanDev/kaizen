@@ -125,7 +125,7 @@ internal object UpdateFlow {
         }
         _ui.value = Ui.Preparing
         cleanup(env)
-        val json = try { UpdateChecker.fetcher() } catch (e: IOException) { return fail(env, "No se pudo mirar GitHub") }
+        val json = try { UpdateChecker.fetcher() } catch (e: IOException) { return fail(env, lookupFailure(e, NetworkState.isOffline)) }
         val asset = when (val picked = UpdateInstaller.pickAsset(json, tag)) {
             is UpdateInstaller.AssetResult.Refused -> return fail(env, picked.reason)
             is UpdateInstaller.AssetResult.Ok -> picked.asset
@@ -147,6 +147,10 @@ internal object UpdateFlow {
         env.install(apk)
         _ui.value = Ui.Installing
     }
+
+    /** Qué decir cuando no se pudo mirar GitHub: sin Internet (la tele sin red, lo habitual de noche) no es lo mismo que GitHub caído; en el primer caso basta reintentar al volver la red. */
+    internal fun lookupFailure(e: IOException, offline: Boolean): String =
+        if (offline || NetworkState.isConnectivity(e)) "Sin Internet ahora mismo: vuelve a intentarlo cuando la tele tenga conexión" else "No se pudo mirar GitHub"
 
     /** El resultado de la sesión cuando no fue bien (cancelada por el usuario, sin espacio, firma rechazada…). */
     fun onInstallResult(status: Int, message: String?) {

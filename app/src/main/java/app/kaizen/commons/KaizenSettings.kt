@@ -467,6 +467,9 @@ object KaizenSettings {
     var settingsDigest: String? by stringPref("kaizen_settings_digest", null)
     var settingsChangedAt: Long by longPref("kaizen_settings_changed_at", 0L)
 
+    /** La hora más alta de una copia de ajustes de otro equipo ya aplicada: una copia que no la supere no vuelve a ganar, aunque su reloj vaya adelantado. */
+    var settingsSeenAt: Long by longPref("kaizen_settings_seen_at", 0L)
+
     /** Fuentes del repositorio que se descargan; vacío = todas. */
     var repoSources: Set<String>
         get() = prefs.getStringSet("kaizen_repo_sources", null)?.toSet().orEmpty()

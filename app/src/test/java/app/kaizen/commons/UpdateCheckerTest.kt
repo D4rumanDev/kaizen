@@ -256,6 +256,31 @@ class UpdateCheckerTest {
         assertNull(UpdateChecker.available.value)
     }
 
+    // ---- al volver Internet
+    @Test
+    fun alVolverInternetSeMiraAunqueElUltimoIntentoFalloHacePoco() {
+        val now = 100L * 3_600_000L
+        state.attemptedAt = now - 60_000L // fallido hace un minuto (sin red): check normal espera 6 h
+        check(now = now)
+        assertEquals("sin la salida del corte no se vuelve a pedir", 0, requests)
+        val outcome = runBlocking { UpdateChecker.checkAfterOutage(now) { notices += it } }
+        assertEquals(1, requests)
+        assertTrue(outcome is UpdateChecker.Outcome.Available)
+        assertEquals("v6.3.0", UpdateChecker.available.value?.tag)
+    }
+
+    @Test
+    fun alVolverInternetNoSeSaltaLasVeinteCuatroHorasNiElAjuste() {
+        val now = 100L * 3_600_000L
+        state.checkedAt = now - 3_600_000L // se miró con éxito hace una hora
+        runBlocking { UpdateChecker.checkAfterOutage(now) { notices += it } }
+        assertEquals("ya se miró hace menos de 24 h", 0, requests)
+        state.checkedAt = 0L
+        state.mode = "off"
+        runBlocking { UpdateChecker.checkAfterOutage(now) { notices += it } }
+        assertEquals("con «No mirar» no hay peticiones", 0, requests)
+    }
+
     // ---- fila de Acerca de
     @Test
     fun elResumenDiceSiHayVersionNuevaYDondeBajarla() {

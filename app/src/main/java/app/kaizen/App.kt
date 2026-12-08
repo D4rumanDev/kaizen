@@ -184,6 +184,10 @@ class App : Application(), Configuration.Provider {
             // Lo guardado de la última vez (la etiqueta de Inicio) y lo que dejara una instalación a medias, antes de esperar.
             app.kaizen.commons.UpdateChecker.refreshAvailable()
             app.kaizen.commons.UpdateFlow.cleanup(this@App)
+            // Si al arrancar no había Internet, al volver se mira de nuevo (la app puede llevar días abierta).
+            app.kaizen.commons.NetworkState.onBack = {
+                AppScope.launch(Dispatchers.IO) { runCatchingCoop { app.kaizen.commons.UpdateChecker.checkAfterOutage { app.kaizen.tv.ui.KaizenToast.toastLong(it) } }.onFailure(::logError) }
+            }
             delay(UPDATE_CHECK_DELAY)
             runCatchingCoop { app.kaizen.commons.UpdateChecker.check(force = false) { app.kaizen.tv.ui.KaizenToast.toastLong(it) } }.onFailure(::logError)
         }

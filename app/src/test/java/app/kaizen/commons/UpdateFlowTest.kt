@@ -91,6 +91,15 @@ class UpdateFlowTest {
     }
 
     @Test
+    fun siNoSePuedeMirarGitHubSeDiceSiFueSinInternet() {
+        val offline = "Sin Internet ahora mismo: vuelve a intentarlo cuando la tele tenga conexión"
+        assertEquals(offline, UpdateFlow.lookupFailure(IOException("x"), offline = true))
+        assertEquals(offline, UpdateFlow.lookupFailure(java.net.UnknownHostException("api.github.com"), offline = false))
+        assertEquals(offline, UpdateFlow.lookupFailure(java.net.SocketTimeoutException(), offline = false))
+        assertEquals("No se pudo mirar GitHub", UpdateFlow.lookupFailure(IOException("GitHub respondió 500"), offline = false))
+    }
+
+    @Test
     fun elCaminoBuenoPasaTodasLasComprobacionesYInstala() {
         run()
         assertEquals(UpdateFlow.Ui.Installing, UpdateFlow.ui.value)

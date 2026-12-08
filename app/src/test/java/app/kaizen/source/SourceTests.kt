@@ -1193,7 +1193,9 @@ class AnilistReviewTest {
     fun `el nombre de la fuente se juzga junto al slug y el slug sigue valiendo sin nombre`() {
         // El slug pierde los símbolos («iDOLM@STER» queda «idolmster»); el nombre los conserva como AniList.
         val idol = AnilistMatcher.Candidate(1, "TV", "THE iDOLM@STER", null, null)
-        assertEquals(listOf("the idolm ster", "the idolmster").size, AnilistLinkCheck.titles("the-idolmster", "The iDOLM@STER").size)
+        val idolTitles = AnilistLinkCheck.titles("the-idolmster", "The iDOLM@STER")
+        assertEquals(2, idolTitles.size)
+        assertTrue("el título del slug está entre los que se juzgan: $idolTitles", "the idolmster" in idolTitles)
         assertEquals(true, AnilistLinkCheck.fits("the-idolmster", idol, "The iDOLM@STER"))
         // Un slug en otro idioma que no se parece solo pasa por el nombre; sin nombre sigue sin pasar.
         val mimi = AnilistMatcher.Candidate(2, "TV", "Hora Mimi ga Mieteru yo", null, null)

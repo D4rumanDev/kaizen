@@ -172,6 +172,15 @@ internal object UpdateChecker {
         return Outcome.Available(release)
     }
 
+    /**
+     * Al volver Internet tras un corte: mira GitHub aunque el último intento fallara hace menos de [RETRY_AFTER_FAILURE] (fue por falta de red, no de GitHub). Sigue respetando
+     * el ajuste y las [INTERVAL] desde la última comprobación con éxito. La app de una tele puede llevar días abierta, y sin esto solo miraba al arrancar.
+     */
+    suspend fun checkAfterOutage(now: Long = System.currentTimeMillis(), notify: (String) -> Unit): Outcome {
+        if (state.mode == "notice" && due(now, state.checkedAt)) state.attemptedAt = 0L
+        return check(force = false, now, notify)
+    }
+
     /** El texto de la fila de Configuración › Acerca de › Actualizaciones. */
     fun summary(current: String, latestTag: String?): String {
         val release = latestTag?.let { tag -> parseRelease("""{"tag_name":"$tag"}""") }

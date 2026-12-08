@@ -17,6 +17,7 @@ class NetworkStateTest {
     private var manual = false
     private var platform = Platform.VALIDATED
     private var recovered = 0
+    private var back = 0
     private var now = 1_000_000L
 
     @Before
@@ -26,6 +27,7 @@ class NetworkStateTest {
         NetworkState.manual = { manual }
         NetworkState.platform = { platform }
         NetworkState.onRecovered = { recovered++ }
+        NetworkState.onBack = { back++ }
         HostGate.reset()
     }
 
@@ -36,7 +38,22 @@ class NetworkStateTest {
         NetworkState.manual = { false }
         NetworkState.platform = { Platform.VALIDATED }
         NetworkState.onRecovered = { HostGate.reset() }
+        NetworkState.onBack = {}
         HostGate.reset()
+    }
+
+    @Test
+    fun `onBack solo se avisa al volver de un corte y no al caer`() {
+        platform = Platform.NONE
+        NetworkState.recompute()
+        assertEquals(Mode.NO_INTERNET, NetworkState.mode.value)
+        assertEquals("al caer no", 0, back)
+        platform = Platform.VALIDATED
+        NetworkState.recompute()
+        assertEquals(Mode.ONLINE, NetworkState.mode.value)
+        assertEquals("al volver, una vez", 1, back)
+        NetworkState.recompute()
+        assertEquals(1, back)
     }
 
     @Test

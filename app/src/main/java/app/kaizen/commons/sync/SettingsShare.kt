@@ -54,6 +54,9 @@ object SettingsShare {
         else -> storedChangedAt
     }
 
+    /** Una copia solo gana si es posterior al último cambio de aquí y a la última copia ajena ya aplicada. */
+    internal fun floor(changedAt: Long, seenAt: Long): Long = maxOf(changedAt, seenAt)
+
     private fun synced() = AdbSettings.all.filter { it.name in SYNCED }
 
     private fun snapshot(at: Long) = SettingsBackup.snapshot(synced(), SettingsBackup.currentLayout(), at)
@@ -68,7 +71,7 @@ object SettingsShare {
             SettingsBackup.decode(String(bytes, Charsets.UTF_8))?.let { Remote(id, it) }
         }
         remotes.filter { it.data.createdAt > now + CLOCK_TOLERANCE.inWholeMilliseconds }.forEach { DebugLog.error("Datos", "Ajustes del equipo ${it.device} ignorados: su hora está adelantada (reloj mal puesto)") }
-        var chosen = pick(remotes, changedAt, digest(current), now)
+        var chosen = pick(remotes, floor(changedAt, KaizenSettings.settingsSeenAt), digest(current), now)
         if (chosen != null) {
             // Sin copia previa no se aplica nada: es la garantía de poder volver atrás.
             val saved = runCatchingCoop { SettingsBackup.export() }.onFailure { DebugLog.error("Datos", "Ajustes: no se pudo guardar la copia previa; no se aplican los del equipo ${chosen?.device}: ${it.message}") }.isSuccess
@@ -78,7 +81,9 @@ object SettingsShare {
             val report = SettingsBackup.applyNow(chosen.data, synced())
             DebugLog.info("Datos", "Ajustes del equipo ${chosen.device} aplicados: $report")
             current = snapshot(0L)
-            changedAt = chosen.data.createdAt
+            // La hora propia nunca queda en el futuro (el reloj del otro equipo puede ir adelantado hasta la tolerancia) y la de la copia se recuerda aparte para no reaplicarla.
+            changedAt = minOf(chosen.data.createdAt, now)
+            KaizenSettings.settingsSeenAt = maxOf(KaizenSettings.settingsSeenAt, chosen.data.createdAt)
         }
         KaizenSettings.settingsDigest = digest(current)
         KaizenSettings.settingsChangedAt = changedAt

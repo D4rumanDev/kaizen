@@ -53,6 +53,9 @@ object NetworkState {
     /** Qué hacer al salir de [Mode.NO_INTERNET] (las pruebas lo anulan). */
     @Volatile internal var onRecovered: () -> Unit = { HostGate.reset() }
 
+    /** Solo al volver a [Mode.ONLINE] tras un corte (no al caer): lo que se dejó pendiente por falta de red, como mirar si hay versión nueva. */
+    @Volatile internal var onBack: () -> Unit = {}
+
     /** Fallos de red por web (host → cuándo) desde el último acierto. */
     private val failures = ConcurrentHashMap<String, Long>()
 
@@ -151,6 +154,7 @@ object NetworkState {
         if (cause != null) runCatching { AppErrors.record(cause, AppErrors.Area.SOURCE, if (next == Mode.NO_INTERNET) "La red no da salida a Internet" else "Interruptor encendido") }
         // Entrar en NO_INTERNET: las pausas que abrieron los primeros fallos eran de la red. Salir: lo mismo, por si quedó alguna.
         if (previous == Mode.NO_INTERNET || next == Mode.NO_INTERNET) runCatching { onRecovered() }
+        if (previous == Mode.NO_INTERNET && next == Mode.ONLINE) runCatching { onBack() }
     }
 
     /**

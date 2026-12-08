@@ -49,6 +49,17 @@ class SettingsShareTest {
         assertEquals(77L, SettingsShare.localChangedAt("igual", storedDigest = "igual", storedChangedAt = 77, now = 1000))
     }
 
+    @Test fun `una copia ya aplicada no vuelve a ganar aunque su reloj vaya adelantado`() {
+        val current = SettingsShare.digest(data(0, "aniskip" to "false"))
+        val applied = remote("aaaaaaaa", 1_000 + 120_000L, "aniskip" to "false") // 2 min adelantada, ya aplicada
+        // El usuario cambia algo ahora (contenido distinto del de la copia) y su cambio es anterior a la hora de la copia.
+        val edited = SettingsShare.digest(data(0, "aniskip" to "true"))
+        val floor = SettingsShare.floor(changedAt = 1_000L, seenAt = applied.data.createdAt)
+        assertNull(SettingsShare.pick(listOf(applied), floor, edited, now = 1_000))
+        assertSame(applied, SettingsShare.pick(listOf(applied), changedAt = 1_000L, currentDigest = edited, now = 1_000))
+        assertNull(SettingsShare.pick(listOf(applied), floor, current, now = 1_000))
+    }
+
     @Test fun `un equipo nuevo adopta lo que haya y uno con cambios propios no lo pierde`() {
         val fresh = SettingsShare.digest(data(0, "aniskip" to "true"))
         val other = remote("aaaaaaaa", 400, "aniskip" to "false")
