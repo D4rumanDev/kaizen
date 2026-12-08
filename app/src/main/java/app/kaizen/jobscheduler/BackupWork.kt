@@ -31,7 +31,7 @@ class BackupWork(context: Context, params: WorkerParameters) : CoroutineWorker(c
         if (KaizenSettings.smbAuto && app.kaizen.commons.SmbBackup.configured) runCatchingCoop { app.kaizen.commons.SmbBackup.push() }.onFailure(::logError)
         runCatchingCoop { CatalogBuilder.saveSnapshotIfDue() }.onFailure(::logError)
         // Con la sincronización automática y un destino configurado: los estados con los de los otros dispositivos (un fallo de red no es un error de la copia).
-        if (KaizenSettings.syncAuto && app.kaizen.commons.sync.SyncManager.configured) runCatchingCoop { app.kaizen.commons.sync.SyncManager.now() }.onFailure(::logError)
+        if (KaizenSettings.syncAuto && app.kaizen.commons.sync.SyncManager.configured) runCatchingCoop { SyncRetryWork.syncWithRetry() }.onFailure(::logError)
         // Un fallo suelto (disco lleno, base de datos ocupada) no merece reintentos: mañana se vuelve a intentar.
         return Result.success()
     }
@@ -50,7 +50,7 @@ class BackupWork(context: Context, params: WorkerParameters) : CoroutineWorker(c
             AppScope.launch(Dispatchers.IO) {
                 runCatchingCoop { KaizenBackup.checkData() }.onFailure(::logError)
                 // Al abrir la app, con la sincronización automática: así lo visto en una tele llega a las demás sin esperar a la copia diaria.
-                if (KaizenSettings.syncAuto && app.kaizen.commons.sync.SyncManager.configured) runCatchingCoop { app.kaizen.commons.sync.SyncManager.now() }.onFailure(::logError)
+                if (KaizenSettings.syncAuto && app.kaizen.commons.sync.SyncManager.configured) runCatchingCoop { SyncRetryWork.syncWithRetry() }.onFailure(::logError)
                 if (KaizenBackup.isDue(KaizenBackup.latest()?.lastModified(), System.currentTimeMillis())) {
                     manager.enqueueUniqueWork(CATCH_UP, ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<BackupWork>().build())
                 }
