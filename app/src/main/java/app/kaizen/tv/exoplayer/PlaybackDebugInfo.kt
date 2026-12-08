@@ -185,6 +185,22 @@ class PlaybackDebugInfo : AnalyticsListener {
         return cachedHistory?.takeIf { it.serverName == serverName && it.linkName == linkName }.let { it?.server to it?.link }
     }
 
+    /**
+     * Cierra la reproducción y devuelve su resumen de una línea para `debug.jsonl` (null si no llegó a cargar nada): servidor y enlace, arranque, cortes del búfer, fotogramas
+     * perdidos, red, búfer ajustado y lo que había cargado, y los fallos por causa. Sin direcciones. Reinicia la sesión: al volver el reproductor se crea otro y se mide de cero.
+     * Sirve para decidir con números si hace falta más búfer, caché en disco o resolver antes el siguiente capítulo.
+     */
+    fun closeSession(video: Video?, bufferSeconds: Int, bufferedMs: Long, playedMs: Long): String? {
+        val s = session
+        session = PlaybackSession()
+        if (s.loadStart < 0) return null
+        val startup = if (s.startupMs >= 0) "${s.startupMs} ms" else "sin primer fotograma"
+        val failures = s.incidentSummary().joinToString { "${it.cause} ×${it.count}" }.ifEmpty { "ninguno" }
+        return "Reproducción cerrada: servidor «${video?.serverName.orEmpty()}», enlace «${video?.linkSource.orEmpty()}»; arranque $startup; " +
+            "${s.rebuffers} cortes del búfer (${s.rebufferMs / 1000.0} s esperando); ${s.droppedFrames} fotogramas perdidos; red ≈ ${mbps(bandwidthBps)}; " +
+            "búfer ajustado $bufferSeconds s, cargado ${bufferedMs / 1000} s; visto ${playedMs / 1000} s; decodificador ${videoDecoder ?: "?"}; fallos: $failures"
+    }
+
     /** El panel de depuración: estado actual, avisos y errores numerados con causa y solución, y los últimos sucesos. */
     fun describe(player: ExoPlayer?, manager: DecoderManager?, video: Video?): String {
         player ?: return "Sin reproductor"

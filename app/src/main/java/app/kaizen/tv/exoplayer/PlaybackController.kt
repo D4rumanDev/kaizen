@@ -327,6 +327,9 @@ class PlaybackController(private val activity: TVPlayer) {
         decoderManager?.detach()
         decoderManager = null
         player?.pause()
+        player?.let { exo ->
+            debugInfo.closeSession(video, KaizenSettings.bufferSeconds, exo.totalBufferedDuration, exo.currentPosition)?.let { DebugLog.info("Reproductor", it) }
+        }
         mediaSession?.release()
         mediaSession = null
         player?.release()
