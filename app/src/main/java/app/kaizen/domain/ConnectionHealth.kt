@@ -29,8 +29,10 @@ fun ConnectionStats.failingNow(kind: Kind): (String) -> Boolean {
  * fallan a los que más (por toda la historia), y al final los que fallan ahora ([isFailing]). Los que no tienen historia se quedan donde estaban entre los sanos.
  */
 fun <T> ConnectionStats.healthOrder(rows: List<Row>, kind: Kind, today: Long, items: List<T>, nameOf: (T) -> String, isFirst: (T) -> Boolean = { false }): List<T> {
-    val rate = rows.filter { it.kind == kind }.groupBy { it.name }.mapValues { (name, group) -> group.totalOf(name).likelyFailRate }
-    val failing = items.map(nameOf).distinct().filter { isFailing(rows, kind, it, today) }.toSet()
+    // Agrupadas una vez: cada nombre solo recorre sus filas.
+    val byName = rows.filter { it.kind == kind }.groupBy { it.name }
+    val rate = byName.mapValues { (name, group) -> group.totalOf(name).likelyFailRate }
+    val failing = items.map(nameOf).distinct().filter { isFailing(byName[it].orEmpty(), kind, it, today) }.toSet()
     return items.sortedWith(compareBy<T>({ if (isFirst(it)) 0 else if (nameOf(it) in failing) 2 else 1 }, { rate[nameOf(it)] ?: 0f }))
 }
 

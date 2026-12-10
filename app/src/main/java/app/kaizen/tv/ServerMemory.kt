@@ -46,8 +46,7 @@ object ServerMemory {
      * Orden: el recordado para el anime, el preferido de Ajustes y el último usado. El recordado y el último se saltan si están fallando ahora (estadísticas de conexión: tres
      * fallos seguidos en los últimos días, p. ej. un nombre que el DNS no resuelve): si no, cada capítulo empezaría por intentar el que no funciona. El de Ajustes lo eligió el usuario y se respeta.
      */
-    fun preferredName(anime: String): String? {
-        val failing = ConnectionStats.failingNow(ConnectionStats.Kind.SERVER)
+    fun preferredName(anime: String, failing: (String) -> Boolean = ConnectionStats.failingNow(ConnectionStats.Kind.SERVER)): String? {
         fun healthy(name: String?) = name?.takeUnless(failing)
         return healthy(prefs.getString(anime, null)) ?: KaizenSettings.preferredServer ?: healthy(prefs.getString(LAST_KEY, null))
     }

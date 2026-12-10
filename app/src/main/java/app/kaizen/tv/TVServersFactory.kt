@@ -172,7 +172,7 @@ class TVServersFactory private constructor(
                 finish(false, false)
             }
         }) {
-            selector.sort(list)
+            selector.arrange(list)
             if (list.size > 1 || list.first() !is WebServer) KaizenToast.toast(appString(R.string.ui_comprobando_servidores))
             // Qué servidor se está probando ahora, para ver por qué tarda.
             val anyLeft = checker.check(list) { server, tried, total ->
@@ -204,9 +204,9 @@ class TVServersFactory private constructor(
     private fun renderOrAdvance() {
         if (cancelled) return
         if (servers.isEmpty() && checker.disabled.isEmpty()) return noServersLeft()
-        selector.sort(servers)
-        // Kaizen: se usa directamente el servidor recordado (un solo intento; si falla sale la lista), según cómo se pidió (ServerChoice).
-        val preferred = if (!rememberedTried && choice.useRemembered()) selector.pick(servers) else null
+        val best = selector.arrange(servers)
+        // Kaizen: se usa directamente el mejor o el recordado (un solo intento; si falla sale la lista), según cómo se pidió (ServerChoice).
+        val preferred = best.takeIf { !rememberedTried && choice.useRemembered() }
         rememberedTried = true
         if (preferred != null) return analyzeRemembered(preferred)
         // Sin recordado utilizable (en pausa, roto o de otra fuente aún sin consultar): la lista lleva todas las fuentes.
