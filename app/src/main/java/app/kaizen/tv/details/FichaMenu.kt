@@ -25,7 +25,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.graphicsLayer
-import app.kaizen.tv.ui.SourcesHealth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -42,8 +41,6 @@ import app.kaizen.tv.ui.screens.FixedContentArea
 /** El menú lateral de la pantalla principal también en la ficha (flecha izquierda): elegir una sección cierra las fichas y vuelve a ella. */
 @Composable
 fun FichaMenu(onSection: (Int) -> Unit, loading: Boolean = false, content: @Composable () -> Unit) {
-    // Como en la pantalla principal, «Fuentes» lleva el piloto de estado y no un engranaje.
-    val health = remember { SourcesHealth.current() }
     // Las mismas entradas que el menú de la pantalla principal (búsqueda y configuración van en su barra superior, no en el menú).
     val headers = remember { menuRows().filter { it.first != MainSections.SEARCH && it.first != MainSections.TOOLS }.map { Header(it.first, it.second) } }
     val requesters = remember(headers) { headers.associate { it.id to FocusRequester() } }
@@ -51,7 +48,7 @@ fun FichaMenu(onSection: (Int) -> Unit, loading: Boolean = false, content: @Comp
     val origin = remember { TVMain.currentSection }
     // Es el mismo menú de la pantalla principal; cargando no hay nada más enfocable (`enabled`).
     NavigationDrawer(drawerContent = {
-        KaizenSidebar(headers, origin, health, requesters, onMenuFocus = {}, onFocusedHeader = {}, onSelect = onSection, enabled = !loading)
+        KaizenSidebar(headers, origin, requesters, onMenuFocus = {}, onFocusedHeader = {}, onSelect = onSection, enabled = !loading)
     }) {
         // Como en la pantalla principal: al abrir el menú el contenido no se redimensiona, se desplaza hacia la derecha y se recorta.
         FixedContentArea(content)

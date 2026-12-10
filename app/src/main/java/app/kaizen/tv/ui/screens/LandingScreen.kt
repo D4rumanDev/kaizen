@@ -74,8 +74,6 @@ import kotlin.time.Duration.Companion.milliseconds
 fun LandingScreen(model: MainViewModel, activity: ComponentActivity, requested: Pair<Int, Long>?, onBackAtMenu: () -> Unit) {
     // Los ajustes de «Herramientas» (secciones visibles, reloj...) se aplican en cuanto cambian.
     val settingsChanges by produceState(0) { KaizenSettings.changes.collect { value += 1 } }
-    val health by remember { KaizenSettings.sourceIdsFlow.combine(HostGate.down) { _, _ -> SourcesHealth.current() }.combine(app.kaizen.commons.NetworkState.mode) { _, _ -> SourcesHealth.current() } }
-        .collectAsStateWithLifecycle(SourcesHealth.current())
     // «Buscar» y «Configuración» son acciones, no secciones de contenido: van en la barra de arriba, no en el menú lateral.
     val headers = remember(settingsChanges) {
         menuRows().filter { it.first != MainSections.SEARCH && it.first != MainSections.TOOLS }.map { Header(it.first, it.second) }
@@ -175,7 +173,7 @@ fun LandingScreen(model: MainViewModel, activity: ComponentActivity, requested: 
                 onClosePanel = { if (panel.open) closer.close(panel, touch = true) }
             ),
             drawerContent = {
-                KaizenSidebar(headers, current, health, headerRequesters, onMenuFocus = { menuFocused = it },
+                KaizenSidebar(headers, current, headerRequesters, onMenuFocus = { menuFocused = it },
                     onFocusedHeader = { focusedHeader = it }, onSelect = { selected = it; runCatching { content.requestFocus() } })
             }
         ) {

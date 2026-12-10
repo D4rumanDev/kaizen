@@ -1,6 +1,7 @@
 package app.kaizen.commons
 
 import java.net.InetAddress
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Paso 3 de la red: ¿resuelve el DNS de casa (AdGuard, el router) los nombres de las fuentes? Solo mira lo que el DNS de la red contesta, sin preguntar a ningún
@@ -12,5 +13,13 @@ object DnsCheck {
         hosts.filter { host ->
             val addresses = runCatching { lookup(host) }.getOrDefault(emptyList())
             addresses.isEmpty() || addresses.any(PrivateAddress::isPrivate)
-        }
+        }.also { last = System.currentTimeMillis() to it }
+
+    @Volatile private var last: Pair<Long, List<String>>? = null
+
+    /** Si la última comprobación (de hace menos de [FRESH]) falló en alguno de [hosts]. No comprueba nada: lo usa el menú. */
+    fun recentlyFailing(hosts: Collection<String>): Boolean =
+        last?.let { (at, failed) -> System.currentTimeMillis() - at < FRESH.inWholeMilliseconds && failed.any { it in hosts } } == true
+
+    private val FRESH = 15.minutes
 }

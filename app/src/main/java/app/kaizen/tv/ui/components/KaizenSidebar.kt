@@ -24,10 +24,8 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.Icon
 import androidx.tv.material3.NavigationDrawerItem
 import androidx.tv.material3.NavigationDrawerItemDefaults
 import androidx.tv.material3.Text
@@ -37,7 +35,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import app.kaizen.tv.ui.*
 import app.kaizen.tv.ui.theme.*
 import androidx.tv.material3.NavigationDrawerScope
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+
+/** Ancho de cada entrada con el menú abierto (la biblioteca pone 256 dp); cerrado no cambia. */
+private val SIDEBAR_OPEN_WIDTH = 180.dp
 
 /** Una cabecera del menú lateral. */
 internal class Header(val id: Int, val title: String)
@@ -52,6 +53,7 @@ internal fun iconFor(id: Int): Int = when (id) {
     MainSections.BESTGLOBAL -> R.drawable.header_ic_trophy
     MainSections.SEARCH -> R.drawable.header_ic_search
     MainSections.EMISSION -> R.drawable.header_ic_emision
+    MainSections.SOURCES -> R.drawable.settings_ic_server
     else -> R.drawable.header_bottom_settings
 }
 
@@ -71,13 +73,14 @@ internal fun menuRows(): List<Pair<Int, String>> {
 internal fun NavigationDrawerScope.KaizenSidebar(
     headers: List<Header>,
     current: Int,
-    health: SourcesHealth,
     headerRequesters: Map<Int, FocusRequester>,
     onMenuFocus: (Boolean) -> Unit,
     onFocusedHeader: (Int) -> Unit,
     onSelect: (Int) -> Unit,
     enabled: Boolean = true
 ) {
+    val sourcesBadge = rememberSourcesBadge()
+    val continueBadge = rememberContinueBadge()
     // Con la interfaz grande el menú no cabe: se desplaza, y el foco lleva la lista a la entrada enfocada.
     Box(Modifier.fillMaxHeight().background(SurfaceDark).padding(horizontal = 8.dp)) {
     Column(
@@ -91,6 +94,11 @@ internal fun NavigationDrawerScope.KaizenSidebar(
         headers.forEach { header ->
             val press = remember { MutableInteractionSource() }
             val pressed = press.rememberShowPressed()
+            val badge = when (header.id) {
+                MainSections.SOURCES -> sourcesBadge
+                MainSections.LAST_SEEN -> continueBadge
+                else -> null
+            }
             NavigationDrawerItem(
                 selected = header.id == current,
                 onClick = { onSelect(header.id) },
@@ -108,14 +116,13 @@ internal fun NavigationDrawerScope.KaizenSidebar(
                 ),
                 // El mismo redondeo que el resto de la interfaz (antes, píldora) y tamaños de la propuesta.
                 shape = NavigationDrawerItemDefaults.shape(ShapeMd),
-                leadingContent = {
-                    if (header.id == MainSections.SOURCES) Led(health)
-                    else Icon(painterResource(iconFor(header.id)), contentDescription = null, modifier = Modifier.size(IconSm))
-                },
+                leadingContent = { MenuIcon(iconFor(header.id), badge) },
+                // Con el menú abierto, «Fuentes» dice además la causa (la biblioteca solo la enseña con el foco en el menú).
+                supportingContent = if (badge != null && header.id == MainSections.SOURCES) { { Text(badge.line, fontSize = Text12, maxLines = 1, overflow = TextOverflow.Ellipsis) } } else null,
                 // Con el dedo (tableta): TV Material solo atiende al mando, así que el toque se añade aparte (ver touchClick).
                 // [enabled] = false (la ficha mientras carga): nada enfocable, para que el foco no caiga en «Inicio» y se lo quite después la portada.
                 // Va en cada entrada y no en el grupo: `focusProperties` no atraviesa un `focusGroup`.
-                modifier = Modifier.focusProperties { canFocus = enabled }.focusRequester(headerRequesters.getValue(header.id))
+                modifier = Modifier.widthIn(max = SIDEBAR_OPEN_WIDTH).focusProperties { canFocus = enabled }.focusRequester(headerRequesters.getValue(header.id))
                     .touchClick(source = press) { onSelect(header.id) }
                     .pressedScale(pressed)
                     .onFocusChanged { if (it.isFocused) onFocusedHeader(header.id) }

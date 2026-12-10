@@ -90,21 +90,7 @@ enum class SourcesHealth(val color: Color, val label: String) {
     /** Sin Internet (detectado o modo sin conexión): no es culpa de las fuentes, que ni se consultan. Icono de wifi tachado. */
     OFFLINE(StatusOffline, "Sin Internet"),
     /** Un paso de la ruta que espera a otro anterior que falla: no se mide hasta entonces. Guion gris, para no confundirlo con «midiendo». */
-    WAITING(Color.Gray, "Esperando");
-
-    companion object {
-        fun current(): SourcesHealth {
-            if (NetworkState.isOffline) return OFFLINE
-            val selected = AnimeSources.selected
-            val down = selected.count { HostGate.isDown(it.host) }
-            val failing = selected.count { !HostGate.isDown(it.host) && HostGate.recentFailure(it.host) != null }
-            return when {
-                down == 0 && failing == 0 -> OK
-                down == selected.size -> DOWN
-                else -> PARTIAL
-            }
-        }
-    }
+    WAITING(Color.Gray, "Esperando")
 }
 
 /** Piloto de estado: color y forma (círculo, triángulo, cuadrado) de [health], para no depender solo del color. */

@@ -192,7 +192,7 @@ internal fun PlayerButtonsDialog(onDismiss: () -> Unit) {
 internal fun MenuSectionsDialog(onDismiss: () -> Unit) {
     val entries = remember {
         // «Buscar» no es una fila del menú lateral sino el icono de la barra de arriba: se rotula así para que no se busque en el menú.
-        MainSections.ordered().map { (id, name) -> ArrangeEntry(id.toString(), if (id == MainSections.SEARCH) "$name (icono de arriba)" else name) { TintedIcon(sectionIcon(id)) } }
+        MainSections.ordered().map { (id, name) -> ArrangeEntry(id.toString(), if (id == MainSections.SEARCH) "$name (icono de arriba)" else name) { TintedIcon(iconFor(id)) } }
     }
     ArrangeDialog(
         title = "Secciones del menú",
@@ -206,8 +206,6 @@ internal fun MenuSectionsDialog(onDismiss: () -> Unit) {
         onDismiss = onDismiss
     )
 }
-
-private fun sectionIcon(id: Int): Int = if (id == MainSections.SOURCES) R.drawable.settings_ic_server else iconFor(id)
 
 /**
  * Los controles del reproductor tal como quedarán: mismos círculos (48 dp) e iconos (32 dp), mismo margen y «Restante» a la derecha, y el
@@ -302,7 +300,7 @@ private fun MenuPreview(rows: List<Pair<Int, String>>, marked: Int?) {
                 Modifier.fillMaxWidth().clip(ShapeLg).background(if (id == marked) GrabbedCard else if (index == 0) ActiveCard else Color.Transparent).padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(painterResource(sectionIcon(id)), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                Icon(painterResource(iconFor(id)), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                 Text(label, color = if (index == 0) Color.White else White80, fontSize = Text16, maxLines = 1)
             }
         }
