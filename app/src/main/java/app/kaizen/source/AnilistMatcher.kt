@@ -83,6 +83,11 @@ internal object AnilistMatcher {
     private const val YEAR_BONUS = 0.03
     private const val YEAR_PENALTY = 0.4
 
+    /** Lo máximo que restan las palabras en [similarity] cuando los dos nombres comparten bastante ([sharesName]); decidido por el usuario el 10-dic-2026. */
+    private const val WORDS_CAP = 0.25
+    /** Desde cuántas letras dos palabras con una sola de diferencia cuentan como la misma. */
+    private const val ALIKE_FROM = 5
+
     /** Lo que se resta a un parecido logrado con un nombre alternativo de la web en lugar del título de la ficha: a igualdad, manda el título. */
     private const val ALTERNATIVE_PENALTY = 0.05
 
@@ -176,6 +181,24 @@ internal object AnilistMatcher {
         return candidateNames.none { split(normalize(it)).format == want }
     }
 
+    /** La misma palabra o, si es larga y no lleva cifras, con una sola letra cambiada, de más o de menos. */
+    private fun alike(a: String, b: String): Boolean {
+        if (a == b) return true
+        if (minOf(a.length, b.length) < ALIKE_FROM || kotlin.math.abs(a.length - b.length) > 1 || a.any(Char::isDigit) || b.any(Char::isDigit)) return false
+        var start = 0
+        while (start < a.length && start < b.length && a[start] == b[start]) start++
+        // Tras la primera diferencia, el resto tiene que ser igual saltando una letra del más largo (o una de cada si miden lo mismo).
+        return a.substring(start + if (a.length >= b.length) 1 else 0) == b.substring(start + if (b.length >= a.length) 1 else 0)
+    }
+
+    /** Si dos nombres (palabras base de [split], ya sin partículas) comparten dos palabras iguales o muy parecidas, o todas las del más corto. */
+    private fun sharesName(a: List<String>, b: List<String>): Boolean {
+        val (short, long) = if (a.size <= b.size) a.distinct() to b.distinct() else b.distinct() to a.distinct()
+        val left = long.toMutableList()
+        val shared = short.count { word -> left.indexOfFirst { alike(word, it) }.takeIf { it >= 0 }?.also(left::removeAt) != null }
+        return shared >= 2 || (shared == 1 && short.size == 1)
+    }
+
     /** El parecido y si la temporada del título es la del nombre que mejor casa. */
     private class Scored(val score: Double, val seasonFits: Boolean)
 
@@ -213,6 +236,8 @@ internal object AnilistMatcher {
         for (name in candidate.names) {
             val parts = split(normalize(name))
             var sim = wordSimilarity(want.words, parts.words)
+            // El tope es solo de la revisión de dudas (sin bonos); la temporada y el año que no cuadran restan aparte.
+            if (!bonuses && sharesName(want.words, parts.words)) sim = maxOf(sim, 1.0 - WORDS_CAP)
             val seasonFits = parts.season == want.season
             sim += if (seasonFits) (if (bonuses) SEASON_BONUS else 0.0) else -SEASON_PENALTY
             // El año del título de la ficha frente al del anime (con un año de margen: el estreno puede caer a final de año).
