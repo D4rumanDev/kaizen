@@ -51,7 +51,7 @@ internal class NetworkSettingsItems(private val context: Context) {
         ChoiceItem(appString(R.string.ui_validacion_tls), listOf(appString(R.string.ui_estricta), appString(R.string.ui_permisiva_hasta_cerrar_la_app)),
             { if (TlsPolicy.isPermissive) 1 else 0 }, { TlsPolicy.isPermissive = it == 1 }),
         ActionItem(appString(R.string.ui_servidores_rechazados), { TlsPolicy.rejectedHosts.take(5).joinToString().ifEmpty { appString(R.string.ui_ninguno) } }) { },
-        ActionItem("Recrear el acceso a las webs protegidas", { "Si una web no abre" }) { context ->
+        ActionItem("Recrear el acceso a las webs protegidas", { "" }) { context ->
             KaizenToast.toast("Comprobando Cloudflare...")
             context.findActivity()?.launchBypass(TVMain.BYPASS_REQUEST, force = true)
         }
@@ -65,7 +65,7 @@ internal class NetworkSettingsItems(private val context: Context) {
             AppScope.launch { runCatchingCoop { WarpTunnel.setMode(context, WarpMode.entries[position]) }.onSuccess { it?.let(KaizenToast::toastLong) }.onFailure(::logError) }
         },
         // La clave del túnel no tiene por qué ser permanente: se olvida la cuenta (y se baja el túnel) y se registra otra la próxima vez que haga falta.
-        ActionItem("Renovar la cuenta de WARP", { "Olvida la cuenta y su clave; se registra otra al subir el túnel" }) {
+        ActionItem("Renovar la cuenta de WARP", { "" }) {
             AppScope.launch {
                 runCatchingCoop { WarpTunnel.renewAccount(); WarpTunnel.evaluate() }
                     .onSuccess { warning -> if (warning != null) KaizenToast.toastLong(warning) else KaizenToast.toast("Cuenta de WARP olvidada: se registrará otra al subir el túnel") }

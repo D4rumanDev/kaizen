@@ -36,12 +36,6 @@ internal fun QualityTab() {
         contentPadding = PaddingValues(start = ContentPaddingHorizontal, end = ContentPaddingHorizontal, top = 8.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        item {
-            Block("Cómo se cuenta") {
-                Note("Al cerrar un capítulo visto al menos un minuto se anotan la resolución, la velocidad y si hubo cortes. Se guardan ${ConnectionStats.keepDays} días; " +
-                    "para elegir servidor solo se miran los últimos ${ServerQuality.CHOICE_DAYS}. Cada lista enseña como mucho $RANKED_SHOWN.")
-            }
-        }
         if (data.pairs.isEmpty()) {
             item { Block("De mejor a peor") { Note("Aún no hay datos: se anotan al ver al menos un minuto de un capítulo.") } }
         } else {

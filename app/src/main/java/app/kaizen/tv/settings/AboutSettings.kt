@@ -23,7 +23,7 @@ internal class AboutSettingsItems {
     private val icon = R.drawable.settings_ic_about
 
     fun items(): List<SettingItem> = listOfNotNull<SettingItem>(
-        ActionItem(appString(R.string.ui_kaizen), { "Versión ${BuildConfig.VERSION_NAME} · para TV, sin anuncios ni telemetría" }) { },
+        ActionItem(appString(R.string.ui_kaizen), { "Versión ${BuildConfig.VERSION_NAME}" }) { },
         submenu("Repositorio de descargas", icon, { if (KaizenSettings.repoDownloads) "Activado" else "Apagado" }, ::repoItems),
         if (SettingsFlags.UPDATES) submenu("Actualizaciones", icon, { updateModeLabels[updateModes.indexOf(KaizenSettings.updateMode).coerceAtLeast(0)] }, ::updateItems) else null,
         submenu("Créditos y licencias", icon, { "Bibliotecas y proyectos de los que depende" }, ::creditItems),
@@ -49,7 +49,7 @@ internal class AboutSettingsItems {
         ChoiceItem("Avisar de versiones nuevas", updateModeLabels,
             { updateModes.indexOf(KaizenSettings.updateMode).coerceAtLeast(0) }, { KaizenSettings.updateMode = updateModes[it]; UpdateChecker.refreshAvailable() }),
         ActionItem("Versión instalada", { UpdateChecker.summary(BuildConfig.VERSION_NAME, KaizenSettings.updateLatestTag) }) { },
-        ActionItem("Comprobar ahora", { "Mira en GitHub si hay una release más nueva (solo revela tu IP a GitHub)" }) {
+        ActionItem("Comprobar ahora", { "" }) {
             KaizenToast.toast("Mirando GitHub…")
             // Una comprobación a mano trae de vuelta la etiqueta de Inicio aunque se hubiera omitido esa versión.
             UpdateChecker.state.skippedTag = null
@@ -73,19 +73,17 @@ internal class AboutSettingsItems {
         return listOf(
             CheckItem("Descargar del repositorio", "Fuentes, enlaces y catálogo ya hechos, firmados, del repositorio público del proyecto", KaizenSettings::repoDownloads),
             TextItem("URL del repositorio", { RepoConfig.baseUrl + if (RepoConfig.isCustom) "" else " (el del proyecto)" },
-                { KaizenSettings.repoUrl.orEmpty() }, { KaizenSettings.repoUrl = it.ifBlank { null } }, repoProblem, "https://…/",
-                "Vacío usa el repositorio del proyecto. Todo lo que se baje debe ir firmado con la clave de abajo: sin firma válida no se usa nada."),
+                { KaizenSettings.repoUrl.orEmpty() }, { KaizenSettings.repoUrl = it.ifBlank { null } }, repoProblem, "https://…/"),
             TextItem("Clave pública del repositorio", {
                 val key = KaizenSettings.repoKey
                 if (key.isNullOrBlank()) "La del proyecto" else "Propia (termina en …${key.takeLast(8)})"
             }, { KaizenSettings.repoKey.orEmpty() }, { KaizenSettings.repoKey = it.ifBlank { null } },
-                { v -> if (v.isBlank() || RepoConfig.validKey(v)) null else "No es una clave ECDSA P-256 (X.509 en base64)" }, "MFkwEwYHKoZIzj0C…",
-                "Si publicas en tu propio repositorio, firma con tu clave privada y pon aquí la pública. Vacío = la del proyecto."),
+                { v -> if (v.isBlank() || RepoConfig.validKey(v)) null else "No es una clave ECDSA P-256 (X.509 en base64)" }, "MFkwEwYHKoZIzj0C…"),
             MultiChoiceItem("Fuentes a descargar", sources.map { it.name },
                 { sources.indices.filter { RepoConfig.wants(sources[it].id) }.toSet() },
                 { chosen -> KaizenSettings.repoSources = if (chosen.size == sources.size) emptySet() else chosen.map { sources[it].id }.toSet() },
                 minSelected = 1, minMessage = "Elige al menos una fuente"),
-            ActionItem("Descargar ahora", { "Mira el repositorio: fuentes, enlaces y catálogo" }) {
+            ActionItem("Descargar ahora", { "" }) {
                 if (!RepoConfig.enabled) return@ActionItem KaizenToast.toast("Activa antes «Descargar del repositorio»")
                 KaizenToast.toast("Mirando el repositorio…")
                 AppScope.launch(Dispatchers.IO) {
@@ -116,7 +114,7 @@ internal class DebugSettingsItems(private val openDebugLog: () -> Unit) {
         },
         tunedChoice("Tamaño máximo del registro", KaizenSettings.LOG_KB_OPTIONS, KaizenSettings::logKb) { if (it >= 1024) "${it / 1024} MB" else "$it KB" },
         CheckItem("Control por ADB", "Permite crear copias y ver recuentos desde ADB (solo el shell, solo esas dos acciones)", KaizenSettings::adbControl),
-        ActionItem("Ver el registro", { "Lo escrito hasta ahora (${DebugLog.file.path})" }, opens = true) { openDebugLog() },
+        ActionItem("Ver el registro", { "" }, opens = true) { openDebugLog() },
         ConfirmItem("Borrar el registro", "Vacía el fichero del registro", warning = "Se borra todo lo escrito en el registro de depuración.",
             confirmLabel = "Borrar") { DebugLog.clear(); app.kaizen.tv.ui.KaizenToast.toast("Registro borrado") }
     )

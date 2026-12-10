@@ -52,7 +52,7 @@ internal class BackupSettingsItems(private val context: Context, private val ope
      */
     private fun smbItems(): List<SettingItem> = listOf(
         ActionItem("Copiar ahora a la carpeta de red", {
-            if (!app.kaizen.commons.SmbBackup.configured) "Primero escribe la carpeta" else "Sube las copias que falten (se crea una si no hay ninguna)"
+            if (!app.kaizen.commons.SmbBackup.configured) "Primero escribe la carpeta" else ""
         }) {
             if (!app.kaizen.commons.SmbBackup.configured) return@ActionItem KaizenToast.toast("Primero escribe la carpeta de red")
             KaizenToast.toast("Copiando…")
@@ -81,11 +81,10 @@ internal class BackupSettingsItems(private val context: Context, private val ope
             }
         },
         // Elegir la carpeta examinando el servidor, sin teclear su dirección (ver SmbPickerDialog).
-        ActionItem("Elegir carpeta en el NAS", { KaizenSettings.smbUrl?.takeIf { it.isNotBlank() }?.let { app.kaizen.commons.SmbFolder.display(it) } ?: "Servidor, usuario, contraseña y carpeta" }, opens = true) { openSmbPicker() },
+        ActionItem("Elegir carpeta en el NAS", { KaizenSettings.smbUrl?.takeIf { it.isNotBlank() }?.let { app.kaizen.commons.SmbFolder.display(it) } ?: "Sin configurar" }, opens = true) { openSmbPicker() },
         TextItem("Editar la dirección a mano", { KaizenSettings.smbUrl?.takeIf { it.isNotBlank() }?.let { app.kaizen.commons.SmbFolder.display(it) } ?: "Sin configurar" },
             { app.kaizen.commons.SmbFolder.display(KaizenSettings.smbUrl) },
-            { KaizenSettings.smbUrl = if (it.isBlank()) null else app.kaizen.commons.SmbFolder.normalizeUrl(it) ?: KaizenSettings.smbUrl }, app.kaizen.commons.SmbFolder::problem, "servidor/recurso/carpeta",
-            "servidor/recurso/carpeta, sin protocolo (también vale \\\\servidor\\recurso\\carpeta). El usuario y la contraseña se cambian en «Elegir carpeta en el NAS»."),
+            { KaizenSettings.smbUrl = if (it.isBlank()) null else app.kaizen.commons.SmbFolder.normalizeUrl(it) ?: KaizenSettings.smbUrl }, app.kaizen.commons.SmbFolder::problem, "servidor/recurso/carpeta"),
         choiceItem("Copias que se guardan en la carpeta de red (bajarlo borra las más viejas de allí)", KaizenSettings.SMB_KEEP_OPTIONS, KaizenSettings::smbKeep) { "$it de cada tipo" },
         CheckItem("Buscar servidores en la red", "Sugiere los NAS y PC que se anuncian por mDNS al elegir la carpeta", KaizenSettings::smbDiscovery),
         CheckItem("Copiar también la copia diaria", "Cada copia automática nueva se sube sola a la carpeta de red", KaizenSettings::smbAuto)
@@ -113,16 +112,14 @@ internal class BackupSettingsItems(private val context: Context, private val ope
                         .onFailure { logError(it); KaizenToast.toastLong("No se pudo sincronizar: ${it.message ?: it.javaClass.simpleName}") }
                 }
             },
-            TextItem("Servidor WebDAV", { KaizenSettings.syncUrl?.takeIf { it.isNotBlank() } ?: "Sin configurar (Nextcloud, un NAS…)" }, { KaizenSettings.syncUrl.orEmpty() },
-                { SyncManager.setUrl(it) }, urlProblem, "https://servidor/remote.php/dav/files/usuario/Kaizen/",
-                "Carpeta WebDAV (https). Cada dispositivo guarda en ella su propia copia y lee las de los demás; nunca dos escriben el mismo fichero."),
+            TextItem("Servidor WebDAV", { KaizenSettings.syncUrl?.takeIf { it.isNotBlank() } ?: "Sin configurar" }, { KaizenSettings.syncUrl.orEmpty() },
+                { SyncManager.setUrl(it) }, urlProblem, "https://servidor/remote.php/dav/files/usuario/Kaizen/"),
             TextItem("Usuario del servidor", { KaizenSettings.syncUser?.takeIf { it.isNotBlank() } ?: "Sin usuario" }, { KaizenSettings.syncUser.orEmpty() }, { KaizenSettings.syncUser = it.ifBlank { null } }),
             TextItem("Contraseña del servidor", { if (KaizenSettings.syncPassword.isNullOrEmpty()) "Sin contraseña" else "Guardada (no se muestra)" }, { "" },
-                { if (it.isNotEmpty()) { KaizenSettings.syncPassword = it; if (KaizenSettings.syncPassword != it) KaizenToast.toastLong("No se pudo guardar la contraseña: el almacén de claves de la tele falla") } }, hint = "Escribe una nueva para cambiarla", masked = true,
-                help = "Se guarda cifrada en esta tele (Keystore), no sale en copias ni en el registro y solo se envía a ese servidor. Usa una contraseña de aplicación si tu servidor la ofrece."),
+                { if (it.isNotEmpty()) { KaizenSettings.syncPassword = it; if (KaizenSettings.syncPassword != it) KaizenToast.toastLong("No se pudo guardar la contraseña: el almacén de claves de la tele falla") } }, hint = "Escribe una nueva para cambiarla", masked = true),
             CheckItem("Sincronizar con la copia diaria", "Al abrir la app y una vez al día. Sin servidor WebDAV usa la carpeta de red", KaizenSettings::syncAuto),
             CheckItem("Sincronizar también los ajustes", "Reproductor, salto de opening y orden del menú viajan entre equipos; gana el cambio más reciente. Antes de aplicar se guarda una copia", KaizenSettings::syncSettings),
-            ActionItem("Este dispositivo", { "Id ${SyncManager.deviceId} (así se llama su fichero en el servidor)" }) { }
+            ActionItem("Este dispositivo", { "Id ${SyncManager.deviceId}" }) { }
         )
     }
 
@@ -164,7 +161,7 @@ internal class BackupSettingsItems(private val context: Context, private val ope
 
     /** Crea la copia de estados y, con ella, la de ajustes (van juntas): una sola acción. */
     private fun createBackupItem(): SettingItem =
-        ActionItem("Crear copia ahora", { KaizenBackup.latest()?.let { "Última: ${it.name}" } ?: "Favoritos, historial, estados y ajustes" }) {
+        ActionItem("Crear copia ahora", { KaizenBackup.latest()?.let { "Última: ${it.name}" } ?: "" }) {
             AppScope.launch {
                 runCatchingCoop { KaizenBackup.export() }
                     .onSuccess { (file, summary) -> KaizenToast.toastLong("Copia creada: ${file.name} ($summary)") }
@@ -219,7 +216,7 @@ internal class BackupSettingsItems(private val context: Context, private val ope
 
     /** Cuántas copias se guardan y dónde. */
     private fun backupOptionItems() = listOf(
-        ActionItem(appString(R.string.ui_copia_automatica), { "Una al día; se borran las de más de ${KaizenSettings.backupDays} días" }) { },
+        ActionItem(appString(R.string.ui_copia_automatica), { "Cada día · se guardan ${KaizenSettings.backupDays} días" }) { },
         choiceItem("Días que se guardan las copias (bajarlo borra las más viejas)", KaizenSettings.BACKUP_DAYS_OPTIONS, KaizenSettings::backupDays) { "$it días" },
         choiceItem("Máximo de copias (bajarlo borra las más viejas)", KaizenSettings.BACKUP_FILES_OPTIONS, KaizenSettings::backupFiles) { "$it" },
         ActionItem(appString(R.string.ui_carpeta_de_las_copias), { KaizenBackup.directory.path }) { }

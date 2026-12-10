@@ -43,13 +43,6 @@ internal fun ConnectionTab() {
         contentPadding = PaddingValues(start = ContentPaddingHorizontal, end = ContentPaddingHorizontal, top = 8.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        item {
-            Block("Cómo se cuenta") {
-                Note("Cada vez que la app pide algo a una fuente, o abre un servidor de vídeo, se anota si funcionó o falló, con su día. Los porcentajes son fallos sobre el total de intentos, " +
-                    "y los que tienen muy pocos intentos van al final. Se guardan ${ConnectionStats.keepDays} días. Un servidor que falla se cuenta contra el servidor (todas las fuentes juntas) y, " +
-                    "aparte, contra la fuente que lo ofreció (en «Enlaces de cada fuente»); no contra la web de la fuente, que se mide por sus propias peticiones.")
-            }
-        }
         connectionSection(data, ConnectionStats.Kind.SOURCE, "Fuentes", "las webs de capítulos y fichas")
         connectionSection(data, ConnectionStats.Kind.SERVER, "Servidores", "los alojadores del vídeo")
         connectionSection(data, ConnectionStats.Kind.LINK, "Enlaces de cada fuente", "los servidores que ofrece cada fuente")
@@ -99,10 +92,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.connectionSection(rep
             val rates = weekdays.map { if (it.total > 0) (it.failRate * 100f).roundToInt().toFloat() else 0f }
             val worst = weekdays.indices.filter { weekdays[it].total >= ConnectionStats.MIN_WEEKDAY_SAMPLE && weekdays[it].fail > 0 && rates[it] > 0f }.maxByOrNull { rates[it] }
             ColumnChart(weekdays.mapIndexed { i, day -> day.name.take(3) to rates[i] }, highlight = worst, valueLabel = { "${it.roundToInt()} %" })
-            Note(
-                if (worst != null) "Se falla más los ${weekdays[worst].name}: ${rates[worst].roundToInt()} % de ${weekdays[worst].total} intentos. Porcentaje de intentos que fallaron cada día de la semana."
-                else "Porcentaje de intentos que fallaron cada día de la semana. Aún no hay base para señalar un día."
-            )
+            if (worst != null) Note("Se falla más los ${weekdays[worst].name}: ${rates[worst].roundToInt()} % de ${weekdays[worst].total} intentos.")
         }
     }
     item {
@@ -114,7 +104,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.connectionSection(rep
                 Bar(total.name, total.failRate, "${(total.failRate * 100).roundToInt()} % (${total.fail}/${total.total})$worstDay", color, valueWidth = 190.dp)
                 ConnectionStats.mainCause(report.errors, kind, total.name)?.let { Text("Causa más frecuente: ${it.label}", color = White70, fontSize = Text13, modifier = Modifier.padding(start = 202.dp)) }
             }
-            Note("Barra completa = todos los intentos fallaron. Entre paréntesis: fallos y total de intentos; a la derecha, su peor día de la semana.")
         }
     }
 }

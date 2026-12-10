@@ -32,7 +32,6 @@ class TextItem(
     val set: (String) -> Unit,
     val validate: (String) -> String? = { null },
     val hint: String = "",
-    val help: String = "",
     /** Lo que se teclea se enseña con puntos (una clave). */
     val masked: Boolean = false
 ) : SettingItem(title)
@@ -49,7 +48,7 @@ internal fun TextEditDialog(item: TextItem, onClose: () -> Unit) {
     val focus = rememberAutoFocus()
     // Una clave se puede ver mientras se teclea (con el mando es fácil equivocarse).
     var reveal by remember(item.title) { mutableStateOf(false) }
-    KaizenDialog(onDismissRequest = onClose, title = item.title, subtitle = item.help.takeIf { it.isNotEmpty() }, width = TextEditWidth, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    KaizenDialog(onDismissRequest = onClose, title = item.title, width = TextEditWidth, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         TitleField(text, { text = it; error = null }, focus, item.hint, item.masked && !reveal)
         error?.let { Text(it, color = FailureRed, fontSize = Text14) }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

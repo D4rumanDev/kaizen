@@ -72,7 +72,6 @@ internal fun ActivityTab(stats: Loadable<UserStats>, insights: WatchInsights?) {
                             if (top.size >= 3) RadarChart(top.map { SearchGenres.nameOf(it.slug) to it.series / max.toFloat() }, Modifier.weight(1.1f))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 top.forEach { Bar(SearchGenres.nameOf(it.slug), it.series / max.toFloat(), "${it.series}", valueWidth = 40.dp, labelWidth = 130.dp) }
-                                Note("Series de cada género entre tus favoritas y las que más ves.")
                             }
                         }
                     }
@@ -84,7 +83,7 @@ internal fun ActivityTab(stats: Loadable<UserStats>, insights: WatchInsights?) {
                 val data = insights
                 when {
                     data == null -> Note("Calculando…")
-                    data.studios.isEmpty() -> Note("Aún no se conoce el estudio de tus series: sale de su ficha de AniList, que se guarda al emparejarla.")
+                    data.studios.isEmpty() -> Note("Aún no se conoce el estudio de tus series.")
                     else -> {
                         val max = data.studios.maxOf { it.chapters }.coerceAtLeast(1)
                         data.studios.forEach { Bar(it.name, it.chapters / max.toFloat(), "${it.chapters} cap. · ${it.series} ${if (it.series == 1) "serie" else "series"}", valueWidth = 170.dp) }

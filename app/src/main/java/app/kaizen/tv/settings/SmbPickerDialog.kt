@@ -221,7 +221,7 @@ private class SmbPickerState(private val scope: CoroutineScope, private val onDi
                 val done = withContext(Dispatchers.IO) { runCatching { folder(path).makeFolder(name) } }
                 done.onSuccess { reload++ }.onFailure { logError(it); KaizenToast.toastLong("No se pudo crear la carpeta: ${SmbErrors.describe(it, host)}") }
             }
-        }, validate = ::folderNameProblem, hint = "Kaizen", help = "Se crea dentro de ${if (path.isEmpty()) host else path.last()}.")
+        }, validate = ::folderNameProblem, hint = "Kaizen")
     }
 }
 
@@ -254,16 +254,15 @@ private fun SmbForm(
     FieldRow("Servidor", host.ifBlank { "Sin elegir" }, Modifier.focusRequester(firstRow)) {
         onEdit(TextItem("Servidor", { host }, { host }, { onHost(SmbFolder.normalizeServer(it) ?: it) },
             { if (it.isEmpty() || SmbFolder.normalizeServer(it) != null) null else "Escribe el nombre o la IP, por ejemplo nas o nas.local" },
-            "nas", "El nombre o la IP del NAS o del PC, sin protocolo."))
+            "nas"))
     }
     FieldRow("Entrar como invitado", if (guest) "Sí (sin usuario ni contraseña)" else "No", Modifier, onGuest)
     if (!guest) {
         FieldRow("Usuario", user.ifBlank { "Sin usuario" }, Modifier) {
-            onEdit(TextItem("Usuario", { user }, { user }, onUser, hint = "usuario", help = "El usuario del NAS (o DOMINIO\\usuario). Mejor una cuenta solo para esta carpeta."))
+            onEdit(TextItem("Usuario", { user }, { user }, onUser, hint = "usuario"))
         }
         FieldRow("Contraseña", if (password.isNotEmpty()) "•".repeat(password.length.coerceAtMost(12)) else if (hasSavedPassword) "Guardada: se reutiliza" else "Sin contraseña", Modifier) {
-            onEdit(TextItem("Contraseña", { "" }, { "" }, onPassword, hint = if (hasSavedPassword) "Vacío = la guardada" else "", masked = true,
-                help = "Se guarda cifrada en esta tele y solo se envía a ese servidor. Con el botón Mostrar puedes ver lo que escribes."))
+            onEdit(TextItem("Contraseña", { "" }, { "" }, onPassword, hint = if (hasSavedPassword) "Vacío = la guardada" else "", masked = true))
         }
     }
     FieldRow("Carpeta compartida", if (path.isEmpty()) "Sin elegir (recurso/carpeta)" else path.joinToString("/"), Modifier) {
@@ -273,7 +272,7 @@ private fun SmbForm(
                 if (parsed != null) onPath(parsed.first, parsed.second)
             },
             { if (it.isEmpty() || SmbFolder.parseLocation(it, withServer = false) != null) null else "Sin espacios raros ni ? # : * \" < > |" },
-            "video/kaizen", "El recurso compartido y la carpeta dentro, sin servidor ni protocolo: video/kaizen. O pulsa «Conectar y elegir carpeta»."))
+            "video/kaizen"))
     }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) {
         KaizenButton("Conectar y elegir carpeta", onClick = onBrowse, enabled = host.isNotBlank() && !busy)
