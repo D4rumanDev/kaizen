@@ -107,7 +107,7 @@ object ConnectionStats {
     }
 
     /** Guarda en [key] lo que dé [update] a partir de lo que había (null si nada), en disco y en memoria; la primera vez del día quita los días viejos. Con el cerrojo tomado. */
-    private fun write(key: String, today: Long, update: (String?) -> String) {
+    internal fun write(key: String, today: Long, update: (String?) -> String) {
         val saved = data()[key]
         if (saved == null) prune(today)
         val updated = update(saved)
@@ -174,7 +174,7 @@ object ConnectionStats {
      * Lo guardado cuya clave tiene [size] campos separados por «|» (el primero es [tag], o el tipo si [tag] es null; el segundo, el día), sin los días de hace más de [keepDays],
      * convertido por [build] (null para descartar la fila). Las claves de otra forma se ignoran.
      */
-    private fun <R : Any> scan(tag: String?, size: Int, build: (parts: List<String>, day: Long, value: String) -> R?): List<R> {
+    internal fun <R : Any> scan(tag: String?, size: Int, build: (parts: List<String>, day: Long, value: String) -> R?): List<R> {
         val today = dayOf(clock())
         val snapshot = synchronized(this) { data().toMap() }
         return snapshot.mapNotNull { (key, value) ->
