@@ -65,6 +65,9 @@ internal fun StatsLoading() {
 
 private const val STATS_PLACEHOLDERS = 4
 
+/** Filas por clasificación: un bloque se enfoca entero, así que uno más alto que la pantalla dejaría filas sin ver. */
+internal const val RANKED_SHOWN = 8
+
 /** Bloque enfocable (así el mando puede bajar por la página) con su título. */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable

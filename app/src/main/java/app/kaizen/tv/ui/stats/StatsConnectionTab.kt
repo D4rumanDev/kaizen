@@ -122,5 +122,3 @@ private fun androidx.compose.foundation.lazy.LazyListScope.connectionSection(rep
 /** «12 nov» para el día [day] (días desde 1970 en la zona del usuario: se formatea en UTC para no volver a desplazarlo). */
 private fun dayLabel(day: Long): String =
     SimpleDateFormat("d MMM", Locale.getDefault()).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(day * 86_400_000L))
-
-private const val RANKED_SHOWN = 8

@@ -39,7 +39,7 @@ internal fun QualityTab() {
         item {
             Block("Cómo se cuenta") {
                 Note("Al cerrar un capítulo visto al menos un minuto se anotan la resolución, la velocidad y si hubo cortes. Se guardan ${ConnectionStats.keepDays} días; " +
-                    "para elegir servidor solo se miran los últimos ${ServerQuality.CHOICE_DAYS}.")
+                    "para elegir servidor solo se miran los últimos ${ServerQuality.CHOICE_DAYS}. Cada lista enseña como mucho $RANKED_SHOWN.")
             }
         }
         if (data.pairs.isEmpty()) {
@@ -55,7 +55,7 @@ internal fun QualityTab() {
 @Composable
 private fun Ranking(title: String, lines: List<Pair<String, ServerQuality.Summary>>) {
     Block(title) {
-        lines.forEach { (label, summary) ->
+        lines.take(RANKED_SHOWN).forEach { (label, summary) ->
             Bar(
                 label, summary.height / ServerQuality.FULL_HD.toFloat(),
                 "${summary.height}p · ${"%.1f".format(summary.kbps / 1000.0)} Mbps · cortes ${summary.stalls} de ${summary.count}",
