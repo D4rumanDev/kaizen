@@ -162,49 +162,43 @@ abstract class Server(val context: Context, val baseLink: String, open val name:
          */
         val BROWSER_USER_AGENT: String get() = app.kaizen.commons.UserAgent.current()
 
-        private fun getServers(context: Context, base: String): List<Server> {
-            return listOf(
-                JkPlayerServer(context, base),
-                VoeServer(context, base),
-                FireServer(context, base),
-                NatsukiServer(context, base),
-                StapeServer(context, base),
-                StreamWishServer(context, base),
-                VidHideServer(context, base),
-                FilemoonServer(context, base),
-                UqloadServer(context, base),
-                MixDropServer(context, base),
-                SavefileServer(context, base),
-                VidMolyServer(context, base),
-                SendvidServer(context, base),
-                SibnetServer(context, base),
-                StreamHubServer(context, base),
-                DoodServer(context, base),
-                VidGuardServer(context, base),
-                //SBServer(context, base),
-                FembedServer(context, base),
-                FenixServer(context, base),
-                HyperionServer(context, base),
-                IzanagiServer(context, base),
-                MegaServer(context, base),
-                OkruServer(context, base),
-                YUServer(context, base),
-                MP4UploadServer(context, base),
-                ZillaServer(context, base),
-                PixelServer(context, base),
-                UPNServer(context, base),
-                FichierServer(context, base),
-                TransferIt(context, base)
-            )
-        }
+        /** Los servidores conocidos, en el orden en que se prueban. */
+        private val SERVERS: List<(Context, String) -> Server> = listOf(
+            ::JkPlayerServer,
+            ::VoeServer,
+            ::FireServer,
+            ::NatsukiServer,
+            ::StapeServer,
+            ::StreamWishServer,
+            ::VidHideServer,
+            ::FilemoonServer,
+            ::UqloadServer,
+            ::MixDropServer,
+            ::SavefileServer,
+            ::VidMolyServer,
+            ::SendvidServer,
+            ::SibnetServer,
+            ::StreamHubServer,
+            ::DoodServer,
+            ::VidGuardServer,
+            ::FembedServer,
+            ::FenixServer,
+            ::HyperionServer,
+            ::IzanagiServer,
+            ::MegaServer,
+            ::OkruServer,
+            ::YUServer,
+            ::MP4UploadServer,
+            ::ZillaServer,
+            ::PixelServer,
+            ::UPNServer,
+            ::FichierServer,
+            ::TransferIt
+        )
 
-        fun check(context: Context, base: String): Server? {
-            for (server in getServers(context, base)) {
-                if (server.isValid)
-                    return server
-            }
-            return null
-        }
+        /** El primero que reconoce [base]; se crean de uno en uno, no los treinta por cada enlace. */
+        fun check(context: Context, base: String): Server? =
+            SERVERS.asSequence().map { it(context, base) }.firstOrNull { it.isValid }
 
     }
 }
