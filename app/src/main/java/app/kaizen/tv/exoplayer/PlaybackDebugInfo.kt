@@ -56,7 +56,8 @@ class PlaybackDebugInfo : AnalyticsListener {
     private var bandwidthBps = 0L
 
     /** El estado de la reproducción: lo único que cambia es `session = session.on(evento)` (ver [PlaybackSession]). */
-    private var session = PlaybackSession()
+    internal var session = PlaybackSession()
+        private set
 
     private val events = ArrayDeque<Event>()
 

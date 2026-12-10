@@ -137,6 +137,7 @@ class PlaybackController(private val activity: TVPlayer) {
     private var mediaSession: MediaSession? = null
     private var decoderManager: DecoderManager? = null
     private val debugInfo = PlaybackDebugInfo()
+    private val quality = QualityRecorder()
     private val handler = Handler(Looper.getMainLooper())
     private var frameRateChecked = false
     private var frameRatePausePending = false
@@ -288,6 +289,7 @@ class PlaybackController(private val activity: TVPlayer) {
             }
         })
         exo.addAnalyticsListener(debugInfo)
+        exo.addAnalyticsListener(quality)
         // Sesión de medios: el sistema (Cast, Google Home, Home Assistant...) ve qué se reproduce y puede pausar/seguir.
         mediaSession = MediaSession.Builder(activity, exo).setId("$MEDIA_SESSION_ID-${System.identityHashCode(this)}").build()
         player = exo
@@ -328,6 +330,8 @@ class PlaybackController(private val activity: TVPlayer) {
         decoderManager = null
         player?.pause()
         player?.let { exo ->
+            // Antes de cerrar la sesión del panel de depuración, que la reinicia.
+            quality.close(video, debugInfo.session, exo.videoSize.height)
             debugInfo.closeSession(video, KaizenSettings.bufferSeconds, exo.totalBufferedDuration, exo.currentPosition)?.let { DebugLog.info("Reproductor", it) }
         }
         mediaSession?.release()
