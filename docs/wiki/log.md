@@ -14,6 +14,25 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 
 ---
 
+## 2026-12-10: calidad por fuente y servidor, y elección automática
+
+- **Medir** (`QualityStats`, `QualityRecorder`): al cerrar un capítulo con imagen y 1 min reproduciendo se anota alto, velocidad y si hubo cortes (2 recargas o 10 s esperando), por fuente y servidor. Va en el almacén de `ConnectionStats`.
+- **Elegir** (`ServerQuality`, `ServerSelector`): preferido de Ajustes, los que van bien por resolución (14 días), sin datos, con cortes y los que fallan. Si lo mejor no llega a 1080p se prueba uno sin datos. En automático se toma la calidad más alta.
+- **Cambio de conducta:** el preferido de Ajustes pasa por delante del recordado de cada anime (antes era al revés).
+- **Ver:** Estadísticas › Calidad.
+- **Dividido por funcionalidad:** `ConnectionStats` (catálogo, causas, diagnóstico, salud, informes), `TVServersFactory` (`tv/servers/`) y la pantalla de Estadísticas (`tv/ui/stats/`).
+- Diseño y plan en `docs/superpowers/`.
+
+## 2026-12-10: badges del menú lateral, menú más estrecho y orden de «Recientes»
+
+- **Estado:** escrito en AORUS; compilado y probado en BEE (`:app:testDebugUnitTest`, `:app:assembleTv`). Falta probar en la TV.
+- **«Fuentes»:** icono de servidor con badge (`SidebarBadges.kt`) y, con el menú abierto, la causa más grave. Solo usa lo ya medido; el DNS solo cuenta 15 min tras abrir la pantalla «Fuentes» (`DnsCheck.recentlyFailing`).
+- **«Vistos»:** punto rojo si «Seguir viendo» tiene algo.
+- **Menú abierto:** entradas de 180 dp como máximo (`SIDEBAR_OPEN_WIDTH`).
+- **«Recientes»:** una copia de otra fuente de un episodio ya visto volvía como nueva y, sin fecha de publicación, subía arriba en cada recarga. Ahora hereda cuándo se vio (`inheritFirstSeen`).
+- **Carpeta de red (SMB):** una copia de ajustes ya no cambia `smb_url`, `smb_usuario` ni `smb_auto`; al cambiar de servidor se borran usuario y clave, y el selector solo reutiliza la clave guardada con su servidor. Pruebas en `SmbCredentialsTest`.
+- Copia previa de `app/src` y `docs/wiki`: `~\backups\kaizen-badges-20261210` (AORUS).
+
 ## 2026-12-08 (tarde): la autoactualizacion se reintenta al volver Internet
 
 - `NetworkState.onBack` (solo al pasar de NO_INTERNET a ONLINE) lanza `UpdateChecker.checkAfterOutage`: borra el ultimo intento fallido pero respeta las 24 h y el ajuste. `UpdateFlow.lookupFailure` dice «Sin Internet ahora mismo» si el fallo fue de red. `SettingsShare` guarda `settingsSeenAt` para que una copia remota ya aplicada no vuelva a ganar. Commit `a7c28ae`, instalado en Shield y BRAVIA.

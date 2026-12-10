@@ -31,12 +31,13 @@ import app.kaizen.commons.runCatchingCoop
 import app.kaizen.domain.WatchInsights
 import app.kaizen.tv.ui.stats.ActivityTab
 import app.kaizen.tv.ui.stats.ConnectionTab
+import app.kaizen.tv.ui.stats.QualityTab
 import app.kaizen.tv.ui.stats.loadInsights
 import app.kaizen.tv.ui.stats.loadStats
 
 /**
- * «Estadísticas» (Configuración), en dos pestañas: **Tu actividad** (lo que ves: tus estilos, estudios, épocas, formatos y ritmo) y **Conexión** (cómo van las fuentes
- * y los servidores: fallos por día y por día de la semana, y cuáles fallan más). Los estilos tardan la primera vez: se piden a las fichas de tus series.
+ * «Estadísticas» (Configuración), en tres pestañas: **Tu actividad** (lo que ves: tus estilos, estudios, épocas, formatos y ritmo) y **Conexión** (cómo van las fuentes
+ * y los servidores: fallos por día y por día de la semana, y cuáles fallan más) y **Calidad** (cómo se ve cada fuente y servidor). Los estilos tardan la primera vez: se piden a las fichas de tus series.
  */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -49,9 +50,13 @@ internal fun StatsPage() {
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(start = ContentPaddingHorizontal, end = ContentPaddingHorizontal, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            listOf("Tu actividad", "Conexión").forEachIndexed { index, title -> StatsTab(title, selected = tab == index, if (index == 0) Modifier.focusRequester(first) else Modifier) { tab = index } }
+            listOf("Tu actividad", "Conexión", "Calidad").forEachIndexed { index, title -> StatsTab(title, selected = tab == index, if (index == 0) Modifier.focusRequester(first) else Modifier) { tab = index } }
         }
-        if (tab == 0) ActivityTab(stats, insights) else ConnectionTab()
+        when (tab) {
+            0 -> ActivityTab(stats, insights)
+            1 -> ConnectionTab()
+            else -> QualityTab()
+        }
     }
 }
 
