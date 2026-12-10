@@ -28,7 +28,7 @@ object SettingsBackup {
     private const val KEEP = 10
 
     /** Ajustes que se guardan pero no se restauran: deciden por dónde salen las consultas (DNS de relevo, túnel WARP); un fichero ajeno no debe cambiarlos. Se cambian a mano. */
-    private val NOT_RESTORED = setOf("dns_relevo", "warp_modo", "repo_descargas", "repo_url", "repo_clave", "sync_auto", "sync_url", "sync_usuario")
+    internal val NOT_RESTORED = setOf("dns_relevo", "warp_modo", "repo_descargas", "repo_url", "repo_clave", "sync_auto", "sync_url", "sync_usuario", "smb_url", "smb_usuario", "smb_auto")
     private const val MAX_BYTES = 256 * 1024
 
     /** Disposición de la interfaz: lo que no cabe como «nombre → valor» de [AdbSettings]. */

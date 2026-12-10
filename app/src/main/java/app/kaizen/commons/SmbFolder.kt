@@ -143,6 +143,12 @@ class SmbFolder(url: String, user: String?, password: String?) : RemoteFolder {
         /** La dirección de una carpeta: `smb://servidor/` más las partes de la ruta (recurso, carpetas…). */
         fun urlOf(host: String, parts: List<String>): String = "smb://$host/" + parts.joinToString("/")
 
+        /** ¿Pasar de [old] a [new] deja el servidor que había? La primera configuración no cuenta. */
+        internal fun leavesServer(old: String?, new: String?): Boolean {
+            fun server(url: String?) = url?.substringAfter("://")?.substringBefore('/')?.lowercase()?.ifBlank { null }
+            return server(old) != null && server(old) != server(new)
+        }
+
         /** (servidor, [recurso, carpetas…]) de una dirección guardada; null si no es una dirección smb:// válida. */
         fun splitUrl(url: String): Pair<String, List<String>>? {
             if (url.isBlank() || problem(url) != null) return null

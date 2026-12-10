@@ -139,7 +139,8 @@ private class SmbPickerState(private val scope: CoroutineScope, private val onDi
 
     // Sin contraseña escrita, la guardada: así volver a conectar no obliga a teclearla otra vez.
     private fun effectiveUser(): String? = if (guest) null else user.trim().ifBlank { null }
-    private fun effectivePassword(): String = if (guest) "" else password.ifEmpty { KaizenSettings.smbPassword.orEmpty() }
+    // La clave guardada solo vale para su servidor: con otro hay que escribirla.
+    private fun effectivePassword(): String = if (guest) "" else password.ifEmpty { KaizenSettings.smbPassword.takeIf { host.equals(saved?.first, ignoreCase = true) }.orEmpty() }
     private fun folder(parts: List<String>) = SmbFolder(SmbFolder.urlOf(host, parts), effectiveUser(), effectivePassword())
 
     suspend fun discoverServers(context: Context) {

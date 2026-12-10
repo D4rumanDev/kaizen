@@ -441,7 +441,13 @@ object KaizenSettings {
             prefs.edit { remove("kaizen_sync_password"); if (sealed == null) remove("kaizen_sync_password_enc") else putString("kaizen_sync_password_enc", sealed) }
         }
     /** Carpeta de red SMB (un NAS) para copiar las copias de seguridad y restaurarlas en otro equipo (ver `SmbBackup`): dirección, usuario, clave (cifrada, como la del servidor WebDAV) y si cada copia nueva se sube sola. */
-    var smbUrl: String? by stringPref("kaizen_smb_url", null)
+    /** Al cambiar de servidor o quitar la carpeta se borran el usuario y la clave: una credencial guardada para un servidor no viaja a otro (como en [app.kaizen.commons.sync.SyncManager.setUrl]). */
+    var smbUrl: String?
+        get() = prefs.getString("kaizen_smb_url", null)
+        set(value) {
+            if (SmbFolder.leavesServer(smbUrl, value)) { smbPassword = null; smbUser = null }
+            prefs.edit { if (value == null) remove("kaizen_smb_url") else putString("kaizen_smb_url", value) }
+        }
     var smbUser: String? by stringPref("kaizen_smb_user", null)
     var smbPassword: String?
         get() = prefs.getString("kaizen_smb_password_enc", null)?.let { SecretStore.decrypt(it) }
