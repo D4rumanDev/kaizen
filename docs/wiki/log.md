@@ -21,6 +21,8 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 - **Cambio de conducta:** el preferido de Ajustes pasa por delante del recordado de cada anime (antes era al revés).
 - **Ver:** Estadísticas › Calidad.
 - **Dividido por funcionalidad:** `ConnectionStats` (catálogo, causas, diagnóstico, salud, informes), `TVServersFactory` (`tv/servers/`) y la pantalla de Estadísticas (`tv/ui/stats/`).
+- **Optimizado:** una lectura de estadísticas por elección; `healthOrder` agrupa una vez; `Server.check` crea los servidores de uno en uno.
+- **Visto y no hecho:** `PlaybackController.kt` (1190 líneas) pide dividirse; `/ponytail-review` no está disponible en BEE.
 - Diseño y plan en `docs/superpowers/`.
 
 ## 2026-12-10: badges del menú lateral, menú más estrecho y orden de «Recientes»
