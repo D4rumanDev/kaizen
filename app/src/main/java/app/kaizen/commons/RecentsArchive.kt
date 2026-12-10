@@ -64,7 +64,7 @@ object RecentsArchive {
         val dedupe = SeriesDedupe()
         // Un mismo episodio por su serie (id o título) y, aparte, por su slug sin sufijos: con otro título en otra fuente sigue siendo el mismo.
         val identity = { e: Entry -> listOf("${seriesIdentity(e.name, e.source ?: AnimeAv1.ID, e.slug)}|${e.number}", "s:${SeriesMatch.slugBase(e.slug)}|${e.number}") }
-        val merged = newestFirst(fresh + stored, { it.released }, { it.addedAt }, identity, TIE_BREAK)
+        val merged = newestFirst(inheritFirstSeen(fresh, stored, identity, { it.addedAt }, { e, at -> e.copy(addedAt = at) }) + stored, { it.released }, { it.addedAt }, identity, TIE_BREAK)
             // Un episodio por serie y número, aunque venga de dos plataformas con nombre distinto
             // («2nd Season» / «2nda Temporada»): mismo slug, mismo id de serie o mismo título normalizado (ver [SeriesDedupe]).
             .filter { entry -> dedupe.isNew(entry.slug, entry.name, entry.source ?: AnimeAv1.ID, scope = entry.number.toString()) }
@@ -87,6 +87,16 @@ object RecentsArchive {
         logError(e)
         emptyList()
     }
+}
+
+/**
+ * Las entradas [fresh] de un episodio que ya estaba en [stored] (otra copia, de otra fuente) heredan cuándo se vio por primera vez. Sin esto, la copia
+ * descartada volvía como nueva en la siguiente recarga y, si ninguna fuente daba fecha, el episodio subía arriba del todo cada vez.
+ */
+internal fun <T> inheritFirstSeen(fresh: List<T>, stored: List<T>, identity: (T) -> List<String>, added: (T) -> Long, withAdded: (T, Long) -> T): List<T> {
+    val seen = HashMap<String, Long>()
+    stored.forEach { item -> identity(item).forEach { key -> seen.merge(key, added(item)) { a, b -> minOf(a, b) } } }
+    return fresh.map { item -> identity(item).mapNotNull(seen::get).minOrNull()?.let { withAdded(item, it) } ?: item }
 }
 
 /**
