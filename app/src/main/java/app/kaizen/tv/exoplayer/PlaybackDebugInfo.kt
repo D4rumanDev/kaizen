@@ -1,5 +1,8 @@
 package app.kaizen.tv.exoplayer
 
+import app.kaizen.domain.causeOfPlayback
+import app.kaizen.domain.diagnose
+import app.kaizen.domain.ranked
 import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.Format
@@ -16,7 +19,7 @@ import app.kaizen.commons.AppErrors
 import app.kaizen.commons.AppScope
 import kotlinx.coroutines.launch
 import app.kaizen.domain.ConnectionStats
-import app.kaizen.domain.ConnectionStats.Cause
+import app.kaizen.domain.Cause
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.DecoderManager
 import java.io.IOException
 import java.text.SimpleDateFormat

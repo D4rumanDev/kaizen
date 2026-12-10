@@ -1,7 +1,7 @@
 package app.kaizen.commons
 
 import app.kaizen.commons.AppErrors.Area
-import app.kaizen.domain.ConnectionStats.Cause
+import app.kaizen.domain.Cause
 import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals

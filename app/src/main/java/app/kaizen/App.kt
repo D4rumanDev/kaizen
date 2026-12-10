@@ -68,7 +68,7 @@ class App : Application(), Configuration.Provider {
         val usage = "la app usa ${(rt.totalMemory() - rt.freeMemory()) shr 20} de ${rt.maxMemory() shr 20} MB"
         // Escribe en el disco: fuera del hilo principal, que es donde llega este aviso.
         AppScope.launch {
-            app.kaizen.commons.AppErrors.record(app.kaizen.domain.ConnectionStats.Cause.LOW_MEMORY, app.kaizen.commons.AppErrors.Area.APP, "El sistema pide liberar memoria (nivel $level); $usage")
+            app.kaizen.commons.AppErrors.record(app.kaizen.domain.Cause.LOW_MEMORY, app.kaizen.commons.AppErrors.Area.APP, "El sistema pide liberar memoria (nivel $level); $usage")
         }
     }
 
@@ -80,7 +80,7 @@ class App : Application(), Configuration.Provider {
         context = this
         // Si el registro de depuración no se puede escribir en el disco (sin espacio, carpeta no disponible), el gestor de errores lo anota como E20.
         app.kaizen.commons.DebugLog.onDiskFailure = { reason ->
-            app.kaizen.commons.AppErrors.record(app.kaizen.domain.ConnectionStats.Cause.STORAGE, app.kaizen.commons.AppErrors.Area.STORAGE, "El registro de depuración no se puede escribir: $reason")
+            app.kaizen.commons.AppErrors.record(app.kaizen.domain.Cause.STORAGE, app.kaizen.commons.AppErrors.Area.STORAGE, "El registro de depuración no se puede escribir: $reason")
         }
         TlsPolicy.install()
         scheduleLazyMaintenance()

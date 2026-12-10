@@ -1,6 +1,6 @@
 package app.kaizen.tv.exoplayer
 
-import app.kaizen.domain.ConnectionStats.Cause
+import app.kaizen.domain.Cause
 import app.kaizen.domain.Incident
 import app.kaizen.domain.IncidentSummary
 import app.kaizen.domain.summarize

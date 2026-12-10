@@ -13,7 +13,7 @@ import org.jsoup.Jsoup
 import java.io.IOException
 import kotlin.time.Duration.Companion.seconds
 import app.kaizen.commons.AppErrors
-import app.kaizen.domain.ConnectionStats.Cause
+import app.kaizen.domain.Cause
 
 /**
  * El texto en español de una ficha de Animeoteca (capa `es` de [AnimeFicha], ver `docs/wiki/architecture.md`). [sinopsis] es null si la

@@ -2,6 +2,11 @@
 
 package app.kaizen.tv.ui
 
+import app.kaizen.domain.causes
+import app.kaizen.domain.mainCause
+import app.kaizen.domain.perDay
+import app.kaizen.domain.perWeekday
+import app.kaizen.domain.ranked
 import app.kaizen.R
 import app.kaizen.commons.appString
 import app.kaizen.tv.ui.theme.*

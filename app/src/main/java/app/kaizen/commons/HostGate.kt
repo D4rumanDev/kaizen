@@ -369,7 +369,7 @@ object HostGate {
         }
         publish()
         // Una vez por pausa, en el catálogo único: el fallo que la causó ya se anotó con su propia causa (E02, E05…); esta dice que la web quedó en pausa.
-        runCatching { AppErrors.record(app.kaizen.domain.ConnectionStats.Cause.PAUSED, AppErrors.Area.SOURCE, "${describe(pause)} de pausa", context = name) }
+        runCatching { AppErrors.record(app.kaizen.domain.Cause.PAUSED, AppErrors.Area.SOURCE, "${describe(pause)} de pausa", context = name) }
         // Al acabar la pausa la fuente vuelve sola: se avisa a quien escucha [down].
         AppScope.launch {
             delay(pause + 50.milliseconds)

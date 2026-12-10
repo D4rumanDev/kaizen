@@ -1,5 +1,10 @@
 package app.kaizen.tv.exoplayer
 
+import app.kaizen.domain.Origin
+import app.kaizen.domain.causeOf
+import app.kaizen.domain.causeOfHttp
+import app.kaizen.domain.causeOfPlayback
+import app.kaizen.domain.diagnose
 import app.kaizen.tv.exoplayer.PlayerButton.DEBUG
 import app.kaizen.tv.exoplayer.PlayerButton.FAVORITE
 import app.kaizen.tv.exoplayer.PlayerButton.FORWARD
@@ -11,7 +16,7 @@ import app.kaizen.tv.exoplayer.PlayerButton.SPEED
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import app.kaizen.domain.ConnectionStats
-import app.kaizen.domain.ConnectionStats.Cause
+import app.kaizen.domain.Cause
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -157,21 +162,21 @@ class PlaybackErrorsTest {
     @Test
     fun `un fallo de red de un servidor que falla mucho es del servidor`() {
         val d = ConnectionStats.diagnose(Cause.CONNECTION, total("voe", 13, 31), null)
-        assertEquals(ConnectionStats.Origin.SERVER, d.origin)
+        assertEquals(Origin.SERVER, d.origin)
     }
 
     @Test
     fun `un fallo de red de un servidor sano apunta a la red o a la TV`() {
         val d = ConnectionStats.diagnose(Cause.CONNECTION, total("voe", 1, 40), null)
-        assertEquals(ConnectionStats.Origin.NETWORK, d.origin)
+        assertEquals(Origin.NETWORK, d.origin)
         assert(d.evidence.contains("tu red o a la TV"))
     }
 
     @Test
     fun `sin historia suficiente se queda el origen de la causa`() {
-        assertEquals(ConnectionStats.Origin.DEVICE, ConnectionStats.diagnose(Cause.DECODER, total("voe", 3, 3), null).origin)
-        assertEquals(ConnectionStats.Origin.NETWORK, ConnectionStats.diagnose(Cause.DNS, total("voe", 2, 2), null).origin)
-        assertEquals(ConnectionStats.Origin.SOURCE, ConnectionStats.diagnose(Cause.NOT_FOUND, null, total("animeflv", 5, 20)).origin)
+        assertEquals(Origin.DEVICE, ConnectionStats.diagnose(Cause.DECODER, total("voe", 3, 3), null).origin)
+        assertEquals(Origin.NETWORK, ConnectionStats.diagnose(Cause.DNS, total("voe", 2, 2), null).origin)
+        assertEquals(Origin.SOURCE, ConnectionStats.diagnose(Cause.NOT_FOUND, null, total("animeflv", 5, 20)).origin)
     }
 
     @Test

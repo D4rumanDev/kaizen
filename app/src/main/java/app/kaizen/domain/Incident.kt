@@ -1,6 +1,6 @@
 package app.kaizen.domain
 
-import app.kaizen.domain.ConnectionStats.Cause
+import app.kaizen.domain.Cause
 
 /** Un fallo ocurrido: lo que se guarda en vez de contadores por causa. */
 data class Incident(val cause: Cause, val detail: String, val at: Long)

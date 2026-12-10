@@ -95,7 +95,7 @@ class SkippedRequestTest {
 
     @Test fun `la clasificacion de las estadisticas no cambia para ellas`() {
         val cause = app.kaizen.commons.AppErrors.classify(app.kaizen.commons.HostGate.HostDownException("x.net"), app.kaizen.commons.AppErrors.Area.SOURCE, online = true)
-        assertEquals(app.kaizen.domain.ConnectionStats.Cause.OTHER, cause)
+        assertEquals(app.kaizen.domain.Cause.OTHER, cause)
     }
 }
 

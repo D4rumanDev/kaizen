@@ -147,8 +147,8 @@ object NetworkState {
         else if (previous == Mode.NO_INTERNET && cutSince >= 0) { runCatching { DebugLog.info("Red", backLine(now - cutSince)) }; cutSince = -1L }
         // Se anota una vez, al entrar (no en cada petición saltada), en el catálogo único de errores.
         val cause = when (next) {
-            Mode.NO_INTERNET -> app.kaizen.domain.ConnectionStats.Cause.NO_INTERNET
-            Mode.OFFLINE_MANUAL -> app.kaizen.domain.ConnectionStats.Cause.OFFLINE
+            Mode.NO_INTERNET -> app.kaizen.domain.Cause.NO_INTERNET
+            Mode.OFFLINE_MANUAL -> app.kaizen.domain.Cause.OFFLINE
             Mode.ONLINE -> null
         }
         if (cause != null) runCatching { AppErrors.record(cause, AppErrors.Area.SOURCE, if (next == Mode.NO_INTERNET) "La red no da salida a Internet" else "Interruptor encendido") }

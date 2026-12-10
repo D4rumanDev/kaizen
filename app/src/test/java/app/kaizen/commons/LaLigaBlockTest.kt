@@ -1,5 +1,7 @@
 package app.kaizen.commons
 
+import app.kaizen.domain.Cause
+import app.kaizen.domain.Origin
 import app.kaizen.domain.ConnectionStats
 import app.kaizen.tv.ui.SourceState
 import app.kaizen.tv.ui.SourcesHealth
@@ -35,9 +37,9 @@ class LaLigaBlockTest {
 
     @Test
     fun `la causa E23 esta en el catalogo con su numero y origen`() {
-        val cause = ConnectionStats.Cause.LALIGA
+        val cause = Cause.LALIGA
         assertEquals("E23", cause.tag)
-        assertEquals(ConnectionStats.Origin.NETWORK, cause.origin)
-        assertEquals(1, ConnectionStats.Cause.entries.count { it.number == 23 })
+        assertEquals(Origin.NETWORK, cause.origin)
+        assertEquals(1, Cause.entries.count { it.number == 23 })
     }
 }

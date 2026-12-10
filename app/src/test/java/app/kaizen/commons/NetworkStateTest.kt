@@ -2,7 +2,7 @@ package app.kaizen.commons
 
 import app.kaizen.commons.NetworkState.Mode
 import app.kaizen.commons.NetworkState.Platform
-import app.kaizen.domain.ConnectionStats.Cause
+import app.kaizen.domain.Cause
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

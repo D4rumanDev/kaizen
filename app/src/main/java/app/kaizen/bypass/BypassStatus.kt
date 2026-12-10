@@ -77,7 +77,7 @@ object BypassStatus {
                 storage?.save(now + pause.inWholeMilliseconds, strikes)
                 _snapshot.value = Snapshot(state, now, millis, now + pause.inWholeMilliseconds)
                 val lasts = HostGate.describe(pause)
-                runCatching { app.kaizen.commons.AppErrors.record(app.kaizen.domain.ConnectionStats.Cause.CLOUDFLARE, app.kaizen.commons.AppErrors.Area.SOURCE, "Bypass en pausa $lasts (${state.name})", context = "Cloudflare") }
+                runCatching { app.kaizen.commons.AppErrors.record(app.kaizen.domain.Cause.CLOUDFLARE, app.kaizen.commons.AppErrors.Area.SOURCE, "Bypass en pausa $lasts (${state.name})", context = "Cloudflare") }
                 onPause("Cloudflare no responde: no se reintentará solo durante $lasts")
                 return
             }

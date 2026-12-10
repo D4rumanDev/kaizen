@@ -2,7 +2,7 @@ package app.kaizen.tv.exoplayer
 
 import androidx.media3.common.PlaybackException
 import app.kaizen.commons.HostGate
-import app.kaizen.domain.ConnectionStats.Cause
+import app.kaizen.domain.Cause
 import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Test

@@ -1,12 +1,14 @@
 package app.kaizen.commons
 
+import app.kaizen.domain.causeOfHttp
+import app.kaizen.domain.causeOfPlayback
 import android.content.ComponentCallbacks2
 import android.database.sqlite.SQLiteException
 import android.database.sqlite.SQLiteFullException
 import android.util.Log
 import androidx.media3.common.PlaybackException
 import app.kaizen.domain.ConnectionStats
-import app.kaizen.domain.ConnectionStats.Cause
+import app.kaizen.domain.Cause
 import app.kaizen.domain.Incident
 import app.kaizen.domain.IncidentSummary
 import app.kaizen.domain.summarize

@@ -1,8 +1,10 @@
 package app.kaizen.commons
 
+import app.kaizen.domain.CONNECTION_CAUSES
+import app.kaizen.domain.causeOf
 import app.kaizen.commons.AppErrors.Area
 import app.kaizen.domain.ConnectionStats
-import app.kaizen.domain.ConnectionStats.Cause
+import app.kaizen.domain.Cause
 import app.kaizen.domain.ConnectionStats.Kind
 import coil3.annotation.ExperimentalCoilApi
 import coil3.network.HttpException
@@ -128,7 +130,7 @@ class AppErrorsTest {
     @Test
     fun `la leyenda de Conexion solo lleva causas de conexion y causeOf nunca devuelve otra`() {
         val playbackOnly = listOf(Cause.BAD_FILE, Cause.DECODER, Cause.AUDIO_OUTPUT, Cause.SLOW, Cause.DROPPED, Cause.LOW_MEMORY, Cause.IMAGE, Cause.CACHE, Cause.STORAGE, Cause.DATABASE, Cause.INTERNAL, Cause.NO_NETWORK)
-        assertTrue(ConnectionStats.CONNECTION_CAUSES.none { it in playbackOnly })
+        assertTrue(CONNECTION_CAUSES.none { it in playbackOnly })
         // Cada excepción de conexión, con su causa exacta (no solo «alguna de la lista»: OTHER también está en ella y todo lo desconocido caería ahí).
         val expected = listOf(
             UnknownHostException("x") to Cause.DNS, SocketTimeoutException() to Cause.TIMEOUT, java.net.ConnectException() to Cause.CONNECTION,
@@ -139,7 +141,7 @@ class AppErrorsTest {
         )
         expected.forEach { (error, cause) ->
             assertEquals(error::class.simpleName, cause, ConnectionStats.causeOf(error))
-            assertTrue(cause in ConnectionStats.CONNECTION_CAUSES)
+            assertTrue(cause in CONNECTION_CAUSES)
         }
     }
 

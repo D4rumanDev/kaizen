@@ -1,5 +1,7 @@
 package app.kaizen.tv
 
+import app.kaizen.domain.Cause
+import app.kaizen.domain.healthOrder
 import app.kaizen.domain.ConnectionStats
 import app.kaizen.domain.Library
 import app.kaizen.domain.SeriesStatuses
@@ -113,7 +115,7 @@ class TVServersFactory private constructor(
      * Anota un intento de [server]: contra el propio servidor (todas las fuentes juntas) y contra la fuente que lo ofreció («enlaces de la fuente»):
      * si una fuente ofrece enlaces que no abren, se ve en ella aunque el servidor en sí funcione para otras.
      */
-    private fun record(server: Server, ok: Boolean, cause: ConnectionStats.Cause?) {
+    private fun record(server: Server, ok: Boolean, cause: Cause?) {
         ConnectionStats.record(ConnectionStats.Kind.SERVER, server.name, ok, cause)
         sourceOf(server).takeIf { it.isNotBlank() }?.let { ConnectionStats.record(ConnectionStats.Kind.LINK, it, ok, cause) }
     }
@@ -341,7 +343,7 @@ class TVServersFactory private constructor(
                 brokenServers += it
                 setAside(it)
                 // Cortado por el tiempo de la comprobación: no llegó a terminar y nadie lo ha anotado (si terminó, ya lo hizo [Server.onAttempt]).
-                if (!it.attempted) { timedOut += it; record(it, false, ConnectionStats.Cause.TIMEOUT) }
+                if (!it.attempted) { timedOut += it; record(it, false, Cause.TIMEOUT) }
             }
             listChecks[list] = true
             if (servers !== list || cancelled) return@background

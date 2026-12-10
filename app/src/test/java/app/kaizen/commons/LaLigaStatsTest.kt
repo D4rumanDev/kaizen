@@ -1,7 +1,8 @@
 package app.kaizen.commons
 
+import app.kaizen.domain.isFailing
 import app.kaizen.domain.ConnectionStats
-import app.kaizen.domain.ConnectionStats.Cause
+import app.kaizen.domain.Cause
 import app.kaizen.domain.ConnectionStats.Kind
 import okhttp3.Dns
 import org.junit.After

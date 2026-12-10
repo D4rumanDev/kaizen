@@ -143,34 +143,34 @@ class ConnectionStatsTest {
     @Test
     fun `cada excepcion de conexion se clasifica en su causa`() {
         val cause = ConnectionStats::causeOf
-        assertEquals(ConnectionStats.Cause.DNS, cause(java.net.UnknownHostException("x")))
-        assertEquals(ConnectionStats.Cause.TIMEOUT, cause(java.net.SocketTimeoutException("x")))
-        assertEquals(ConnectionStats.Cause.CONNECTION, cause(java.net.ConnectException("x")))
-        assertEquals(ConnectionStats.Cause.CONNECTION, cause(java.net.SocketException("Connection reset")))
-        assertEquals(ConnectionStats.Cause.TLS, cause(javax.net.ssl.SSLHandshakeException("x")))
-        assertEquals(ConnectionStats.Cause.BLOCKED, cause(org.jsoup.HttpStatusException("x", 403, "u")))
-        assertEquals(ConnectionStats.Cause.NOT_FOUND, cause(org.jsoup.HttpStatusException("x", 404, "u")))
-        assertEquals(ConnectionStats.Cause.REJECTED, cause(org.jsoup.HttpStatusException("x", 405, "u")))
-        assertEquals(ConnectionStats.Cause.SERVER_ERROR, cause(org.jsoup.HttpStatusException("x", 502, "u")))
-        assertEquals(ConnectionStats.Cause.EXTRACTOR, cause(org.json.JSONException("Value <!doctype")))
-        assertEquals(ConnectionStats.Cause.EXTRACTOR, cause(IllegalStateException("No successful match so far")))
-        assertEquals(ConnectionStats.Cause.OTHER, cause(java.io.IOException("otra cosa")))
-        assertEquals(ConnectionStats.Cause.OTHER, cause(kotlinx.coroutines.CancellationException("cancelado")))
+        assertEquals(Cause.DNS, cause(java.net.UnknownHostException("x")))
+        assertEquals(Cause.TIMEOUT, cause(java.net.SocketTimeoutException("x")))
+        assertEquals(Cause.CONNECTION, cause(java.net.ConnectException("x")))
+        assertEquals(Cause.CONNECTION, cause(java.net.SocketException("Connection reset")))
+        assertEquals(Cause.TLS, cause(javax.net.ssl.SSLHandshakeException("x")))
+        assertEquals(Cause.BLOCKED, cause(org.jsoup.HttpStatusException("x", 403, "u")))
+        assertEquals(Cause.NOT_FOUND, cause(org.jsoup.HttpStatusException("x", 404, "u")))
+        assertEquals(Cause.REJECTED, cause(org.jsoup.HttpStatusException("x", 405, "u")))
+        assertEquals(Cause.SERVER_ERROR, cause(org.jsoup.HttpStatusException("x", 502, "u")))
+        assertEquals(Cause.EXTRACTOR, cause(org.json.JSONException("Value <!doctype")))
+        assertEquals(Cause.EXTRACTOR, cause(IllegalStateException("No successful match so far")))
+        assertEquals(Cause.OTHER, cause(java.io.IOException("otra cosa")))
+        assertEquals(Cause.OTHER, cause(kotlinx.coroutines.CancellationException("cancelado")))
         assertNull(cause(null))
     }
 
     @Test
     fun `un fallo con causa se cuenta aparte por dia y nombre y los aciertos no llevan causa`() {
-        ConnectionStats.record(Kind.SERVER, "Voe", false, ConnectionStats.Cause.DNS)
-        ConnectionStats.record(Kind.SERVER, "Voe", false, ConnectionStats.Cause.DNS)
-        ConnectionStats.record(Kind.SERVER, "Voe", false, ConnectionStats.Cause.TIMEOUT)
-        ConnectionStats.record(Kind.SERVER, "Voe", true, ConnectionStats.Cause.DNS)
-        ConnectionStats.record(Kind.SERVER, "Raro|Nombre", false, ConnectionStats.Cause.NO_VIDEO)
+        ConnectionStats.record(Kind.SERVER, "Voe", false, Cause.DNS)
+        ConnectionStats.record(Kind.SERVER, "Voe", false, Cause.DNS)
+        ConnectionStats.record(Kind.SERVER, "Voe", false, Cause.TIMEOUT)
+        ConnectionStats.record(Kind.SERVER, "Voe", true, Cause.DNS)
+        ConnectionStats.record(Kind.SERVER, "Raro|Nombre", false, Cause.NO_VIDEO)
         val errors = ConnectionStats.errorRows()
         assertEquals(3, errors.size)
-        assertEquals(listOf(ConnectionStats.Cause.DNS to 2, ConnectionStats.Cause.TIMEOUT to 1, ConnectionStats.Cause.NO_VIDEO to 1), ConnectionStats.causes(errors, Kind.SERVER))
-        assertEquals(ConnectionStats.Cause.DNS, ConnectionStats.mainCause(errors, Kind.SERVER, "Voe"))
-        assertEquals(ConnectionStats.Cause.NO_VIDEO, ConnectionStats.mainCause(errors, Kind.SERVER, "Raro|Nombre"))
+        assertEquals(listOf(Cause.DNS to 2, Cause.TIMEOUT to 1, Cause.NO_VIDEO to 1), ConnectionStats.causes(errors, Kind.SERVER))
+        assertEquals(Cause.DNS, ConnectionStats.mainCause(errors, Kind.SERVER, "Voe"))
+        assertEquals(Cause.NO_VIDEO, ConnectionStats.mainCause(errors, Kind.SERVER, "Raro|Nombre"))
         assertNull(ConnectionStats.mainCause(errors, Kind.SERVER, "Nadie"))
         // Los intentos siguen contando todos (4 de Voe: 3 fallos y 1 acierto), sin mezclarse con las causas.
         assertEquals(ConnectionStats.Total("Voe", 3, 4, null), ConnectionStats.ranked(ConnectionStats.rows(), Kind.SERVER).single { it.name == "Voe" }.copy(worstWeekday = null))
@@ -178,22 +178,22 @@ class ConnectionStatsTest {
 
     @Test
     fun `los enlaces de una fuente se cuentan aparte de los servidores y de las fuentes`() {
-        ConnectionStats.record(Kind.LINK, "jkanime", false, ConnectionStats.Cause.NO_VIDEO)
+        ConnectionStats.record(Kind.LINK, "jkanime", false, Cause.NO_VIDEO)
         ConnectionStats.record(Kind.SERVER, "jkanime", true)
         ConnectionStats.record(Kind.SOURCE, "jkanime", true)
         val rows = ConnectionStats.rows()
         assertEquals(1, ConnectionStats.ranked(rows, Kind.LINK).size)
         assertEquals(1, ConnectionStats.ranked(rows, Kind.LINK).single().fail)
         assertEquals(0, ConnectionStats.ranked(rows, Kind.SERVER).single().fail)
-        assertEquals(emptyList<ConnectionStats.Cause>(), ConnectionStats.causes(ConnectionStats.errorRows(), Kind.SOURCE).map { it.first })
+        assertEquals(emptyList<Cause>(), ConnectionStats.causes(ConnectionStats.errorRows(), Kind.SOURCE).map { it.first })
     }
 
     @Test
     fun `las causas de hace mas de 90 dias se descartan`() {
-        ConnectionStats.record(Kind.SERVER, "Voe", false, ConnectionStats.Cause.DNS)
+        ConnectionStats.record(Kind.SERVER, "Voe", false, Cause.DNS)
         now += 91 * 86_400_000L
-        ConnectionStats.record(Kind.SERVER, "Voe", false, ConnectionStats.Cause.TIMEOUT)
-        assertEquals(listOf(ConnectionStats.Cause.TIMEOUT), ConnectionStats.errorRows().map { it.cause })
+        ConnectionStats.record(Kind.SERVER, "Voe", false, Cause.TIMEOUT)
+        assertEquals(listOf(Cause.TIMEOUT), ConnectionStats.errorRows().map { it.cause })
     }
 
     @Test

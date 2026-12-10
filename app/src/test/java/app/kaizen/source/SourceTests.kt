@@ -2190,7 +2190,7 @@ class AnimeotecaHttpTest {
         app.kaizen.commons.AppErrors.clear()
         page = "<html><body><div id=root></div></body></html>"
         assertTrue(runCatching { AnimeotecaHttp.text(7) }.exceptionOrNull() is AnilistUnavailable)
-        assertTrue(app.kaizen.commons.AppErrors.recent().any { it.incident.cause == app.kaizen.domain.ConnectionStats.Cause.EXTRACTOR && it.context == "animeoteca.com" })
+        assertTrue(app.kaizen.commons.AppErrors.recent().any { it.incident.cause == app.kaizen.domain.Cause.EXTRACTOR && it.context == "animeoteca.com" })
     }
 
     @Test

@@ -11,7 +11,7 @@ import app.kaizen.commons.CoverTier
 import app.kaizen.commons.KaizenStore
 import app.kaizen.commons.NetworkState
 import app.kaizen.commons.runCatchingCoop
-import app.kaizen.domain.ConnectionStats.Cause
+import app.kaizen.domain.Cause
 import coil3.annotation.ExperimentalCoilApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll

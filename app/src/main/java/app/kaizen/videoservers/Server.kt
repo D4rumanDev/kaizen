@@ -1,5 +1,6 @@
 package app.kaizen.videoservers
 
+import app.kaizen.domain.Cause
 import app.kaizen.BuildConfig
 import app.kaizen.commons.FallbackDns
 import app.kaizen.domain.ConnectionStats
@@ -46,14 +47,14 @@ abstract class Server(val context: Context, val baseLink: String, open val name:
             attempted = true
             reportHealth(failure.takeUnless { it is java.net.UnknownHostException } as? java.io.IOException)
             // Una vez por extracción real (una repetición que devuelve el resultado ya guardado no es otro intento). Si falló, con su causa.
-            val cause = if (server != null) null else app.kaizen.commons.AppErrors.connectionCause(failure ?: networkFailure ?: verifyFailure) ?: ConnectionStats.Cause.NO_VIDEO
+            val cause = if (server != null) null else app.kaizen.commons.AppErrors.connectionCause(failure ?: networkFailure ?: verifyFailure) ?: Cause.NO_VIDEO
             onAttempt?.invoke(server != null, cause, (System.nanoTime() - startedAt) / 1_000_000)
         }
         return server
     }
 
     /** Quien lleva las estadísticas: recibe si cada extracción real funcionó, su causa si falló y lo que tardó en milisegundos (extraer y comprobar los enlaces). */
-    @Volatile var onAttempt: ((Boolean, ConnectionStats.Cause?, Long) -> Unit)? = null
+    @Volatile var onAttempt: ((Boolean, Cause?, Long) -> Unit)? = null
 
     /** El último fallo al comprobar los enlaces de la extracción en curso (también los de nombre sin resolver), para decir la causa. */
     private var verifyFailure: Exception? = null
