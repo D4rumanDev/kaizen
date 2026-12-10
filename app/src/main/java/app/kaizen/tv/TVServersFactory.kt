@@ -24,6 +24,8 @@ import app.kaizen.tv.servers.ServerAttempts
 import app.kaizen.tv.servers.ServerChecker
 import app.kaizen.tv.servers.ServerFetcher
 import app.kaizen.tv.servers.ServerPrompts
+import app.kaizen.tv.servers.ServerSelector
+import app.kaizen.tv.servers.bestOption
 import app.kaizen.tv.servers.UsedServer
 import kotlinx.coroutines.Job
 import app.kaizen.videoservers.Option
@@ -73,6 +75,7 @@ class TVServersFactory private constructor(
     private val attempts = ServerAttempts(fetcher::sourceOf)
     private val checker = ServerChecker(attempts)
     private val prompts = ServerPrompts(activity, progress)
+    private val selector = ServerSelector(name, fetcher::sourceOf)
     private val launcher = PlayerLauncher(activity, name, chapter, record)
     /** Ya se están consultando las fuentes pendientes: una segunda llamada no lanza otra consulta en paralelo. */
     private val loadingRemaining = AtomicBoolean(false)
@@ -102,7 +105,7 @@ class TVServersFactory private constructor(
         progress.begin(LoadStep.SERVERS, source.name)
         try {
             // Con el servidor recordado en uso no se espera a todas las fuentes: se para en cuanto una lo ofrece (el resto se carga solo si falla).
-            fetcher.fetchFrom(source, ServerMemory.preferredName(name).takeIf { choice.useRemembered() })
+            fetcher.fetchFrom(source, if (choice.useRemembered()) selector.wanted() else null)
             if (cancelled) return
             if (fetcher.isEmpty) {
                 progress.fail(LoadStep.SERVERS, "Ninguno se puede reproducir aquí")
@@ -169,7 +172,7 @@ class TVServersFactory private constructor(
                 finish(false, false)
             }
         }) {
-            ServerMemory.sortPreferredFirst(name, list)
+            selector.sort(list)
             if (list.size > 1 || list.first() !is WebServer) KaizenToast.toast(appString(R.string.ui_comprobando_servidores))
             // Qué servidor se está probando ahora, para ver por qué tarda.
             val anyLeft = checker.check(list) { server, tried, total ->
@@ -201,11 +204,11 @@ class TVServersFactory private constructor(
     private fun renderOrAdvance() {
         if (cancelled) return
         if (servers.isEmpty() && checker.disabled.isEmpty()) return noServersLeft()
-        ServerMemory.sortPreferredFirst(name, servers)
+        selector.sort(servers)
         // Kaizen: se usa directamente el servidor recordado (un solo intento; si falla sale la lista), según cómo se pidió (ServerChoice).
-        val preferred = if (!rememberedTried && choice.useRemembered()) ServerMemory.preferredIndex(name, servers) else -1
+        val preferred = if (!rememberedTried && choice.useRemembered()) selector.pick(servers) else null
         rememberedTried = true
-        if (preferred >= 0) return analyzeRemembered(servers[preferred])
+        if (preferred != null) return analyzeRemembered(preferred)
         // Sin recordado utilizable (en pausa, roto o de otra fuente aún sin consultar): la lista lleva todas las fuentes.
         if (fetcher.hasPending) return loadRemainingSources()
         askServer()
@@ -338,6 +341,8 @@ class TVServersFactory private constructor(
 
     private fun showOptions(server: VideoServer) {
         this.current = server
+        // En automático se toma la calidad más alta sin preguntar.
+        if (choice.useRemembered()) bestOption(server.options.map { it.name })?.let { return analyzeOption(it) }
         prompts.quality(server) { position ->
             // Atrás en las calidades vuelve a la lista de servidores.
             if (position == null) showServerList() else analyzeOption(position)

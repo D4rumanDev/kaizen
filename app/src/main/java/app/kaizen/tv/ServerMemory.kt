@@ -5,7 +5,6 @@ import app.kaizen.domain.healthOrder
 import androidx.core.content.edit
 import app.kaizen.commons.KaizenSettings
 import app.kaizen.domain.ConnectionStats
-import app.kaizen.videoservers.Server
 
 /**
  * Kaizen: recuerda el último servidor que funcionó para cada anime y lo ofrece primero.
@@ -55,17 +54,4 @@ object ServerMemory {
 
     /** Nombres de servidor que se han usado alguna vez (para elegir el preferido general). */
     fun knownServers(): List<String> = prefs.all.values.filterIsInstance<String>().distinct().sorted()
-
-    fun preferredIndex(anime: String, servers: List<Server>): Int {
-        val preferred = preferredName(anime) ?: return -1
-        return servers.indexOfFirst { it.name == preferred }
-    }
-
-    /** El preferido primero y el resto por salud: los que mejor funcionan antes y los que fallan ahora al final ([ConnectionStats.healthOrder]). */
-    fun sortPreferredFirst(anime: String, servers: MutableList<Server>) {
-        val preferred = preferredName(anime)
-        val ordered = ConnectionStats.healthOrder(ConnectionStats.Kind.SERVER, servers.toList(), { it.name }, { it.name == preferred })
-        servers.clear()
-        servers.addAll(ordered)
-    }
 }

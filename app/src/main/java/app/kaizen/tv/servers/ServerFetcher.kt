@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import app.kaizen.commons.iterator
 import app.kaizen.commons.roundedString
 import app.kaizen.domain.ConnectionStats
+import app.kaizen.domain.ServerQuality
 import app.kaizen.domain.healthOrder
 import app.kaizen.pojos.av1.Record
 import app.kaizen.source.AnimeAv1
@@ -54,18 +55,17 @@ internal class ServerFetcher(
      * Servidores del capítulo en todas las fuentes activas que no son animeav1: la de [source] (la del capítulo) primero, por si el
      * servidor recordado solo lo ofrece otra, y las demás por salud (estadísticas de conexión): una fuente que falla ahora va al final.
      */
-    suspend fun fetchFrom(source: AnimeSource, wanted: String?) {
+    suspend fun fetchFrom(source: AnimeSource, wanted: ((ServerQuality.Pair) -> Boolean)?) {
         val sources = AnimeSources.enabled.filter { it.id != AnimeAv1.ID }.ifEmpty { listOf(source) }
         pendingSources = ConnectionStats.healthOrder(ConnectionStats.Kind.SOURCE, sources, { it.name }, { it.id == source.id })
         fetchPending(wanted)
     }
 
     /**
-     * Consulta las fuentes pendientes de una en una. Con [wanted] (el servidor recordado o favorito) se para en cuanto alguna lo ofrece,
-     * sea cual sea la fuente: el resto se consulta solo si ese intento falla. Una fuente que no responde no impide usar las demás; solo si
+     * Consulta las fuentes pendientes de una en una. Con [wanted] (la pareja fuente y servidor que basta) se para en cuanto aparece: el resto se consulta solo si ese intento falla. Una fuente que no responde no impide usar las demás; solo si
      * ninguna da nada se propaga el error.
      */
-    suspend fun fetchPending(wanted: String?) {
+    suspend fun fetchPending(wanted: ((ServerQuality.Pair) -> Boolean)?) {
         val number = record.number.roundedString()
         var lastError: Exception? = null
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -81,16 +81,16 @@ internal class ServerFetcher(
                 } catch (e: Exception) {
                     lastError = e
                 }
-                if (wanted != null && found.any { it.second.name == wanted }) break
+                if (wanted != null && found.any { wanted(ServerQuality.Pair(it.first.name, it.second.name)) }) break
             }
         }
         if (found.isEmpty()) lastError?.let { throw it }
     }
 
-    /** Lo que se ve en la fase «Servidores»: cuántos y de qué fuentes (y si quedan fuentes sin consultar por haber bastado el servidor recordado). */
+    /** Lo que se ve en la fase «Servidores»: cuántos y de qué fuentes (y si quedan fuentes sin consultar por haber bastado lo encontrado). */
     fun summary(): String {
         val names = found.map { it.first.name }.distinct().joinToString(" · ")
-        return "${found.size} en $names" + if (pendingSources.isNotEmpty()) " · el recordado, sin esperar al resto" else ""
+        return "${found.size} en $names" + if (pendingSources.isNotEmpty()) " · sin esperar al resto" else ""
     }
 
     /** Pone las etiquetas y devuelve la lista de servidores encontrados. */
