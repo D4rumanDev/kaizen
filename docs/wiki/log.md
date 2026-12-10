@@ -14,6 +14,13 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 
 ---
 
+## 2026-12-10: lote publicado e instalado en la Shield
+
+- **Publicado:** `cb3319e` en `main` (auditoría de `auditor-bee`: aprobada con recomendaciones, sin bloqueantes). Antes se recortaron tres detalles privados de este registro en commits sin publicar.
+- **Instalado en la Shield (20:26):** copia previa `kaizen-backup-20261210-202604.json` (bajada a `backups/tv-2026-12-10`, restauración sin ensayar); sin FATAL ni ANR; 308 favoritos y 6915 vistos antes y después.
+- **Visto en la TV:** la portada carga y «Vistos» tiene el punto rojo. El menú abierto, el foco y la pestaña Calidad siguen sin probar.
+- **`REMOVE` publicado sin la especificación** que su entrada del 08-12 pedía: se publicó por orden del usuario.
+
 ## 2026-12-10: calidad por fuente y servidor, y elección automática
 
 - **Medir** (`QualityStats`, `QualityRecorder`): al cerrar un capítulo con imagen y 1 min reproduciendo se anota alto, velocidad y si hubo cortes (2 recargas o 10 s esperando), por fuente y servidor. Va en el almacén de `ConnectionStats`.
