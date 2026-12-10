@@ -26,7 +26,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.NavigationDrawerItem
+import androidx.tv.material3.ListItem
+import androidx.tv.material3.ListItemDefaults
+import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.NavigationDrawerItemDefaults
 import androidx.tv.material3.Text
 import app.kaizen.R
@@ -35,9 +37,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import app.kaizen.tv.ui.*
 import app.kaizen.tv.ui.theme.*
 import androidx.tv.material3.NavigationDrawerScope
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 
-/** Ancho de cada entrada con el menú abierto (la biblioteca pone 256 dp); cerrado no cambia. */
+/** Ancho de cada entrada con el menú abierto. */
 private val SIDEBAR_OPEN_WIDTH = 180.dp
 
 /** Una cabecera del menú lateral. */
@@ -93,41 +98,73 @@ internal fun NavigationDrawerScope.KaizenSidebar(
     ) {
         headers.forEach { header ->
             val press = remember { MutableInteractionSource() }
-            val pressed = press.rememberShowPressed()
             val badge = when (header.id) {
                 MainSections.SOURCES -> sourcesBadge
                 MainSections.LAST_SEEN -> continueBadge
                 else -> null
             }
-            NavigationDrawerItem(
-                selected = header.id == current,
-                onClick = { onSelect(header.id) },
-                interactionSource = press,
-                // La sección en uso va en gris claro y lleno; el foco, en blanco; el resto, apagado: se distinguen a primera vista. Pulsada, en azul claro con letra blanca
-                // (ni el blanco del foco ni el azul de la sección en uso), un momento: así se nota que se ha pulsado.
-                colors = NavigationDrawerItemDefaults.colors(
-                    containerColor = if (pressed) AccentLight else Color.Transparent,
-                    selectedContainerColor = if (pressed) AccentLight else Accent, selectedContentColor = Color.White,
-                    focusedContainerColor = if (pressed) AccentLight else Color.White, focusedContentColor = if (pressed) Color.White else SurfaceDark,
-                    focusedSelectedContainerColor = if (pressed) AccentLight else Color.White, focusedSelectedContentColor = if (pressed) Color.White else SurfaceDark,
-                    pressedContainerColor = AccentLight, pressedContentColor = Color.White,
-                    pressedSelectedContainerColor = AccentLight, pressedSelectedContentColor = Color.White,
-                    inactiveContentColor = if (pressed) Color.White else Color.White.copy(alpha = 0.55f)
-                ),
-                // El mismo redondeo que el resto de la interfaz (antes, píldora) y tamaños de la propuesta.
-                shape = NavigationDrawerItemDefaults.shape(ShapeMd),
-                leadingContent = { MenuIcon(iconFor(header.id), badge) },
-                // Con el menú abierto, «Fuentes» dice además la causa (la biblioteca solo la enseña con el foco en el menú).
-                supportingContent = if (badge != null && header.id == MainSections.SOURCES) { { Text(badge.line, fontSize = Text12, maxLines = 1, overflow = TextOverflow.Ellipsis) } } else null,
+            SidebarItem(
+                header, selected = header.id == current, badge = badge, press = press, onClick = { onSelect(header.id) },
                 // Con el dedo (tableta): TV Material solo atiende al mando, así que el toque se añade aparte (ver touchClick).
                 // [enabled] = false (la ficha mientras carga): nada enfocable, para que el foco no caiga en «Inicio» y se lo quite después la portada.
                 // Va en cada entrada y no en el grupo: `focusProperties` no atraviesa un `focusGroup`.
-                modifier = Modifier.widthIn(max = SIDEBAR_OPEN_WIDTH).focusProperties { canFocus = enabled }.focusRequester(headerRequesters.getValue(header.id))
+                modifier = Modifier.focusProperties { canFocus = enabled }.focusRequester(headerRequesters.getValue(header.id))
                     .touchClick(source = press) { onSelect(header.id) }
-                    .pressedScale(pressed)
                     .onFocusChanged { if (it.isFocused) onFocusedHeader(header.id) }
-            ) { Text(header.title, fontSize = Text14, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            )
         }
     }
     }
+}
+
+/**
+ * Una entrada del menú. Es el `NavigationDrawerItem` de TV Material con ancho abierto propio: la biblioteca lo fija en 256 dp y no deja
+ * cambiarlo (acotarlo desde fuera lo centraba y cortaba el icono).
+ */
+@Composable
+private fun NavigationDrawerScope.SidebarItem(
+    header: Header,
+    selected: Boolean,
+    badge: MenuBadge?,
+    press: MutableInteractionSource,
+    onClick: () -> Unit,
+    modifier: Modifier
+) {
+    val open = hasFocus
+    val pressed = press.rememberShowPressed()
+    // Con el menú abierto, «Fuentes» dice además la causa.
+    val cause = badge?.line?.takeIf { header.id == MainSections.SOURCES }
+    val width by animateDpAsState(if (open) SIDEBAR_OPEN_WIDTH else NavigationDrawerItemDefaults.CollapsedDrawerItemWidth, label = "ancho")
+    ListItem(
+        selected = selected,
+        onClick = onClick,
+        interactionSource = press,
+        // La sección en uso va en gris claro y lleno; el foco, en blanco; el resto, apagado: se distinguen a primera vista. Pulsada, en azul claro con letra blanca
+        // (ni el blanco del foco ni el azul de la sección en uso), un momento: así se nota que se ha pulsado.
+        colors = ListItemDefaults.colors(
+            containerColor = if (pressed) AccentLight else Color.Transparent,
+            contentColor = when {
+                pressed -> Color.White
+                open -> MaterialTheme.colorScheme.onSurface
+                else -> Color.White.copy(alpha = 0.55f)
+            },
+            selectedContainerColor = if (pressed) AccentLight else Accent, selectedContentColor = Color.White,
+            focusedContainerColor = if (pressed) AccentLight else Color.White, focusedContentColor = if (pressed) Color.White else SurfaceDark,
+            focusedSelectedContainerColor = if (pressed) AccentLight else Color.White, focusedSelectedContentColor = if (pressed) Color.White else SurfaceDark,
+            pressedContainerColor = AccentLight, pressedContentColor = Color.White,
+            pressedSelectedContainerColor = AccentLight, pressedSelectedContentColor = Color.White
+        ),
+        // El mismo redondeo que el resto de la interfaz (antes, píldora) y tamaños de la propuesta.
+        shape = ListItemDefaults.shape(ShapeMd),
+        leadingContent = { MenuIcon(iconFor(header.id), badge) },
+        supportingContent = cause?.let { line ->
+            { AnimatedVisibility(open) { Text(line, fontSize = Text12, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
+        },
+        headlineContent = {
+            AnimatedVisibility(open, enter = NavigationDrawerItemDefaults.ContentAnimationEnter, exit = NavigationDrawerItemDefaults.ContentAnimationExit) {
+                Text(header.title, fontSize = Text14, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        },
+        modifier = modifier.width(width).height(if (cause == null) 56.dp else 64.dp).pressedScale(pressed)
+    )
 }
