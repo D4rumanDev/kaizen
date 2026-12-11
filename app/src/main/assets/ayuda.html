@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ayuda de Kaizen</title>
+<style>
+  body { background: #121212; color: #e8e8e8; font: 17px/1.5 sans-serif; margin: 0; padding: 24px 6% 48px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  h2 { font-size: 21px; margin: 32px 0 8px; padding-bottom: 4px; border-bottom: 1px solid #333; color: #fff; }
+  p { margin: 6px 0; }
+  ul { margin: 6px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  b { color: #fff; }
+  .nota { color: #a8a8a8; }
+</style>
+</head>
+<body>
+<h1>Ayuda de Kaizen</h1>
+<p class="nota">Arriba y abajo mueven la página. Atrás la cierra.</p>
+
+<h2>Reproductor</h2>
+<ul>
+  <li><b>Calidad:</b> automática se ajusta a la red; máxima pide siempre la más alta.</li>
+  <li><b>Siguiente capítulo automático:</b> avisa con una cuenta atrás de 10 s y pasa al siguiente.</li>
+  <li><b>Frecuencia automática:</b> ajusta la tele a los fotogramas del vídeo (23,976, 25, 50 o 60 Hz).</li>
+  <li><b>Decodificador alternativo:</b> pruébalo si el vídeo da tirones o sale la pantalla en negro.</li>
+  <li><b>Búfer:</b> cuánto vídeo se descarga por adelantado.</li>
+  <li><b>Saltar intro y cierre (AniSkip):</b> salta justo la apertura y el cierre. Si no hay tiempos, usa el salto de respaldo.</li>
+</ul>
+
+<h2>Pantalla</h2>
+<ul>
+  <li><b>Tamaño de la interfaz y de las tarjetas;</b> «Ajustar a la pantalla» las deja igual en teles de otra resolución.</li>
+  <li><b>Panel de datos al enfocar:</b> nota, año y sinopsis al dejar el foco un momento.</li>
+  <li><b>Protector de pantalla:</b> oscurece la imagen cuando no tocas el mando.</li>
+  <li><b>Inicio y menú:</b> la sección que se abre al entrar y el orden de las secciones.</li>
+  <li><b>Contenido sensible:</b> desenfoca las carátulas de los géneros que marques.</li>
+</ul>
+
+<h2>Biblioteca</h2>
+<ul>
+  <li><b>Emparejar con AniList:</b> une las fichas de distintas webs que son el mismo anime.</li>
+  <li><b>Datos de AniList:</b> completa nota, estado, estudio y géneros donde la web no los da.</li>
+  <li><b>Dudas:</b> cuando no está claro, se pregunta. El parecido empieza en 100 y resta lo que no coincide. El título resta 25 como mucho si los nombres comparten dos palabras, y menos cuantas más coinciden.</li>
+  <li><b>Carátula igual:</b> cuenta a favor, nunca en contra.</li>
+  <li><b>Volver a agrupar:</b> rehace las uniones con lo que ya se sabe. <b>Rehacer todas las uniones</b> separa todo y reconstruye el catálogo.</li>
+</ul>
+
+<h2>Fuentes y red</h2>
+<ul>
+  <li><b>Usar el último servidor</b> y <b>servidor preferido:</b> qué servidor de vídeo se prueba primero.</li>
+  <li><b>DNS de relevo:</b> solo actúa si el de tu red no consigue llegar a una web.</li>
+  <li><b>Validación TLS:</b> déjala estricta. La permisiva acepta cualquier certificado hasta que cierres la app.</li>
+  <li><b>Recrear el acceso a las webs protegidas:</b> úsalo si una web deja de abrir.</li>
+  <li><b>Bloqueos:</b> aviso de bloqueos de LaLiga, cambio de dirección de Cloudflare y túnel solo para Kaizen.</li>
+</ul>
+
+<h2>Datos y caché</h2>
+<ul>
+  <li><b>Modo sin conexión:</b> no pide nada a las webs y usa solo lo guardado.</li>
+  <li><b>Cada cuánto se actualiza cada cosa:</b> plazos de fichas, episodios, horario, notas y catálogo.</li>
+  <li><b>Portadas, memoria y estadísticas:</b> cuánto se guarda. Bajar un plazo de estadísticas borra lo anterior.</li>
+</ul>
+
+<h2>Copia de seguridad</h2>
+<ul>
+  <li>Una copia al día con favoritos, historial, estados y ajustes. También puedes crearla a mano.</li>
+  <li><b>Carpeta de red:</b> guarda las copias en un NAS o un PC. Mejor una cuenta solo para esa carpeta.</li>
+  <li><b>Remota (WebDAV):</b> sincroniza varios equipos. Cada uno escribe su propio fichero.</li>
+  <li>Las contraseñas se guardan cifradas en la tele, no salen en las copias ni en el registro y solo van a su servidor.</li>
+  <li>Restaurar ajustes no cambia a dónde se envían las copias.</li>
+  <li><b>Acceso de emergencia:</b> mantén pulsado Atrás en el menú para restablecer sin entrar en Configuración.</li>
+</ul>
+
+<h2>Estadísticas</h2>
+<ul>
+  <li><b>Actividad:</b> lo que ves, por género y estudio.</li>
+  <li><b>Conexiones:</b> porcentaje de intentos que fallan en cada fuente y servidor, y qué día fallan más.</li>
+  <li><b>Calidad:</b> se anota al ver al menos un minuto de un capítulo: resolución, velocidad y cortes.</li>
+</ul>
+
+<h2>Acerca de</h2>
+<ul>
+  <li><b>Repositorio de descargas:</b> de dónde bajan las fuentes, los enlaces y el catálogo. Todo va firmado: sin firma válida no se usa. Puedes poner el tuyo con tu clave pública.</li>
+  <li><b>Actualizaciones:</b> avisa si hay una versión nueva.</li>
+</ul>
+
+<h2>Depuración</h2>
+<ul>
+  <li><b>Registro:</b> lo que anota la app, para buscar fallos. Se puede ver y borrar.</li>
+  <li><b>Control por ADB:</b> permite manejar la app desde un ordenador conectado por depuración. Déjalo apagado si no lo usas.</li>
+</ul>
+
+<h2>Qué sale de tu tele</h2>
+<p>Kaizen no lleva anuncios ni telemetría. Además de las webs de anime y sus servidores de vídeo, habla con estos servicios:</p>
+<ul>
+  <li><b>AniList</b> y <b>Animeoteca:</b> títulos e identificadores de series, para emparejarlas y traducir sinopsis.</li>
+  <li><b>api.aniskip.com:</b> el identificador de MyAnimeList y el número de capítulo, si AniSkip está activado.</li>
+  <li><b>hayahora.futbol:</b> se consulta la lista de bloqueos al abrir Fuentes; no se envían datos tuyos.</li>
+  <li><b>Quad9</b> (u otro DNS de relevo que elijas): el nombre de un servidor, solo cuando tu red no llega a él.</li>
+  <li><b>Cloudflare:</b> todo el tráfico de la app, solo si activas el túnel.</li>
+  <li><b>GitHub:</b> descargas del repositorio y aviso de versiones; ve tu dirección IP.</li>
+  <li><b>YouTube</b> o <b>Dailymotion:</b> al abrir un tráiler.</li>
+</ul>
+</body>
+</html>

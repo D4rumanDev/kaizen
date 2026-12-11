@@ -34,7 +34,7 @@ import kotlin.time.Duration.Companion.milliseconds
 private class Entry(val title: String, @androidx.annotation.DrawableRes val icon: Int, val onClick: () -> Unit)
 
 /**
- * Kaizen: «Configuración» con el diseño de los ajustes de SmartTube: rejilla de nueve categorías y, al pulsar una, panel lateral con sus opciones ([SettingsPanel]) o, en la
+ * Kaizen: «Configuración» con el diseño de los ajustes de SmartTube: rejilla de diez tarjetas y, al pulsar una, panel lateral con sus opciones ([SettingsPanel]) o, en la
  * Biblioteca, una pantalla con pestañas. Al cerrar un panel o una pantalla, el foco vuelve a la tarjeta de la que se salió.
  *
  */
@@ -48,6 +48,7 @@ internal fun SettingsPage() {
     val categories = remember { SettingsCategories(context, { showButtons = true }, { showSections = true }, { showDebugLog = true }, { showSmbPicker = true }).menu() }
     var open by remember { mutableStateOf<SettingsCategory?>(null) }
     var showStats by remember { mutableStateOf(false) }
+    var showHelp by remember { mutableStateOf(false) }
     var library by remember { mutableStateOf<LibraryScreen?>(null) }
     // Abrir una pantalla desde fuera (adb: `node tools/tv.js series`): TVMain deja el pedido y aquí se consume. «Series» abre la Biblioteca en «Por revisar».
     val request by OpenRequest.dialog.collectAsStateWithLifecycle()
@@ -68,6 +69,7 @@ internal fun SettingsPage() {
         categories.data.asEntry { open = it },
         categories.backup.asEntry { open = it },
         Entry(appString(R.string.ui_estadisticas), R.drawable.header_ic_stats) { showStats = true },
+        Entry("Ayuda", R.drawable.settings_ic_help) { showHelp = true },
         categories.about.asEntry { open = it },
         categories.debug.asEntry { open = it }
     )
@@ -76,7 +78,7 @@ internal fun SettingsPage() {
     val requesters = remember { List(entries.size) { FocusRequester() } }
     var lastOpened by remember { mutableIntStateOf(0) }
     var hadOverlay by remember { mutableStateOf(false) }
-    val overlay = open != null || showStats || library != null || showDebugLog || showButtons || showSections || showSmbPicker
+    val overlay = open != null || showStats || library != null || showDebugLog || showButtons || showSections || showSmbPicker || showHelp
     LaunchedEffect(overlay) {
         if (overlay) hadOverlay = true
         else if (hadOverlay) {
@@ -97,6 +99,7 @@ internal fun SettingsPage() {
     if (showSmbPicker) SmbPickerDialog { showSmbPicker = false }
     if (showButtons) PlayerButtonsDialog { showButtons = false }
     if (showSections) MenuSectionsDialog { showSections = false }
+    if (showHelp) HelpDialog { showHelp = false }
     if (showStats) {
         Dialog(onDismissRequest = { showStats = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Box(Modifier.fillMaxSize().background(Background).padding(top = 24.dp)) { StatsPage() }
