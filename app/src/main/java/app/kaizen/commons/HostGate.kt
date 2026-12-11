@@ -248,7 +248,7 @@ object HostGate {
     /** Anota un intento de conexión con una fuente en las estadísticas del día. Los servidores de vídeo ([serverKey]) los anota quien los extrae. */
     private fun noteAttempt(name: String, ok: Boolean, failure: IOException? = null) {
         if (name.startsWith(SERVER_PREFIX)) return
-        sourceOf(name)?.let { app.kaizen.domain.ConnectionStats.record(app.kaizen.domain.ConnectionStats.Kind.SOURCE, it, ok, AppErrors.connectionCause(failure)) }
+        sourceOf(name)?.let { app.kaizen.domain.ConnectionStats.record(app.kaizen.domain.ConnectionStats.Kind.SOURCE, it, ok, AppErrors.connectionCause(failure, name)) }
     }
 
     /** OkHttp termina con `IOException("Canceled")` la petición que la propia app corta (al salir, al cambiar de pantalla): no es un fallo de la web. */

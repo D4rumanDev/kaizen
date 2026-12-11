@@ -1,5 +1,6 @@
 package app.kaizen.tv.servers
 
+import app.kaizen.commons.AppErrors
 import app.kaizen.domain.ConnectionStats
 import app.kaizen.domain.Cause
 import app.kaizen.videoservers.Server
@@ -29,7 +30,8 @@ internal class ServerAttempts(private val sourceOf: (Server) -> String) {
     fun droppedByCheck(server: Server) {
         if (server.attempted) return
         timedOut += server
-        record(server, false, Cause.TIMEOUT)
+        // Un corte por tiempo también puede ser un bloqueo de LaLiga: se mira antes de cargárselo al servidor.
+        record(server, false, AppErrors.connectionCause(java.net.SocketTimeoutException(), server.webHost(server.baseLink)) ?: Cause.TIMEOUT)
     }
 
     /** Un intento nuevo debe anotarse: la marca de un corte anterior ya no vale. */

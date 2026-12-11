@@ -48,9 +48,9 @@ fun ConnectionStats.causes(errors: List<ErrorRow>, kind: Kind): List<Pair<Cause,
     errors.filter { it.kind == kind }.groupBy { it.cause }.map { (cause, rows) -> cause to rows.sumOf { it.count } }
         .sortedWith(compareByDescending<Pair<Cause, Int>> { it.second }.thenBy { it.first.ordinal })
 
-/** La causa más frecuente de los fallos de [name] ([kind]); null si no hay ninguno con causa. */
+/** La causa más frecuente de los fallos de [name] ([kind]) que cuentan como suyos (sin [OUTSIDE_CAUSES]); null si no hay ninguno con causa. */
 fun ConnectionStats.mainCause(errors: List<ErrorRow>, kind: Kind, name: String): Cause? =
-    errors.filter { it.kind == kind && it.name == name }.groupBy { it.cause }.mapValues { (_, rows) -> rows.sumOf { it.count } }
+    errors.filter { it.kind == kind && it.name == name && it.cause !in OUTSIDE_CAUSES }.groupBy { it.cause }.mapValues { (_, rows) -> rows.sumOf { it.count } }
         .maxWithOrNull(compareBy<Map.Entry<Cause, Int>> { it.value }.thenByDescending { it.key.ordinal })?.key
 
 /** El tiempo de respuesta de cada nombre de [kind]: la media y el más lento, del más rápido al más lento por la media; solo los que tienen al menos [ConnectionStats.MIN_SAMPLE] intentos. */

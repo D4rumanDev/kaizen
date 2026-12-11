@@ -1,5 +1,7 @@
 package app.kaizen.tv.ui.stats
 
+import app.kaizen.domain.Cause
+import app.kaizen.domain.OUTSIDE_CAUSES
 import app.kaizen.domain.causes
 import app.kaizen.domain.mainCause
 import app.kaizen.domain.perDay
@@ -74,13 +76,14 @@ private fun androidx.compose.foundation.lazy.LazyListScope.connectionSection(rep
     }
     item {
         Block("$title · tipos de error") {
-            val causes = ConnectionStats.causes(report.errors, kind)
-            val total = causes.sumOf { it.second }
-            if (causes.isEmpty()) {
+            val (outside, own) = ConnectionStats.causes(report.errors, kind).partition { it.first in OUTSIDE_CAUSES }
+            if (own.isEmpty()) {
                 Note("Aún no hay fallos con su tipo registrado: saldrán aquí en cuanto haya alguno.")
             }
-            causes.forEach { (cause, count) ->
-                Bar("${cause.tag} ${cause.label}", count / total.toFloat(), "$count · ${(count * 100f / total).roundToInt()} %", FailureRed, valueWidth = 110.dp, labelWidth = 250.dp)
+            CauseBars(own, FailureRed)
+            if (outside.isNotEmpty()) {
+                Note("De tu red, tu operador o sin comprobar (no cuentan como fallo):")
+                CauseBars(outside, White70)
             }
         }
     }
@@ -105,6 +108,15 @@ private fun androidx.compose.foundation.lazy.LazyListScope.connectionSection(rep
                 ConnectionStats.mainCause(report.errors, kind, total.name)?.let { Text("Causa más frecuente: ${it.label}", color = White70, fontSize = Text13, modifier = Modifier.padding(start = 202.dp)) }
             }
         }
+    }
+}
+
+/** Una barra por causa, con su parte sobre el total de [causes]. */
+@Composable
+private fun CauseBars(causes: List<Pair<Cause, Int>>, color: Color) {
+    val total = causes.sumOf { it.second }
+    causes.forEach { (cause, count) ->
+        Bar("${cause.tag} ${cause.label}", count / total.toFloat(), "$count · ${(count * 100f / total).roundToInt()} %", color, valueWidth = 110.dp, labelWidth = 250.dp)
     }
 }
 

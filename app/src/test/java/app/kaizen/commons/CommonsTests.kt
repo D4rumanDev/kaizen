@@ -372,6 +372,16 @@ class FallbackDnsTest {
     }
 
     @Test
+    fun `solo un si o un no existe cuentan como respuesta del DNS de relevo`() {
+        assertTrue("con registros", FallbackDns.isAnswer(reply("a.example.com", 7, 1 to ipBytes(104, 26, 2, 1)), 7))
+        assertTrue("el nombre no existe", FallbackDns.isAnswer(reply("a.example.com", 7, flags = 0x8183), 7))
+        assertTrue("fallo del servidor DNS", !FallbackDns.isAnswer(reply("a.example.com", 7, flags = 0x8182), 7))
+        assertTrue("consulta rechazada", !FallbackDns.isAnswer(reply("a.example.com", 7, flags = 0x8185), 7))
+        assertTrue("otra consulta", !FallbackDns.isAnswer(reply("a.example.com", 8, flags = 0x8183), 7))
+        assertTrue("roto", !FallbackDns.isAnswer("no es dns".toByteArray(), 7))
+    }
+
+    @Test
     fun `diagnose distingue el DNS de la red de un nombre que no existe`() {
         val host = "ugc-cdn.cloudwindow-route.com"
         assertEquals(FallbackDns.Diagnosis.NETWORK_RESOLVES, FallbackDns.diagnose("animeav1.com"))
@@ -384,6 +394,9 @@ class FallbackDnsTest {
         FallbackDns.resolver = { emptyList() }
         assertEquals(FallbackDns.Diagnosis.UNRESOLVED, FallbackDns.diagnose(host))
         assertEquals(FallbackDns.Diagnosis.UNRESOLVED, FallbackDns.diagnose("tele"))
+        FallbackDns.reset()
+        FallbackDns.resolver = { null }
+        assertEquals(FallbackDns.Diagnosis.RELAY_SILENT, FallbackDns.diagnose(host))
     }
 
     @Test

@@ -70,6 +70,8 @@ object AppErrors {
         // Una red que no da salida (el móvil de repetidor sin datos) es de la red, y se distingue de «sin ninguna red».
         if (NetworkState.mode.value == NetworkState.Mode.NO_INTERNET && (connection == Cause.DNS || connection == Cause.CONNECTION || connection == Cause.TIMEOUT)) return Cause.NO_INTERNET
         if (!online && (connection == Cause.DNS || connection == Cause.CONNECTION || connection == Cause.TIMEOUT)) return Cause.NO_NETWORK
+        // Un filtro de DNS que contesta con una dirección vacía (0.0.0.0, una de casa) en lugar de «no existe».
+        if ((connection == Cause.CONNECTION || connection == Cause.TIMEOUT) && isSinkholed(e)) return Cause.DNS_FILTERED
         // Una conexión que falla por una IP que el operador bloquea (la lista de LaLiga) es del operador: no se carga a la fuente ni al servidor.
         if ((connection == Cause.CONNECTION || connection == Cause.TIMEOUT) && isLaLigaBlock(e)) return Cause.LALIGA
         if (connection != Cause.OTHER) return connection
@@ -92,8 +94,20 @@ object AppErrors {
 
     /** Si [e] es un fallo de conexión a una IP de la lista de LaLiga en caché (sin lista no se sabe y no se afirma). */
     internal fun isLaLigaBlock(e: Throwable?): Boolean {
-        val ip = generateSequence(e) { it.cause }.take(8).mapNotNull { it.message }.firstNotNullOfOrNull { BlockDiagnosis.parse(it)?.second } ?: return false
+        val ip = failedTarget(e)?.second ?: return false
         return BlockDetour.blocked()?.contains(ip) == true
+    }
+
+    /** El nombre y la IP a la que no se conectó, si el error los dice. */
+    private fun failedTarget(e: Throwable?): Pair<String, String>? =
+        generateSequence(e) { it.cause }.take(8).mapNotNull { it.message }.firstNotNullOfOrNull { BlockDiagnosis.parse(it) }
+
+    /** Un nombre de internet que acabó en una dirección que no es de internet; el propio equipo pedido como tal («localhost», una IP escrita) no cuenta. */
+    private fun isSinkholed(e: Throwable): Boolean {
+        val (host, ip) = failedTarget(e) ?: return false
+        if (host == ip || !host.contains('.')) return false
+        // [ip] es una dirección escrita: no consulta ningún DNS.
+        return runCatching { FallbackDns.isSinkhole(java.net.InetAddress.getByName(ip)) }.getOrDefault(false)
     }
 
     /** [cause] como lo cuentan las estadísticas: un fallo de conexión o de tiempo por una IP bloqueada es [Cause.LALIGA]. */
@@ -102,9 +116,42 @@ object AppErrors {
 
     /**
      * La causa de un fallo de **conexión** para las estadísticas de fuentes y servidores: lo mismo que [classify] (con red caída, [Cause.NO_NETWORK],
-     * que las estadísticas no cuentan). null si no hay excepción; una cancelación es [Cause.OTHER], como siempre.
+     * que las estadísticas no cuentan). null si no hay excepción; una cancelación es [Cause.OTHER], como siempre. Además pregunta a la red lo que el error no dice
+     * (llamar desde un hilo de fondo): si un nombre sin resolver lo filtra tu DNS, y si las IP de [host], el servidor que se pedía, son de las bloqueadas por LaLiga.
      */
-    fun connectionCause(e: Throwable?): Cause? = e?.let { classify(it, Area.SOURCE) ?: Cause.OTHER }
+    fun connectionCause(e: Throwable?, host: String? = null): Cause? = e?.let { failure ->
+        val cause = classify(failure, Area.SOURCE) ?: Cause.OTHER
+        when {
+            cause == Cause.DNS -> dnsCause(unresolvedHost(failure) ?: host)
+            cause in BLOCKABLE && host != null && failedTarget(failure) == null && isBlockedHost(host) -> Cause.LALIGA
+            else -> cause
+        }
+    }
+
+    /** Cómo se ve un bloqueo por IP cuando el error no dice la IP: sin respuesta, cortada o con un certificado que no es. */
+    private val BLOCKABLE = setOf(Cause.TIMEOUT, Cause.CONNECTION, Cause.TLS)
+
+    private val UNRESOLVED_HOST = Regex("""host "([^"]+)"""")
+
+    /** El nombre que no se pudo resolver («Unable to resolve host "x.com": …»); null si el error no lo dice. */
+    internal fun unresolvedHost(e: Throwable): String? =
+        generateSequence(e) { it.cause }.take(8).mapNotNull { it.message }.firstNotNullOfOrNull { UNRESOLVED_HOST.find(it)?.groupValues?.get(1) }
+
+    /** De quién es un nombre que no se resolvió: del filtro de la red, del propio servidor ([Cause.DNS]) o de nadie que se pueda saber. */
+    private fun dnsCause(host: String?): Cause = when (host?.let(FallbackDns::diagnose)) {
+        FallbackDns.Diagnosis.NETWORK_DNS_FAILS -> Cause.DNS_FILTERED
+        FallbackDns.Diagnosis.RELAY_SILENT -> Cause.DNS_UNKNOWN
+        else -> Cause.DNS
+    }
+
+    /** Si todas las IPv4 de [host] están en la lista de LaLiga y la app no lo está desviando por otras. Sin lista no se pregunta nada. */
+    private fun isBlockedHost(host: String): Boolean {
+        val blocked = BlockDetour.blocked() ?: return false
+        // Ya iba por otro camino (IP alternativa o DNS de relevo). Las fuentes llegan sin «www.» y el camino se apunta con el nombre pedido.
+        if (FallbackDns.isPreferred(host) || FallbackDns.isPreferred("www.$host")) return false
+        val addresses = runCatching { FallbackDns.system.lookup(host) }.getOrDefault(emptyList()).filterIsInstance<java.net.Inet4Address>()
+        return addresses.isNotEmpty() && addresses.all { it.hostAddress in blocked }
+    }
 
     // ------------------------------------------------------------------------------------------------ Anotar
 

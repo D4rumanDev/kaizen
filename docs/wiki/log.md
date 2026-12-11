@@ -14,6 +14,14 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 
 ---
 
+## 2026-12-11: estadísticas, bloqueos de LaLiga y de DNS
+
+- Un fallo DNS contaba contra el servidor o la fuente, y LaLiga solo se reconocía si el error traía la IP (`failed to connect to host/IP`).
+- Ahora no suman: E29 «Bloqueado por tu DNS» (la red no resuelve y Quad9 sí, o dirección vacía) y E23 también mirando las IP del host (cortes por tiempo, conexión cortada y TLS). La pantalla los pone aparte. Lo ya anotado no se corrige.
+- Si el DNS de relevo no contesta (o contesta con error), E30 «Nombre sin comprobar»: tampoco suma. Solo un NXDOMAIN confirmado por los dos cuenta contra el servidor.
+- 1573 pruebas sin fallos (8 omitidas) y `assembleTv` correcto. Sin ver todavía el apartado en la TV.
+- Borrados por el usuario: `tmp_calidad`, restos de `.worktrees`, ramas `respaldo/*`, `refs/original` y la rama `mai` de GitHub (comprobado).
+
 ## 2026-12-11: carátula en las dudas, ayuda, seguridad y limpieza
 
 - **Título en las dudas:** la resta ya no es plana: 25 por la parte del nombre largo que no coincide.

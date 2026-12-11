@@ -11,7 +11,7 @@ enum class Origin(val label: String) {
  * «Estadísticas» y en el panel de depuración), qué significa, de quién suele ser ([origin]) y cómo se arregla ([fix]). Se guarda por [code]: no cambiarlo.
  */
 enum class Cause(val number: Int, val code: String, val label: String, val meaning: String, val origin: Origin, val fix: String) {
-    DNS(1, "dns", "Nombre sin resolver", "El DNS de tu red no encuentra ese servidor: lo filtra (p. ej. AdGuard) o el dominio ya no existe. Quad9 sirve para distinguirlo.", Origin.NETWORK,
+    DNS(1, "dns", "Nombre sin resolver", "No se puede resolver el nombre del servidor: puede que el dominio ya no exista. Si lo filtra tu DNS, en las estadísticas sale como E29.", Origin.NETWORK,
         "Probar con otro servidor del capítulo; si todos fallan, revisar el DNS de la red."),
     TIMEOUT(2, "timeout", "Sin respuesta a tiempo", "El servidor tardó demasiado o la comprobación se cortó por tiempo: está saturado o lento.", Origin.SERVER,
         "Reintentar en unos minutos o elegir otro servidor."),
@@ -67,6 +67,10 @@ enum class Cause(val number: Int, val code: String, val label: String, val meani
         "Esperar a que acabe la pausa del bypass o lanzarlo a mano desde «Fuentes › Bypass Cloudflare»."),
     HOME_CHANNEL(28, "canal-inicio", "Miniatura del canal de inicio no disponible", "El launcher descarga por su cuenta las imágenes del canal «Capítulos recientes» de la pantalla de inicio y, sin red o sin la imagen guardada, pinta un «!».", Origin.DEVICE,
         "Con conexión se rellenan solas al renovar los recientes; las ya guardadas se sirven sin red."),
+    DNS_FILTERED(29, "dns-filtrado", "Bloqueado por tu DNS", "El DNS de tu red (AdGuard, Pi-hole o el del operador) no resuelve ese nombre, o lo manda a una dirección vacía, y otro DNS sí lo conoce.", Origin.NETWORK,
+        "Permitir el dominio en tu filtro DNS. No es un fallo del servidor y no suma a sus fallos."),
+    DNS_UNKNOWN(30, "dns-sin-comprobar", "Nombre sin comprobar", "Tu DNS no resuelve el nombre y el DNS de relevo no contestó: no se sabe si lo filtra tu red o si el dominio ya no existe.", Origin.UNKNOWN,
+        "Revisar que la red deje salir al DNS de relevo (puerto 853). No suma a los fallos del servidor."),
     OTHER(99, "otro", "Otro", "Un error que no encaja en los anteriores.", Origin.UNKNOWN,
         "Mirar el detalle técnico y el registro de depuración.");
 
@@ -77,5 +81,8 @@ enum class Cause(val number: Int, val code: String, val label: String, val meani
 /** Las causas que pueden salir de un intento de conexión con una fuente o un servidor (lo que cuentan las pestañas de Conexión); el resto son del reproductor y de la app. */
 val CONNECTION_CAUSES: List<Cause> = listOf(
     Cause.DNS, Cause.TIMEOUT, Cause.CONNECTION, Cause.TLS, Cause.BLOCKED, Cause.NOT_FOUND, Cause.REJECTED,
-    Cause.SERVER_ERROR, Cause.EXTRACTOR, Cause.NO_VIDEO, Cause.LALIGA, Cause.OTHER
+    Cause.SERVER_ERROR, Cause.EXTRACTOR, Cause.NO_VIDEO, Cause.LALIGA, Cause.DNS_FILTERED, Cause.DNS_UNKNOWN, Cause.OTHER
 )
+
+/** Fallos de la red o el operador, o que no se sabe de quién son: se anotan como incidencia, pero no suman al porcentaje de fallos del servidor ni de la fuente. */
+val OUTSIDE_CAUSES: Set<Cause> = setOf(Cause.LALIGA, Cause.DNS_FILTERED, Cause.DNS_UNKNOWN)

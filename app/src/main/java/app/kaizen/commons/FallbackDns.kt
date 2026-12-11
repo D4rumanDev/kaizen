@@ -51,10 +51,10 @@ object FallbackDns : Dns {
     private const val CLASS_IN = 1
 
     private val preferred = ConcurrentHashMap<String, Long>()
-    private val answers = ConcurrentHashMap<String, Pair<Long, List<InetAddress>>>()
+    private val answers = ConcurrentHashMap<String, Pair<Long, List<InetAddress>?>>()
 
-    /** Para las pruebas: quien resuelve por Quad9 (nombre → IP), el DNS de la red y el reloj. */
-    @Volatile internal var resolver: (String) -> List<InetAddress> = ::queryQuad9
+    /** Para las pruebas: quien resuelve por Quad9 (nombre → IP; vacía si dice que no hay, null si no contesta), el DNS de la red y el reloj. */
+    @Volatile internal var resolver: (String) -> List<InetAddress>? = ::queryQuad9
     @Volatile internal var system: Dns = Dns.SYSTEM
     @Volatile internal var clock: () -> Long = System::currentTimeMillis
 
@@ -90,8 +90,11 @@ object FallbackDns : Dns {
         /** La red no lo resuelve y Quad9 sí: lo filtra o falla el DNS configurado (p. ej. AdGuard), no el servidor del vídeo. */
         NETWORK_DNS_FAILS,
 
-        /** Ni la red ni Quad9 lo resuelven (o Quad9 no contesta): el nombre no existe o ya no está. */
-        UNRESOLVED
+        /** Ni la red ni Quad9 lo resuelven: el nombre no existe o ya no está. */
+        UNRESOLVED,
+
+        /** La red no lo resuelve y Quad9 no contesta (puerto cerrado, sin respuesta o con error): no se puede saber. */
+        RELAY_SILENT
     }
 
     /**
@@ -101,7 +104,8 @@ object FallbackDns : Dns {
     fun diagnose(host: String): Diagnosis {
         if (runCatching { system.lookup(host) }.getOrDefault(emptyList()).isNotEmpty()) return Diagnosis.NETWORK_RESOLVES
         if (!eligible(host)) return Diagnosis.UNRESOLVED
-        return if (answerFor(host).isNotEmpty()) Diagnosis.NETWORK_DNS_FAILS else Diagnosis.UNRESOLVED
+        val answer = relayAnswer(host) ?: return Diagnosis.RELAY_SILENT
+        return if (answer.isNotEmpty()) Diagnosis.NETWORK_DNS_FAILS else Diagnosis.UNRESOLVED
     }
 
     /** [host] ya va por un camino de relevo: IP alternativa de Cloudflare o resuelto por Quad9. */
@@ -191,17 +195,21 @@ object FallbackDns : Dns {
     /** Un candado por nombre: dos hilos que preguntan lo mismo a la vez no abren dos conexiones TLS (hasta 14 s cada una); el segundo espera y lee la respuesta del primero. */
     private val inFlight = ConcurrentHashMap<String, Any>()
 
-    private fun cachedAnswer(host: String): List<InetAddress>? = answers[host]?.let { (at, found) ->
-        found.takeIf { clock() - at < (if (found.isEmpty()) NO_ANSWER.inWholeMilliseconds else ANSWER.inWholeMilliseconds) }
+    /** Lo guardado de [host] si aún vale: la respuesta (null dentro si Quad9 no contestó). Lo vacío y el silencio se vuelven a preguntar antes. */
+    private fun cachedAnswer(host: String): Pair<Long, List<InetAddress>?>? = answers[host]?.takeIf { (at, found) ->
+        clock() - at < (if (found.isNullOrEmpty()) NO_ANSWER.inWholeMilliseconds else ANSWER.inWholeMilliseconds)
     }
 
-    private fun answerFor(host: String): List<InetAddress> {
-        cachedAnswer(host)?.let { return it }
+    private fun answerFor(host: String): List<InetAddress> = relayAnswer(host).orEmpty()
+
+    /** Lo que dice Quad9 de [host]: sus IP, una lista vacía si no tiene o null si no contesta. */
+    private fun relayAnswer(host: String): List<InetAddress>? {
+        cachedAnswer(host)?.let { return it.second }
         val lock = inFlight.computeIfAbsent(host) { Any() }
         try {
             synchronized(lock) {
-                cachedAnswer(host)?.let { return it }
-                val found = runCatching { resolver(host) }.getOrDefault(emptyList())
+                cachedAnswer(host)?.let { return it.second }
+                val found = runCatching { resolver(host) }.getOrNull()
                 if (answers.size >= MAX_NAMES) { val now = clock(); answers.entries.removeAll { now - it.value.first >= ANSWER.inWholeMilliseconds }; preferred.entries.removeAll { now >= it.value } }
                 if (answers.size >= MAX_NAMES) answers.clear()
                 if (preferred.size >= MAX_NAMES) preferred.clear()
@@ -214,14 +222,14 @@ object FallbackDns : Dns {
     }
 
     /** Consulta el registro A de [host] a Quad9 por TLS (la 9.9.9.9 y, si no contesta, la 149.112.112.112). */
-    private fun queryQuad9(host: String): List<InetAddress> {
+    private fun queryQuad9(host: String): List<InetAddress>? {
         val id = (System.nanoTime() and 0xFFFF).toInt()
         val query = buildQuery(host, id) ?: return emptyList()
         for (server in DOT_SERVERS) {
             val reply = runCatching { exchange(InetAddress.getByAddress(DOT_NAME, server), query) }.getOrNull() ?: continue
-            return parseAnswer(host, reply, id)
+            return if (isAnswer(reply, id)) parseAnswer(host, reply, id) else null
         }
-        return emptyList()
+        return null
     }
 
     /** Un mensaje DNS por una conexión TLS nueva (RFC 7858: cada mensaje lleva delante su longitud en dos bytes). */
@@ -262,6 +270,14 @@ object FallbackDns : Dns {
         }
         return out.toByteArray()
     }
+
+    /** Si [message] contesta a la consulta [id]: con éxito (0) o diciendo que el nombre no existe (3, NXDOMAIN). Un error del DNS o un mensaje roto no es respuesta. */
+    internal fun isAnswer(message: ByteArray, id: Int): Boolean = runCatching {
+        val data = DataInputStream(message.inputStream())
+        val same = data.readUnsignedShort() == id
+        val flags = data.readUnsignedShort()
+        same && flags and 0x8000 != 0 && (flags and 0x000F == 0 || flags and 0x000F == 3)
+    }.getOrDefault(false)
 
     /**
      * Las IP públicas de los registros A de una respuesta DNS binaria a la consulta [id]; lo que no sea una IPv4 pública (o una

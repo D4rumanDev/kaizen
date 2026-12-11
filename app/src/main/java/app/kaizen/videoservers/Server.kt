@@ -35,19 +35,22 @@ abstract class Server(val context: Context, val baseLink: String, open val name:
         if (server == null) {
             networkFailure = null
             verifyFailure = null
+            failedUrl = null
             attempted = false
             val startedAt = System.nanoTime()
             // El registro dice qué servidor falló (antes solo salía la excepción, sin saber de quién era).
-            val extracted = runCatchingCoop { extract() }.onFailure { logError(RuntimeException("Extractor de $name (${runCatching { java.net.URI(baseLink).host }.getOrNull() ?: "?"}): ${it::class.java.simpleName}: ${it.message?.replace(URL_IN_TEXT, "<url>")}", it), app.kaizen.commons.AppErrors.Area.SOURCE, name) }
+            val extracted = runCatchingCoop { extract() }.onFailure { logError(RuntimeException("Extractor de $name (${webHost(baseLink) ?: "?"}): ${it::class.java.simpleName}: ${it.message?.replace(URL_IN_TEXT, "<url>")}", it), app.kaizen.commons.AppErrors.Area.SOURCE, name) }
             val failure = extracted.exceptionOrNull()
             // Un nombre que la red no resuelve (al sacar la página del servidor, no solo al comprobar el enlace) no es un fallo del servidor: o ya
             // no existe o lo filtra el DNS (AdGuard). Se comprueba con Quad9 y se avisa; no cuenta para su pausa.
-            if (failure is java.net.UnknownHostException) hostOf(failure)?.let(::warnIfNetworkDnsFails)
+            if (failure is java.net.UnknownHostException) app.kaizen.commons.AppErrors.unresolvedHost(failure)?.let(::warnIfNetworkDnsFails)
             server = verify(extracted.getOrNull())
             attempted = true
             reportHealth(failure.takeUnless { it is java.net.UnknownHostException } as? java.io.IOException)
             // Una vez por extracción real (una repetición que devuelve el resultado ya guardado no es otro intento). Si falló, con su causa.
-            val cause = if (server != null) null else app.kaizen.commons.AppErrors.connectionCause(failure ?: networkFailure ?: verifyFailure) ?: Cause.NO_VIDEO
+            // El servidor al que se pedía cuando falló: el de la extracción o el del enlace que no pasó la comprobación.
+            val askedHost = webHost(failedUrl.takeIf { failure == null } ?: baseLink)
+            val cause = if (server != null) null else app.kaizen.commons.AppErrors.connectionCause(failure ?: networkFailure ?: verifyFailure, askedHost) ?: Cause.NO_VIDEO
             onAttempt?.invoke(server != null, cause, (System.nanoTime() - startedAt) / 1_000_000)
         }
         return server
@@ -58,6 +61,9 @@ abstract class Server(val context: Context, val baseLink: String, open val name:
 
     /** El último fallo al comprobar los enlaces de la extracción en curso (también los de nombre sin resolver), para decir la causa. */
     private var verifyFailure: Exception? = null
+
+    /** El enlace cuya comprobación falló en último lugar. */
+    private var failedUrl: String? = null
 
     /** La última extracción llegó a terminar (si se cortó por tiempo desde fuera, no: quien la cortó lo anota). */
     @Volatile var attempted = false
@@ -115,7 +121,8 @@ abstract class Server(val context: Context, val baseLink: String, open val name:
                 // Un nombre que no se resuelve no es un fallo del servidor de vídeo: o el enlace está muerto (ni la red ni Quad9 lo resuelven) o lo
                 // filtra el DNS de la red (AdGuard); en ese caso se avisa al usuario de qué dominio permitir.
                 verifyFailure = e
-                if (e is java.net.UnknownHostException) option.url?.let { runCatching { java.net.URI(it).host }.getOrNull() }?.let(::warnIfNetworkDnsFails)
+                failedUrl = option.url
+                if (e is java.net.UnknownHostException) option.url?.let(::webHost)?.let(::warnIfNetworkDnsFails)
                 else if (e is java.io.IOException) networkFailure = e
                 videoServer.options.remove(option)
             }
@@ -134,15 +141,15 @@ abstract class Server(val context: Context, val baseLink: String, open val name:
         KaizenToast.toastLong("Tu DNS no resuelve $domain (el servidor $name está bien). Permítelo en AdGuard: @@||$domain^")
     }
 
-    /** El nombre que no se pudo resolver, del mensaje de la excepción («Unable to resolve host "x.com": …»). */
-    private fun hostOf(e: java.net.UnknownHostException): String? = Regex("""host "([^"]+)"""").find(e.message.orEmpty())?.groupValues?.get(1)
-
     /** El dominio que se permitiría en el filtro: los dos últimos nombres, o tres con un sufijo compuesto como co.uk o com.br. */
     private fun registrableDomain(host: String): String {
         val labels = host.split('.')
         val compound = labels.size >= 3 && labels.last().length == 2 && labels[labels.size - 2].length <= 3
         return labels.takeLast(if (compound) 3 else 2).joinToString(".")
     }
+
+    /** El servidor de [url]; null si no es una dirección que se entienda. */
+    internal fun webHost(url: String): String? = runCatching { java.net.URI(url).host }.getOrNull()
 
     override fun compareTo(other: Server): Int {
         return name.compareTo(other.name)
