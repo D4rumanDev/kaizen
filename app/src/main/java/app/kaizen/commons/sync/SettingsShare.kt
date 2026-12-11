@@ -74,7 +74,7 @@ object SettingsShare {
         var chosen = pick(remotes, floor(changedAt, KaizenSettings.settingsSeenAt), digest(current), now)
         if (chosen != null) {
             // Sin copia previa no se aplica nada: es la garantía de poder volver atrás.
-            val saved = runCatchingCoop { SettingsBackup.export() }.onFailure { DebugLog.error("Datos", "Ajustes: no se pudo guardar la copia previa; no se aplican los del equipo ${chosen?.device}: ${it.message}") }.isSuccess
+            val saved = runCatchingCoop { SettingsBackup.export() }.onFailure { DebugLog.error("Datos", "Ajustes: no se pudo guardar la copia previa; no se aplican los del equipo ${chosen.device}: ${it.message}") }.isSuccess
             if (!saved) chosen = null
         }
         if (chosen != null) {

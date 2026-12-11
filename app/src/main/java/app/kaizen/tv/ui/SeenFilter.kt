@@ -106,7 +106,7 @@ private object StaleCardCheck {
                 if (!isStaleCard(state, ready, app.kaizen.domain.Library.chapterSeen(source, slug, number))) return@runCatching
                 val id = app.kaizen.source.seriesIdOf(source, slug)
                 val mine = app.kaizen.domain.Library.historyNow().filter { it.slug == slug }.joinToString { "cap=${it.number} eid=${it.eid} serie=${it.seriesId}" }
-                app.kaizen.commons.DebugLog.info("Diagnóstico", "Tarjeta desfasada: $source/$slug cap=$number sin marca, pero la base lo tiene visto. Id de serie en memoria=$id; el conjunto de vistos lo contiene=${seenSet?.contains(id to number)}; versión del libro=${app.kaizen.source.SeriesLedger.version.value}; registros de la ficha: $mine")
+                app.kaizen.commons.DebugLog.info("Diagnóstico", "Tarjeta desfasada: $source/$slug cap=$number sin marca, pero la base lo tiene visto. Id de serie en memoria=$id; el conjunto de vistos lo contiene=${seenSet.contains(id to number)}; versión del libro=${app.kaizen.source.SeriesLedger.version.value}; registros de la ficha: $mine")
             }
         }
     }

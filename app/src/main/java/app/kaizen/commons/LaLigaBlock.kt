@@ -101,7 +101,7 @@ object LaLigaBlock {
             val client = okhttp3.OkHttpClient.Builder().callTimeout(8.seconds).build()
             client.newCall(Request.Builder().url(URL).build()).execute().use { response ->
                 if (!response.isSuccessful) return@use null
-                response.body?.source()?.let { source -> source.request(MAX_BYTES); source.buffer.readUtf8() }?.let(::parse)
+                response.body.source().let { source -> source.request(MAX_BYTES); source.buffer.readUtf8() }.let(::parse)
             }
         }.getOrNull()?.also { val now = System.currentTimeMillis(); cached = now to it; save(now, it) }
     }

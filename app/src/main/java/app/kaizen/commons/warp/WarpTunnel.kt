@@ -145,7 +145,7 @@ object WarpTunnel {
         runCatching {
             strictClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@use null.also { DebugLog.info("WARP", "El registro respondió HTTP ${response.code}") }
-                WarpAccount.parse(pair.privateKey.toBase64(), pair.publicKey.toBase64(), response.body?.string().orEmpty())
+                WarpAccount.parse(pair.privateKey.toBase64(), pair.publicKey.toBase64(), response.body.string().orEmpty())
             }
         }.getOrNull()?.let { fresh ->
             if (save(fresh)) fresh else { keystoreFailedAt = System.currentTimeMillis(); DebugLog.info("WARP", "El Keystore no puede cifrar la clave: no se guarda la cuenta y se espera antes de registrar otra"); null }

@@ -291,7 +291,7 @@ internal fun MediaCard(
             // Con el foco quieto, los datos de AniList sobre la portada (solo si la serie está enlazada; ver [FocusInfoPanel]).
             val info = anilist?.info
             if (LocalCardFocused.current && info != null && KaizenSettings.focusPanel) {
-                FocusInfoPanel(info, anilist?.score, Modifier.fillMaxSize(), synopsisLines = if (width < NarrowCardWidth) 3 else 6, status = status)
+                FocusInfoPanel(info, anilist.score, Modifier.fillMaxSize(), synopsisLines = if (width < NarrowCardWidth) 3 else 6, status = status)
             }
         }
         if (progress != null) CardProgressBar(progress)
