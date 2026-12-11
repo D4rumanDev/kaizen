@@ -16,9 +16,9 @@ class FireServer(context: Context, baseLink: String) : Server(context, baseLink,
         val mediaFunc = jsoupCookies(frame).getGated().select("script").last()?.outerHtml()
             ?: error("FireServer: la página no trae ningún script (¿cambió o devolvió una verificación?)")
         val mediaLink = PatternUtil.extractMediaLink(mediaFunc)
-        val download = HostGate.call(mediaLink) { SourceHttp.execute(mediaLink).parse() }.select("a[href~=http://download.*]").first()?.attr("href")
+        val download = HostGate.call(mediaLink) { SourceHttp.execute(mediaLink).parse() }.select("a[href~=^https?://download]").first()?.attr("href")
             ?: error("FireServer: sin enlace de descarga en la página de Mediafire (¿cambió?)")
-        return VideoServer(FIRE, Option(name, null, download))
+        return VideoServer(FIRE, Option(name, null, PatternUtil.secure(download)))
 
     }
 }

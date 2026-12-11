@@ -78,12 +78,8 @@ object AdbSettings {
             AdbSetting("agente", AdbSetting.Kind.CHOICE, app.kaizen.commons.UserAgent.MODES, { app.kaizen.commons.UserAgent.mode }, { KaizenSettings.userAgentMode = it }),
             floats("paciencia", KaizenSettings.PATIENCE_OPTIONS, KaizenSettings::patience),
             ints("graficas_dias", KaizenSettings.CHART_DAYS_OPTIONS, KaizenSettings::chartDays),
-            // Repositorio de descargas: la URL y la clave son de confianza (solo por ADB o desde el menú; nunca al restaurar una copia). Vacío = el del proyecto.
+            // Repositorio de descargas: solo se enciende o se apaga. La URL y la clave deciden en quién se confía y solo se cambian desde el menú.
             bool("repo_descargas", KaizenSettings::repoDownloads),
-            AdbSetting("repo_url", AdbSetting.Kind.TEXT, emptyList(), { KaizenSettings.repoUrl.orEmpty() }, { KaizenSettings.repoUrl = it.ifBlank { null } },
-                validate = { v -> if (v.isBlank() || app.kaizen.source.spec.RepoConfig.normalizeUrl(v) != null) null else "URL no válida (https, sin usuario ni ? ni #)" }),
-            AdbSetting("repo_clave", AdbSetting.Kind.TEXT, emptyList(), { KaizenSettings.repoKey.orEmpty() }, { KaizenSettings.repoKey = it.ifBlank { null } },
-                validate = { v -> if (v.isBlank() || app.kaizen.source.spec.RepoConfig.validKey(v)) null else "clave no válida (ECDSA P-256, X.509 en base64)" }),
             // Sincronización entre dispositivos (la contraseña solo desde el menú: no debe quedar en el historial de una consola)
             bool("sync_auto", KaizenSettings::syncAuto),
             bool("sync_ajustes", KaizenSettings::syncSettings),

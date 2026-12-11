@@ -13,8 +13,8 @@ import java.util.Base64
  * configurada aquí ([publicKey]). Quien use otro repositorio lo firma con su clave y pone su clave pública en la app (o, sin clave propia, solo sirve lo que firme el proyecto);
  * sin firma válida no se usa nada, aunque la URL sea suya.
  *
- * Reglas de la URL: `https`, con servidor, sin usuario ni contraseña, sin `?` ni `#`, acabada en `/`. La URL, la clave y el interruptor son de confianza: ni el control por ADB de
- * valores sueltos ni la restauración de una copia de ajustes los cambian desde un fichero (ver `SettingsBackup`).
+ * Reglas de la URL: `https`, con servidor, sin usuario ni contraseña, sin `?` ni `#`, acabada en `/`. La URL y la clave son de confianza: solo se cambian desde el menú, ni por ADB ni
+ * al restaurar una copia de ajustes (ver `SettingsBackup`); el interruptor tampoco se restaura.
  *
  * El interruptor ([enabled]) está **encendido por defecto** desde que el repositorio del proyecto es público (la app lo lee sin credenciales); un repositorio propio y privado no se puede leer sin credenciales, y entonces conviene apagarlo.
  */

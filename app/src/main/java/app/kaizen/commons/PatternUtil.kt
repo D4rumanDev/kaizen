@@ -12,6 +12,9 @@ object PatternUtil {
         return matcher.group(1) ?: error("sin coincidencia")
     }
 
+    /** [url] por https: la app no admite tráfico sin cifrar hacia fuera. */
+    fun secure(url: String): String = if (url.startsWith("http://")) "https://" + url.removePrefix("http://") else url
+
     fun extractLink(html: String): String {
         val matcher = Pattern.compile("https?://[a-zA-Z0-9.=?/!&#_\\-]+|/[a-zA-Z0-9.=?/!&#_\\-]+").matcher(html)
         // Sin coincidencia, `group` lanzaría «No successful match so far» sin decir de qué se trataba.

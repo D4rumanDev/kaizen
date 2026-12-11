@@ -26,6 +26,11 @@ object KaizenProxy {
     private const val FIRST_PORT = 6992
     private const val LAST_PORT = 7010
     private const val MAX_SESSIONS = 16
+    /** Una lista HLS real ocupa unos cientos de KB; por encima de esto no se lee (se cargaría entera en memoria). */
+    private const val MAX_PLAYLIST = 4L * 1024 * 1024
+
+    /** El texto de la lista, o null si pasa de [max] bytes. */
+    internal fun readPlaylist(body: okhttp3.ResponseBody, max: Long = MAX_PLAYLIST): String? = if (body.source().request(max + 1)) null else body.string()
     val SESSION_TTL = 6.hours
     private val PLAYLIST_MARKER = "#EXTM3U".toByteArray()
 
@@ -160,8 +165,9 @@ object KaizenProxy {
             session.allowedHosts.add(finalUrl.host)
             val contentType = upstream.header("Content-Type") ?: "application/octet-stream"
             if (upstream.isSuccessful && isPlaylist(target, contentType, upstream)) {
-                val text = upstream.body.string()
+                val text = readPlaylist(upstream.body)
                 upstream.close()
+                if (text == null) return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, "Lista demasiado grande")
                 return newFixedLengthResponse(Response.Status.OK, "application/vnd.apple.mpegurl",
                     rewritePlaylist(id, session, finalUrl.toString(), text))
             }

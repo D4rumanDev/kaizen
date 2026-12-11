@@ -98,16 +98,6 @@ configurations.all {
     }
 }
 
-allprojects {
-    repositories {
-        mavenLocal()
-        google()
-        mavenCentral()
-        //jcenter()
-        maven { url "https://jitpack.io" }
-    }
-}
-
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas".toString())
 }

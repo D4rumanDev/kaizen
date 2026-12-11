@@ -5,10 +5,6 @@ buildscript {
     repositories {
         google()
         mavenCentral()
-        maven {
-            url 'https://maven.google.com/'
-            name 'Google'
-        }
     }
     dependencies {
         classpath 'com.android.tools.build:gradle:9.4.1'
@@ -22,26 +18,11 @@ buildscript {
     }
 }
 
+// Solo los dos repositorios oficiales; cada fichero descargado se comprueba contra gradle/verification-metadata.xml.
 allprojects {
     repositories {
-        mavenLocal()
         google()
         mavenCentral()
-        // JCenter ya no existe: espejo de Aliyun SOLO para las librerías antiguas que no están en otro sitio
-        maven {
-            url "https://maven.aliyun.com/repository/jcenter"
-            content {
-                includeGroup "biz.kasual"
-                includeGroup "com.github.florent37"
-                includeGroup "com.mani"
-                includeGroup "com.mikhaellopez"
-                includeGroup "com.tbuonomo.andrui"
-                includeGroup "io.github.luizgrp.sectionedrecyclerviewadapter"
-                includeGroup "org.jetbrains.anko"
-                includeGroup "q.rorbin"
-            }
-        }
-        maven { url 'https://jitpack.io' }
     }
 }
 
