@@ -1077,7 +1077,7 @@ class PlaybackController(private val activity: TVPlayer) {
     }
 
     /** AFR: ajusta la frecuencia de la pantalla a los fps del vídeo (desactivarla devuelve el modo de la tele). */
-    private fun frameRateItem() = CheckItem(appString(R.string.ui_frecuencia_automatica_afr), appString(R.string.ui_ajusta_la_tele_a_los_fps_del_video),
+    private fun frameRateItem() = CheckItem(appString(R.string.ui_frecuencia_automatica_afr),
         { KaizenSettings.frameRateMatching }) { enabled ->
         KaizenSettings.frameRateMatching = enabled
         onFrameRateMatchingChanged(enabled)

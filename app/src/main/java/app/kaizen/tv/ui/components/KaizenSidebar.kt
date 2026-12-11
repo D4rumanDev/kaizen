@@ -35,7 +35,6 @@ import app.kaizen.R
 import app.kaizen.commons.KaizenSettings
 import androidx.compose.ui.text.style.TextOverflow
 import app.kaizen.tv.ui.*
-import app.kaizen.tv.ui.theme.*
 import androidx.tv.material3.NavigationDrawerScope
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width

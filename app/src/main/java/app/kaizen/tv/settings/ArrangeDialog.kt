@@ -192,7 +192,7 @@ internal fun PlayerButtonsDialog(onDismiss: () -> Unit) {
 internal fun MenuSectionsDialog(onDismiss: () -> Unit) {
     val entries = remember {
         // «Buscar» no es una fila del menú lateral sino el icono de la barra de arriba: se rotula así para que no se busque en el menú.
-        MainSections.ordered().map { (id, name) -> ArrangeEntry(id.toString(), if (id == MainSections.SEARCH) "$name (icono de arriba)" else name) { TintedIcon(iconFor(id)) } }
+        MainSections.ordered().filter { it.first != MainSections.SEARCH }.map { (id, name) -> ArrangeEntry(id.toString(), name) { TintedIcon(iconFor(id)) } }
     }
     ArrangeDialog(
         title = "Secciones del menú",

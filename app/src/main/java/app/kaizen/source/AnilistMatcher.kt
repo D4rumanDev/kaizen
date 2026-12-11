@@ -247,9 +247,9 @@ internal object AnilistMatcher {
             if (want.format != null && bonuses) {
                 // La misma comparación de formato que la revisión ([AnilistCompare.format]): el mismo formato o de la misma clase (OVA y especial) suma; otra clase resta.
                 sim += when (AnilistCompare.format(want.format, candidate.format)) {
-                    app.kaizen.source.Match.SAME -> if (bonuses) FORMAT_BONUS else 0.0
+                    app.kaizen.source.Match.SAME -> FORMAT_BONUS
                     // Misma clase pero otro formato: suma entre OVA y especial; un ONA frente a una serie de TV sigue restando (no es prueba de nada y sube el nivel sin ellas).
-                    app.kaizen.source.Match.CLOSE -> if (want.format == "ONA") -FORMAT_PENALTY else if (bonuses) FORMAT_BONUS else 0.0
+                    app.kaizen.source.Match.CLOSE -> if (want.format == "ONA") -FORMAT_PENALTY else FORMAT_BONUS
                     app.kaizen.source.Match.UNKNOWN -> 0.0
                     app.kaizen.source.Match.DIFFERENT -> -FORMAT_PENALTY
                 }

@@ -78,12 +78,11 @@ fun LandingScreen(model: MainViewModel, activity: ComponentActivity, requested: 
     val headers = remember(settingsChanges) {
         menuRows().filter { it.first != MainSections.SEARCH && it.first != MainSections.TOOLS }.map { Header(it.first, it.second) }
     }
-    val searchVisible = remember(settingsChanges) { MainSections.SEARCH !in KaizenSettings.hiddenRows }
 
     var selected by rememberSaveable { mutableIntStateOf(KaizenSettings.startSection) }
     var focusedHeader by remember { mutableIntStateOf(selected) }
     // Si la sección elegida se oculta, se pasa a la primera visible.
-    val current = if (headers.any { it.id == selected } || selected == MainSections.TOOLS || (selected == MainSections.SEARCH && searchVisible)) selected else headers.first().id
+    val current = if (headers.any { it.id == selected } || selected == MainSections.TOOLS || selected == MainSections.SEARCH) selected else headers.first().id
 
     androidx.compose.runtime.SideEffect { app.kaizen.tv.ui.TVMain.currentSection = current }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { app.kaizen.tv.ui.TVMain.currentSection = -1 } }
@@ -181,7 +180,7 @@ fun LandingScreen(model: MainViewModel, activity: ComponentActivity, requested: 
             // «menú cerrado» y solo se recorta, así que al pasar del menú al contenido nada se redimensiona ni se mueve.
             FixedContentArea {
             Column(Modifier.fillMaxSize().background(Background)) {
-                TopBar(current, searchVisible, settingsChanges, onUpdate = { updateRelease = it }) {
+                TopBar(current, settingsChanges, onUpdate = { updateRelease = it }) {
                     selected = it
                     // La página nueva tarda un instante en componerse: pedir el foco ya, sin nada enfocable dentro, lo dejaba sin dueño y caía en el menú lateral (que se abría en «Inicio»).
                     scope.launch {
@@ -349,14 +348,14 @@ private fun TopIconButton(@androidx.annotation.DrawableRes icon: Int, descriptio
 
 /** Arriba: a la derecha, «Buscar» y «Configuración» (iconos; el de la sección en uso, en azul) y la hora y la fecha, según «Pantalla». */
 @Composable
-private fun TopBar(current: Int, searchVisible: Boolean, @Suppress("UNUSED_PARAMETER") settingsChanges: Int, onUpdate: (app.kaizen.commons.UpdateChecker.Release) -> Unit, onSelect: (Int) -> Unit) {
+private fun TopBar(current: Int, @Suppress("UNUSED_PARAMETER") settingsChanges: Int, onUpdate: (app.kaizen.commons.UpdateChecker.Release) -> Unit, onSelect: (Int) -> Unit) {
     val update by app.kaizen.commons.UpdateChecker.available.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxWidth().padding(start = ContentPaddingHorizontal, end = ContentPaddingHorizontal, top = 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Spacer(Modifier.weight(1f))
             // Solo si hay una versión nueva (y el ajuste está en «Avisar»): un icono de descarga, como el de SmartTube; pulsarlo abre el diálogo de actualizar.
             update?.let { release -> TopIconButton(R.drawable.header_ic_update, "${appString(R.string.ui_update_badge)} ${release.version}", selected = true) { onUpdate(release) } }
-            if (searchVisible) TopIconButton(R.drawable.header_ic_search, "Buscar", current == MainSections.SEARCH) { onSelect(MainSections.SEARCH) }
+            TopIconButton(R.drawable.header_ic_search, "Buscar", current == MainSections.SEARCH) { onSelect(MainSections.SEARCH) }
             TopIconButton(R.drawable.header_bottom_settings, "Configuración", current == MainSections.TOOLS) { onSelect(MainSections.TOOLS) }
             Spacer(Modifier.width(8.dp))
             if (KaizenSettings.topClock) Clock(showDate = true, fontSize = Text16)

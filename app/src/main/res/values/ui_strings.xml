@@ -7,21 +7,16 @@
     <string name="ui_acceso_de_emergencia">Acceso de emergencia</string>
     <string name="ui_actualizando">Actualizando…</string>
     <string name="ui_actualizar">Actualizar</string>
-    <string name="ui_ajusta_la_tele_a_los_fps_del_video">Ajusta la tele a los fps del vídeo</string>
-    <string name="ui_ajusta_la_tele_a_los_fps_del_video_23_976_25_50">Ajusta la tele a los fps del vídeo (23,976 / 25 / 50 / 60 Hz)</string>
     <string name="ui_ajustar_a_la_pantalla">Ajustar a la pantalla</string>
     <string name="ui_ajustes_del_video">Ajustes del vídeo</string>
     <string name="ui_ajustes_restablecidos">Ajustes restablecidos</string>
-    <string name="ui_ampliar_la_tarjeta_con_el_foco_zoom">Ampliar la tarjeta con el foco (zoom)</string>
     <string name="ui_anadir_a_favoritos">Añadir a favoritos</string>
     <string name="ui_androidx_compose_room_media3_okhttp_gson_y_commo">AndroidX (Compose, Room), Media3, OkHttp, Gson y Commons Text</string>
     <string name="ui_animacion_al_enfocar">Animación al enfocar</string>
     <string name="ui_apache_2_0">Apache 2.0</string>
     <string name="ui_apache_2_0_github_com_coil_kt_coil">Apache 2.0 · github.com/coil-kt/coil</string>
-    <string name="ui_arriba_a_la_derecha_de_los_controles">Arriba a la derecha de los controles</string>
     <string name="ui_audio">audio</string>
     <string name="ui_automatica_segun_la_red">Automática (según la red)</string>
-    <string name="ui_aviso_con_cuenta_atras_de_10_s">Aviso con cuenta atrás de 10 s</string>
     <string name="ui_botones_del_reproductor">Botones del reproductor</string>
     <string name="ui_bsd_de_3_clausulas_github_com_nanohttpd_nanohttp">BSD de 3 cláusulas · github.com/NanoHttpd/nanohttpd</string>
     <string name="ui_buscando_en_las_fuentes">Buscando en las fuentes…</string>
@@ -77,7 +72,6 @@
     <string name="ui_marcar_como_no_visto">Marcar como no visto</string>
     <string name="ui_marcar_como_visto">Marcar como visto</string>
     <string name="ui_maxima_siempre">Máxima siempre</string>
-    <string name="ui_mismo_tamano_en_teles_de_otra_resolucion_o_densi">Mismo tamaño en teles de otra resolución o densidad</string>
     <string name="ui_mozilla_mpl_2_0_github_com_mozilla_rhino">Mozilla · MPL-2.0 · github.com/mozilla/rhino</string>
     <string name="ui_nanohttpd_proxy_local">NanoHTTPD (proxy local)</string>
     <string name="ui_nextlib_decodificadores_ffmpeg">NextLib (decodificadores FFmpeg)</string>
@@ -99,7 +93,6 @@
     <string name="ui_no_se_puede_reproducir_este_formato_prueba_otro">No se puede reproducir este formato: prueba otro servidor</string>
     <string name="ui_no_se_puede_usar_mega_en_tv">No se puede usar Mega en TV</string>
     <string name="ui_no_se_recomendara">No se recomendará</string>
-    <string name="ui_nota_ano_y_sinopsis_de_anilist_al_dejar_el_foco_un_momento">Nota, año y sinopsis de AniList al dejar el foco un momento</string>
     <string name="ui_ocultar_controles_tras">Ocultar controles tras</string>
     <string name="ui_panel_de_datos_al_enfocar">Panel de datos al enfocar</string>
     <string name="ui_permisiva_hasta_cerrar_la_app">Permisiva (hasta cerrar la app)</string>
@@ -114,7 +107,6 @@
     <string name="ui_tarda_mas_de_lo_normal">Está tardando más de lo normal. Comprueba la conexión.</string>
     <string name="ui_reloj">Reloj</string>
     <string name="ui_reproducir">Reproducir</string>
-    <string name="ui_respuestas_guardadas_catalogo_interno_y_portadas">Respuestas guardadas, catálogo interno y portadas</string>
     <string name="ui_restablecer">Restablecer</string>
     <string name="ui_restablecer_ajustes">Restablecer ajustes</string>
     <string name="ui_rhino_javascript">Rhino (JavaScript)</string>
@@ -129,12 +121,9 @@
     <string name="ui_servidor_preferido">Servidor preferido</string>
     <string name="ui_servidores_rechazados">Servidores rechazados</string>
     <string name="ui_si_alguna_no_es_la_misma_serie_separalas_no_se_v">Si alguna no es la misma serie, sepáralas: no se volverán a juntar solas</string>
-    <string name="ui_si_el_decodificador_de_la_tele_da_tirones_o_pant">Si el decodificador de la tele da tirones o pantalla negra</string>
-    <string name="ui_sigue_donde_lo_dejaste">Sigue donde lo dejaste</string>
     <string name="ui_siguiente_capitulo">Siguiente capítulo</string>
     <string name="ui_siguiente_capitulo_automatico">Siguiente capítulo automático</string>
     <string name="ui_sin_portadas">Sin portadas</string>
-    <string name="ui_sin_preguntar_la_lista_sale_solo_si_falla">Sin preguntar; la lista sale solo si falla</string>
     <string name="ui_sin_datos">sin datos</string>
     <string name="ui_sin_imagen">Sin imagen</string>
     <string name="ui_verificar_tarjeta">%1$s pide verificación. Pulsa para hacerla</string>
@@ -163,7 +152,6 @@
     <string name="ui_video">vídeo</string>
     <string name="ui_volver_a_recomendar">Volver a recomendar</string>
     <string name="ui_volver_al_anterior">Volver al anterior</string>
-    <string name="ui_vuelve_a_la_configuracion_de_fabrica">Vuelve a la configuración de fábrica</string>
     <string name="ui_catalogo_sin_recorrer">El catálogo está vacío: recórrelo en Configuración › Biblioteca › Fuentes para buscar series aquí.</string>
     <string name="ui_cat_auto_si">Recorrido automático: sí</string>
     <string name="ui_cat_auto_no">Recorrido automático: no</string>

@@ -49,7 +49,7 @@ internal class AboutSettingsItems {
         ChoiceItem("Avisar de versiones nuevas", updateModeLabels,
             { updateModes.indexOf(KaizenSettings.updateMode).coerceAtLeast(0) }, { KaizenSettings.updateMode = updateModes[it]; UpdateChecker.refreshAvailable() }),
         ActionItem("Versión instalada", { UpdateChecker.summary(BuildConfig.VERSION_NAME, KaizenSettings.updateLatestTag) }) { },
-        ActionItem("Comprobar ahora", { "" }) {
+        ActionItem("Comprobar ahora") {
             KaizenToast.toast("Mirando GitHub…")
             // Una comprobación a mano trae de vuelta la etiqueta de Inicio aunque se hubiera omitido esa versión.
             UpdateChecker.state.skippedTag = null
@@ -71,7 +71,7 @@ internal class AboutSettingsItems {
         val sources = AnimeSources.all
         val repoProblem = { v: String -> if (v.isBlank() || RepoConfig.normalizeUrl(v) != null) null else "Debe ser una dirección https, sin usuario ni ? ni #" }
         return listOf(
-            CheckItem("Descargar del repositorio", "Fuentes, enlaces y catálogo ya hechos, firmados, del repositorio público del proyecto", KaizenSettings::repoDownloads),
+            CheckItem("Descargar del repositorio", KaizenSettings::repoDownloads),
             TextItem("URL del repositorio", { RepoConfig.baseUrl + if (RepoConfig.isCustom) "" else " (el del proyecto)" },
                 { KaizenSettings.repoUrl.orEmpty() }, { KaizenSettings.repoUrl = it.ifBlank { null } }, repoProblem, "https://…/"),
             TextItem("Clave pública del repositorio", {
@@ -83,7 +83,7 @@ internal class AboutSettingsItems {
                 { sources.indices.filter { RepoConfig.wants(sources[it].id) }.toSet() },
                 { chosen -> KaizenSettings.repoSources = if (chosen.size == sources.size) emptySet() else chosen.map { sources[it].id }.toSet() },
                 minSelected = 1, minMessage = "Elige al menos una fuente"),
-            ActionItem("Descargar ahora", { "" }) {
+            ActionItem("Descargar ahora") {
                 if (!RepoConfig.enabled) return@ActionItem KaizenToast.toast("Activa antes «Descargar del repositorio»")
                 KaizenToast.toast("Mirando el repositorio…")
                 AppScope.launch(Dispatchers.IO) {
@@ -96,7 +96,7 @@ internal class AboutSettingsItems {
                         .onFailure { logError(it); KaizenToast.toastLong("No se pudo revisar el repositorio") }
                 }
             },
-            ConfirmItem("Volver al repositorio del proyecto", "Borra la URL y la clave propias", warning = "Se vuelve a usar el repositorio y la clave del proyecto.", confirmLabel = "Volver") {
+            ConfirmItem("Volver al repositorio del proyecto", warning = "Se vuelve a usar el repositorio y la clave del proyecto.", confirmLabel = "Volver") {
                 KaizenSettings.repoUrl = null
                 KaizenSettings.repoKey = null
                 KaizenToast.toast("Repositorio del proyecto")
@@ -113,9 +113,9 @@ internal class DebugSettingsItems(private val openDebugLog: () -> Unit) {
             DebugLog.info("Depuración", "Nivel: ${DebugLog.LEVELS[it]}")
         },
         tunedChoice("Tamaño máximo del registro", KaizenSettings.LOG_KB_OPTIONS, KaizenSettings::logKb) { if (it >= 1024) "${it / 1024} MB" else "$it KB" },
-        CheckItem("Control por ADB", "Permite crear copias y ver recuentos desde ADB (solo el shell, solo esas dos acciones)", KaizenSettings::adbControl),
-        ActionItem("Ver el registro", { "" }, opens = true) { openDebugLog() },
-        ConfirmItem("Borrar el registro", "Vacía el fichero del registro", warning = "Se borra todo lo escrito en el registro de depuración.",
+        CheckItem("Control por ADB", KaizenSettings::adbControl),
+        ActionItem("Ver el registro", opens = true) { openDebugLog() },
+        ConfirmItem("Borrar el registro", warning = "Se borra todo lo escrito en el registro de depuración.",
             confirmLabel = "Borrar") { DebugLog.clear(); app.kaizen.tv.ui.KaizenToast.toast("Registro borrado") }
     )
 }

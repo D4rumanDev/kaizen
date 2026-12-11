@@ -34,7 +34,7 @@ internal class ScreenSettingsItems(private val context: Context, private val ope
     )
 
     private fun sizeItems() = listOf(
-        CheckItem(appString(R.string.ui_ajustar_a_la_pantalla), appString(R.string.ui_mismo_tamano_en_teles_de_otra_resolucion_o_densi), KaizenSettings::autoFit) {
+        CheckItem(appString(R.string.ui_ajustar_a_la_pantalla), KaizenSettings::autoFit) {
             KaizenSettings.autoFit = it
             context.findActivity()?.recreate()
         },
@@ -44,13 +44,13 @@ internal class ScreenSettingsItems(private val context: Context, private val ope
 
     private fun focusItems() = listOf(
         ChoiceItem("Animaciones", KaizenSettings.ANIMATION_OPTIONS, { KaizenSettings.animationLevel }, { KaizenSettings.animationLevel = it }),
-        CheckItem(appString(R.string.ui_animacion_al_enfocar), appString(R.string.ui_ampliar_la_tarjeta_con_el_foco_zoom), KaizenSettings::focusZoom),
-        CheckItem(appString(R.string.ui_panel_de_datos_al_enfocar), appString(R.string.ui_nota_ano_y_sinopsis_de_anilist_al_dejar_el_foco_un_momento), KaizenSettings::focusPanel),
+        CheckItem(appString(R.string.ui_animacion_al_enfocar), KaizenSettings::focusZoom),
+        CheckItem(appString(R.string.ui_panel_de_datos_al_enfocar), KaizenSettings::focusPanel),
         choiceItem(appString(R.string.ui_tiempo_panel_datos), KaizenSettings.FOCUS_PANEL_DELAY_OPTIONS, KaizenSettings::focusPanelDelay) { appString(R.string.ui_n_segundos, it) }
     )
 
     private fun clockItems() = listOf(
-        CheckItem(appString(R.string.ui_hora_y_fecha_arriba), null, KaizenSettings::topClock),
+        CheckItem(appString(R.string.ui_hora_y_fecha_arriba), KaizenSettings::topClock),
         ChoiceItem(appString(R.string.ui_formato_de_hora), listOf(appString(R.string.ui_24_horas), appString(R.string.ui_12_horas)),
             { if (KaizenSettings.clock24h) 0 else 1 }, { KaizenSettings.clock24h = it == 0 })
     )
@@ -65,12 +65,12 @@ internal class ScreenSettingsItems(private val context: Context, private val ope
         ChoiceItem(appString(R.string.ui_seccion_al_abrir), MainSections.ordered().map { it.second },
             { MainSections.ordered().indexOfFirst { it.first == KaizenSettings.startSection }.coerceAtLeast(0) },
             { KaizenSettings.startSection = MainSections.ordered()[it].first }),
-        ActionItem(appString(R.string.ui_secciones_del_menu), { "" }, opens = true) { openMenuSections() }
+        ActionItem(appString(R.string.ui_secciones_del_menu), opens = true) { openMenuSections() }
     )
 
     /** Modo parental: las carátulas de las series sensibles (adultas o de los géneros ecchi y hentai en AniList) salen desenfocadas en tarjetas y ficha. */
     private fun sensitiveItems() = listOf(
-        CheckItem("Carátulas con blur", null, KaizenSettings::sensitiveBlur),
+        CheckItem("Carátulas con blur", KaizenSettings::sensitiveBlur),
         // Las tarjetas ya compuestas no leen el ajuste como estado: se recrea la pantalla para ver la intensidad nueva al momento.
         ChoiceItem("Intensidad del blur", KaizenSettings.BLUR_LEVEL_OPTIONS, { KaizenSettings.sensitiveBlurLevel }) { position ->
             if (position != KaizenSettings.sensitiveBlurLevel) {

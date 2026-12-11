@@ -73,8 +73,8 @@ import app.kaizen.R
 /** Kaizen: modelo de ajustes (categorías con opciones), como los diálogos de SmartTube. */
 sealed class SettingItem(val title: String)
 
-class CheckItem(title: String, val summary: String? = null, val get: () -> Boolean, val set: (Boolean) -> Unit) : SettingItem(title) {
-    constructor(title: String, summary: String?, property: KMutableProperty0<Boolean>) : this(title, summary, property::get, property::set)
+class CheckItem(title: String, val get: () -> Boolean, val set: (Boolean) -> Unit) : SettingItem(title) {
+    constructor(title: String, property: KMutableProperty0<Boolean>) : this(title, property::get, property::set)
 }
 
 class ChoiceItem(title: String, val options: List<String>, val get: () -> Int, val set: (Int) -> Unit) : SettingItem(title)
@@ -97,13 +97,13 @@ class MultiChoiceItem(
 class ReorderItem(title: String, val get: () -> List<String>, val set: (List<String>) -> Unit) : SettingItem(title)
 
 /** Una acción o una fila de información: [summary] es el dato o el estado que enseña bajo el título. Con [opens], además abre otra pantalla y lleva la flecha. */
-class ActionItem(title: String, val summary: () -> String, val opens: Boolean = false, val run: (Context) -> Unit) : SettingItem(title)
+class ActionItem(title: String, val summary: () -> String = { "" }, val opens: Boolean = false, val run: (Context) -> Unit) : SettingItem(title)
 
 /**
  * Acción que borra o cambia cosas: al pulsarla se abre una confirmación con el [warning] y dos opciones, con el foco en
  * «Cancelar». [run] solo se ejecuta si se elige [confirmLabel].
  */
-class ConfirmItem(title: String, val summary: String, val warning: String, val confirmLabel: String, val run: (Context) -> Unit) : SettingItem(title)
+class ConfirmItem(title: String, val warning: String, val confirmLabel: String, val run: (Context) -> Unit) : SettingItem(title)
 
 /** Un submenú: abre otra lista de opciones en el mismo panel (Atrás vuelve a la anterior). Sirve para agrupar muchas opciones parecidas bajo una sola fila. */
 class SubMenuItem(title: String, val summary: () -> String, val category: SettingsCategory) : SettingItem(title)
@@ -280,7 +280,7 @@ private fun rows(
     else -> category.items().mapIndexed { index, item ->
         val focus = if (focusTitle != null) item.title == focusTitle else index == 0
         when (item) {
-            // Las opciones no llevan línea de resumen (confunde): la opción elegida de una lista se ve a la derecha, acotada para no apretar el título. Las filas que SON un dato (acciones e información, texto editable) conservan su línea.
+            // Las opciones no llevan línea de explicación (confunde): la opción elegida de una lista se ve a la derecha, acotada para no apretar el título. Las filas que SON un dato (acciones e información, texto editable) conservan su línea.
             is CheckItem -> PanelRow(item.title, null, if (item.get()) CHECKED else UNCHECKED, focus) {
                 item.set(!item.get())
                 onChanged()

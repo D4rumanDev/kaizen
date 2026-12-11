@@ -59,31 +59,31 @@ internal class LibrarySettingsItems(private val stats: LibraryStats, private val
 
     /** El emparejado: las casillas, el ritmo del relleno y, al final, cómo va (una cifra por fila). */
     private fun anilistItems(): List<SettingItem> = buildList {
-        add(CheckItem("Emparejar con AniList", "Une las fichas de distintas fuentes que AniList da como el mismo anime", { KaizenSettings.anilistSync }) { AnilistSyncRunner.setEnabled(it) })
-        add(CheckItem("Datos de AniList en la ficha", "Nota, estado, estudio y géneros de AniList donde la fuente no los da", { KaizenSettings.anilistFicha }) {
+        add(CheckItem("Emparejar con AniList", { KaizenSettings.anilistSync }) { AnilistSyncRunner.setEnabled(it) })
+        add(CheckItem("Datos de AniList en la ficha", { KaizenSettings.anilistFicha }) {
             KaizenSettings.anilistFicha = it
             DebugLog.info("AniList", "Datos de AniList en la ficha: ${if (it) "activado" else "apagado"}")
         })
-        add(CheckItem("Rellenar fichas con AniList", "Pide a AniList, poco a poco, los datos de las fichas que no los tienen", { KaizenSettings.fillFichas }) { AnilistSyncRunner.setFillEnabled(it) })
+        add(CheckItem("Rellenar fichas con AniList", { KaizenSettings.fillFichas }) { AnilistSyncRunner.setFillEnabled(it) })
         add(choiceItem("Fichas por tanda", KaizenSettings.FILL_BATCH_OPTIONS, KaizenSettings::fillBatch) { "$it" })
         add(choiceItem("Tope de fichas al día", KaizenSettings.FILL_DAILY_OPTIONS, KaizenSettings::fillDaily) { "$it" })
         // Lo que hace ahora y las cifras de cómo va: se leen al abrir el submenú (la pantalla las pidió al abrirse el panel).
         AnilistSyncRunner.activity.value.takeIf { it.isNotEmpty() }?.let { add(ActionItem("Ahora", { it }) { }) }
         (AnilistSyncRunner.status.value.split(" · ") + AnilistSyncRunner.conflicts.value.split(" · ")).filter { it.isNotBlank() }.forEach { line ->
-            add(ActionItem(line.replaceFirstChar(Char::uppercase), { "" }) { })
+            add(ActionItem(line.replaceFirstChar(Char::uppercase)) { })
         }
     }
 
     /** Siempre con confirmación (foco inicial en «Cancelar»): las dos cambian cosas. */
     private fun maintenanceItems(): List<SettingItem> = listOf(
-        ConfirmItem("Volver a agrupar las series", "Usa los enlaces de AniList y tus reglas de ahora, sin pedir nada a las fuentes",
+        ConfirmItem("Volver a agrupar las series",
             "Se vuelven a agrupar las series con los enlaces de AniList y tus reglas. No se pide nada a las fuentes ni se pierde nada.", "Volver a agrupar") {
             AppScope.launch(Dispatchers.IO) {
                 val done = runCatchingCoop { CatalogBuilder.regroup() }.onFailure(::logError).isSuccess
                 KaizenToast.show(if (done) "Series reagrupadas" else "No se pudo reagrupar", longDuration = true)
             }
         },
-        ConfirmItem("Rehacer todas las uniones", "Separa todas las series unidas y vacía el catálogo; se reconstruye solo",
+        ConfirmItem("Rehacer todas las uniones",
             "Se borran las uniones que hiciste tú y el catálogo se reagrupa (unos segundos, sin peticiones a las fuentes): solo quedan juntas las fichas " +
                 "que AniList da como el mismo anime. Se conservan tus portadas y «No son la misma»; favoritos y capítulos vistos siguen a su ficha.", "Rehacer uniones") {
             UserRules.resetJoins { done ->
