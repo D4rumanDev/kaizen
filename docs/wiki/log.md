@@ -20,6 +20,8 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 - Ahora no suman: E29 «Bloqueado por tu DNS» (la red no resuelve y Quad9 sí, o dirección vacía) y E23 también mirando las IP del host (cortes por tiempo, conexión cortada y TLS). La pantalla los pone aparte. Lo ya anotado no se corrige.
 - Si el DNS de relevo no contesta (o contesta con error), E30 «Nombre sin comprobar»: tampoco suma. Solo un NXDOMAIN confirmado por los dos cuenta contra el servidor.
 - 1573 pruebas sin fallos (8 omitidas) y `assembleTv` correcto. Sin ver todavía el apartado en la TV.
+- Auditoría `auditor-bee`, dos rondas: 1.ª aprobada con recomendaciones (aplicadas las de LaLiga con DNS de relevo y `www.`, y el texto de E01); 2.ª, aprobada. Sin aplicar: el diagnóstico corre con el turno de la web tomado (unos segundos con el puerto 853 cerrado) y, con varios enlaces fallidos, el host mirado puede ser el del último.
+- Publicado `66774e0` (origin/main verificado) e instalado en la Shield a las 11:34 (6.3.5), sin FATAL ni ANR, favoritos 308 y vistos 6915; copia previa `backups/tv-2026-12-11-1034`.
 - Borrados por el usuario: `tmp_calidad`, restos de `.worktrees`, ramas `respaldo/*`, `refs/original` y la rama `mai` de GitHub (comprobado).
 
 ## 2026-12-11: carátula en las dudas, ayuda, seguridad y limpieza
