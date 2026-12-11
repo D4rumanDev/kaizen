@@ -23,6 +23,7 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 - **Limpieza:** quitados el texto de ayuda que ya no se pintaba en las opciones, un import repetido, una condición sobrante y 12 textos sin uso.
 - **Carátulas:** medido con `tools/audit/caratulas.py`. La calidad baja no afecta; sirve como prueba a favor, no en contra. No está en la app.
 - **El tope no acepta solo (auditoría):** el tope de 25 se enseña y evita descartar, pero para aceptar sin preguntar el total se calcula sin él (`acceptOverall`). Sin esto, 5 palabras compartidas de 7 pasaban de preguntar (64 %) a aceptarse (68 %). Prueba en `AnilistSimilarityTest`.
+- **Publicado e instalado:** `7dbfa14` en `main` (segunda auditoría aprobada con recomendaciones; la primera bloqueó por el tope). Instalado en la Shield, que arranca sin `FATAL` ni ANR. El botón Buscar queda por ver en pantalla.
 
 ## 2026-12-10: lote publicado e instalado en la Shield
 
