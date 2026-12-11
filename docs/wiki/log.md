@@ -14,6 +14,15 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 
 ---
 
+## 2026-12-11: carátula en las dudas, ayuda, seguridad y limpieza (sin publicar)
+
+- **Título en las dudas:** la resta ya no es plana: 25 por la parte del nombre largo que no coincide.
+- **Carátula:** nueva coincidencia a favor (`CoverHash`, `CoverMatch`): cuenta para aceptar y evita el descarte por parecido bajo; nunca resta.
+- **Ayuda:** Configuración › Ayuda abre `assets/ayuda.html`, con los servicios externos a los que habla la app.
+- **Seguridad (hallazgos 2 a 5):** solo `google()` y `mavenCentral()`, con huella de cada dependencia en `gradle/verification-metadata.xml`; la URL y la clave del repositorio ya no se cambian por ADB; sin tráfico en claro fuera del equipo; las listas HLS de más de 4 MB no se leen.
+- **Al cambiar una dependencia:** `./gradlew --write-verification-metadata sha256 :app:testDebugUnitTest :app:assembleTv :app:assembleDebug`. Una tarea nueva (por ejemplo lint) puede pedir lo mismo.
+- **Por comprobar en la TV:** la ayuda con el mando, la carátula en una duda y un vídeo de Streamtape (sin enlace real no se pudo probar por https).
+
 ## 2026-12-11: menú, título en las dudas, textos de Configuración y botón Buscar
 
 - **Menú:** abierto cortaba los iconos. El componente de la biblioteca fija su ancho por dentro; cada entrada es ahora un `ListItem` propio de 180 dp. Visto en la Shield.
