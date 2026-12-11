@@ -18,9 +18,9 @@ internal object AnilistCompare {
     }
 
     /** El mismo parecido sin bonos y entre 0 y 1 ([AnilistMatcher.similarity]): el que se enseña y el que entra en [parecido]; null sin datos. */
-    fun titleSimilarity(local: String?, candidate: FichaData?): Double? {
+    fun titleSimilarity(local: String?, candidate: FichaData?, capped: Boolean = true): Double? {
         if (local.isNullOrBlank() || candidate == null) return null
-        return AnilistMatcher.similarity(AnilistMatcher.normalize(local), matcherCandidate(candidate) ?: return null)
+        return AnilistMatcher.similarity(AnilistMatcher.normalize(local), matcherCandidate(candidate) ?: return null, capped)
     }
 
     fun title(local: String?, candidate: FichaData?): Match {
@@ -114,9 +114,9 @@ internal object AnilistCompare {
 
     /**
      * Se da por buena sin preguntar solo si el año y los episodios coinciden, ningún dato difiere, al menos tres coinciden y el título y el
-     * parecido total son altos. Se descarta si el parecido total baja del 50 %, sean cuantos sean los datos que difieren. El resto lo decide el usuario.
+     * parecido total son altos; para aceptar, el total se calcula sin el tope del título ([acceptOverall]). Se descarta si el parecido total baja del 50 %, sean cuantos sean los datos que difieren. El resto lo decide el usuario.
      */
-    fun auto(title: Double, year: Match, episodes: Match, others: List<Match>, format: Match = Match.UNKNOWN, overall: Double? = null): Auto {
+    fun auto(title: Double, year: Match, episodes: Match, others: List<Match>, format: Match = Match.UNKNOWN, overall: Double? = null, acceptOverall: Double? = overall): Auto {
         // El formato solo puede frenar (distinto, o de otra clase) y nunca sumar: casi todo es «TV» y que coincida no prueba nada.
         val strict = if (format == Match.SAME) Match.UNKNOWN else format
         val known = (listOf(year, episodes, strict) + others).filter { it != Match.UNKNOWN }
@@ -125,7 +125,7 @@ internal object AnilistCompare {
         // Sin el parecido ya calculado (solo las pruebas): una aproximación con los datos que llegan sin nombre, todos como medios; `compare` siempre pasa el suyo.
         val similarity = overall ?: parecido(title, listOf(Fact("año", year, W_YEAR, true), Fact("episodios", episodes, W_EPISODES, true), Fact("formato", strict, W_FORMAT)) + others.map { Fact("dato", it, W_MEDIUM) }).value
         return when {
-            year == Match.SAME && episodes == Match.SAME && different == 0 && same >= 3 && title >= 0.7 && similarity >= ACCEPT_FROM - 1e-9 -> Auto.ACCEPT
+            year == Match.SAME && episodes == Match.SAME && different == 0 && same >= 3 && title >= 0.7 && (acceptOverall ?: similarity) >= ACCEPT_FROM - 1e-9 -> Auto.ACCEPT
             similarity < REJECT_BELOW - 1e-9 -> Auto.REJECT
             else -> Auto.ASK
         }
@@ -198,7 +198,7 @@ internal object AnilistCompare {
      */
     fun compare(
         candidate: FichaData?, title: Double?, localYear: Int?, localEpisodes: Int?, localGenres: Collection<String>, localAiring: Boolean?, localStudio: String?, localFormat: String?,
-        localMal: Long?, names: List<String>, localDuration: Int? = null, similarity: Double? = null
+        localMal: Long?, names: List<String>, localDuration: Int? = null, similarity: Double? = null, uncapped: Double? = similarity
     ): Compared {
         val aired = airedEpisodes(candidate)
         val year = year(localYear, candidate?.anio)
@@ -227,10 +227,12 @@ internal object AnilistCompare {
         val genresMissing = candidate?.generos.orEmpty().count { it !in mine }
         val genresDeduction = Deduction("géneros", MISSING_GENRE * genresMissing, "faltan $genresMissing")
         val resemblance = title?.let { parecido(similarity ?: it, facts, listOf(genresDeduction)) }
+        // El tope del título se enseña y evita descartar, pero no sirve para aceptar sin preguntar.
+        val acceptOverall = title?.let { parecido(uncapped ?: it, facts, listOf(genresDeduction)).value }
         return Compared(
             aired, year, episodes, genres, status, studio, format, mal, shared,
             overall = resemblance?.value,
-            auto = if (title == null || candidate == null) null else if (mal == Match.DIFFERENT || (mal != Match.SAME && episodesFarApart(localEpisodes, aired, localAiring))) Auto.REJECT else auto(title, year, episodes, forAuto, format, resemblance?.value),
+            auto = if (title == null || candidate == null) null else if (mal == Match.DIFFERENT || (mal != Match.SAME && episodesFarApart(localEpisodes, aired, localAiring))) Auto.REJECT else auto(title, year, episodes, forAuto, format, resemblance?.value, acceptOverall),
             duration = duration,
             similarity = resemblance?.let { (similarity ?: title).coerceIn(0.0, 1.0) }, deductions = resemblance?.deductions.orEmpty(), limit = resemblance?.limit, limitedBy = resemblance?.limitedBy.orEmpty()
         )

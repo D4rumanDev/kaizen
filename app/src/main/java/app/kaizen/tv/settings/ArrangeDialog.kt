@@ -191,7 +191,7 @@ internal fun PlayerButtonsDialog(onDismiss: () -> Unit) {
 @Composable
 internal fun MenuSectionsDialog(onDismiss: () -> Unit) {
     val entries = remember {
-        // «Buscar» no es una fila del menú lateral sino el icono de la barra de arriba: se rotula así para que no se busque en el menú.
+        // «Buscar» es el icono de la barra de arriba, el único acceso al buscador: no se ordena ni se oculta.
         MainSections.ordered().filter { it.first != MainSections.SEARCH }.map { (id, name) -> ArrangeEntry(id.toString(), name) { TintedIcon(iconFor(id)) } }
     }
     ArrangeDialog(
@@ -295,7 +295,7 @@ private fun playerIconRes(button: PlayerButton): Int? = when (button) {
 private fun MenuPreview(rows: List<Pair<Int, String>>, marked: Int?) {
     Column(Modifier.width(260.dp).clip(ShapeLg).background(SurfaceDark).padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(appString(R.string.ui_asi_se_vera_en_el_menu), color = White70, fontSize = Text14, modifier = Modifier.padding(bottom = 6.dp))
-        rows.filter { it.first != MainSections.SEARCH }.forEachIndexed { index, (id, label) ->
+        rows.forEachIndexed { index, (id, label) ->
             Row(
                 Modifier.fillMaxWidth().clip(ShapeLg).background(if (id == marked) GrabbedCard else if (index == 0) ActiveCard else Color.Transparent).padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)

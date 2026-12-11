@@ -79,6 +79,19 @@ class AnilistSimilarityTest {
     }
 
     @Test
+    fun `el tope se enseña pero no sirve para aceptar sin preguntar`() {
+        // Cinco palabras de las siete del anime (71 %) y año, episodios y estado iguales: con el tope enseña 68 %, sin él 64 % y no llega al 65 % de aceptar.
+        val candidate = FichaData.ofAnilistJson(
+            """{"id":9,"title":{"romaji":"Alpha Bravo Charlie Delta Echo Foxtrot Golf"},"seasonYear":2020,"episodes":12,"status":"FINISHED","genres":["Action","Comedy","Drama","Fantasy","Romance"]}"""
+        )!!
+        val facts = LocalFacts(true, episodes = 12, airing = false, genres = emptyList(), studio = null, format = null, mal = null, duration = null, names = emptyList(), year = 2020)
+        val compared = AnilistAutoReview.judge("web" to "alpha-bravo-charlie-delta-echo", null, facts, candidate).compared
+        assertEquals(0.75, compared.similarity!!, 1e-9)
+        assertEquals(0.68, compared.overall!!, 1e-9)
+        assertEquals(AnilistCompare.Auto.ASK, compared.auto)
+    }
+
+    @Test
     fun `la version del emparejado no cambia`() {
         assertEquals(3, AnilistMatcher.VERSION)
     }

@@ -230,14 +230,14 @@ internal object AnilistMatcher {
     }
 
     /** [bonuses] false quita lo que suma por temporada, año y formato que cuadran y no mira el formato (la temporada y el año que no cuadran siguen restando): el parecido que no puede pasar de 1 ([similarity]). */
-    private fun scored(title: String, candidate: Candidate, bonuses: Boolean = true): Scored {
+    private fun scored(title: String, candidate: Candidate, bonuses: Boolean = true, capped: Boolean = !bonuses): Scored {
         val want = split(title)
         var best: Scored? = null
         for (name in candidate.names) {
             val parts = split(normalize(name))
             var sim = wordSimilarity(want.words, parts.words)
             // El tope es solo de la revisión de dudas (sin bonos); la temporada y el año que no cuadran restan aparte.
-            if (!bonuses && sharesName(want.words, parts.words)) sim = maxOf(sim, 1.0 - WORDS_CAP)
+            if (capped && sharesName(want.words, parts.words)) sim = maxOf(sim, 1.0 - WORDS_CAP)
             val seasonFits = parts.season == want.season
             sim += if (seasonFits) (if (bonuses) SEASON_BONUS else 0.0) else -SEASON_PENALTY
             // El año del título de la ficha frente al del anime (con un año de margen: el estreno puede caer a final de año).
@@ -266,7 +266,7 @@ internal object AnilistMatcher {
      * El mismo parecido sin los bonos y entre 0 y 1: 1 solo si el nombre coincide del todo y nada del nombre (temporada, año, formato) lo contradice. Lo usa la revisión de dudas
      * ([AnilistCompare]) para que el parecido empiece en 100 % y solo reste; el nivel del emparejado y los enlaces guardados siguen con [score].
      */
-    fun similarity(title: String, candidate: Candidate): Double = scored(title, candidate, bonuses = false).score.coerceIn(0.0, 1.0)
+    fun similarity(title: String, candidate: Candidate, capped: Boolean = true): Double = scored(title, candidate, bonuses = false, capped = capped).score.coerceIn(0.0, 1.0)
 
     /** El candidato que mejor casa con [title] y su puntuación; null si no hay candidatos. */
     fun best(title: String, candidates: List<Candidate>): Pair<Candidate, Double>? {

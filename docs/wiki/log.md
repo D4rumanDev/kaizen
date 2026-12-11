@@ -22,6 +22,7 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 - **Buscar no se puede ocultar:** es el único acceso al buscador y un ajuste antiguo lo escondía.
 - **Limpieza:** quitados el texto de ayuda que ya no se pintaba en las opciones, un import repetido, una condición sobrante y 12 textos sin uso.
 - **Carátulas:** medido con `tools/audit/caratulas.py`. La calidad baja no afecta; sirve como prueba a favor, no en contra. No está en la app.
+- **El tope no acepta solo (auditoría):** el tope de 25 se enseña y evita descartar, pero para aceptar sin preguntar el total se calcula sin él (`acceptOverall`). Sin esto, 5 palabras compartidas de 7 pasaban de preguntar (64 %) a aceptarse (68 %). Prueba en `AnilistSimilarityTest`.
 
 ## 2026-12-10: lote publicado e instalado en la Shield
 
