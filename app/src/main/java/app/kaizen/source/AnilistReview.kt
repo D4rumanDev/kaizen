@@ -188,7 +188,9 @@ internal object AnilistCompare {
         val aired: Int?, val year: Match, val episodes: Match, val genres: Match, val status: Match, val studio: Match, val format: Match, val mal: Match,
         val sharedName: String?, val overall: Double?, val auto: Auto?, val duration: Match = Match.UNKNOWN,
         /** El parecido del nombre sin bonos (0 a 1), lo que resta cada cosa y el límite por datos que faltan; vacíos sin título. */
-        val similarity: Double? = null, val deductions: List<Deduction> = emptyList(), val limit: Double? = null, val limitedBy: List<String> = emptyList()
+        val similarity: Double? = null, val deductions: List<Deduction> = emptyList(), val limit: Double? = null, val limitedBy: List<String> = emptyList(),
+        /** La carátula de la web frente a la de AniList ([CoverMatch]): igual o sin saber; nunca distinta. */
+        val cover: Match = Match.UNKNOWN
     )
 
     /**
@@ -198,7 +200,7 @@ internal object AnilistCompare {
      */
     fun compare(
         candidate: FichaData?, title: Double?, localYear: Int?, localEpisodes: Int?, localGenres: Collection<String>, localAiring: Boolean?, localStudio: String?, localFormat: String?,
-        localMal: Long?, names: List<String>, localDuration: Int? = null, similarity: Double? = null, uncapped: Double? = similarity
+        localMal: Long?, names: List<String>, localDuration: Int? = null, similarity: Double? = null, uncapped: Double? = similarity, cover: Match = Match.UNKNOWN
     ): Compared {
         val aired = airedEpisodes(candidate)
         val year = year(localYear, candidate?.anio)
@@ -211,7 +213,8 @@ internal object AnilistCompare {
         val duration = duration(localDuration, localEpisodes, candidate?.duracion, candidate?.episodios)
         val shared = candidate?.let { sharedName(names, it.nombres) }
         // Un nombre compartido suma como coincidencia; no tenerlo no resta (cada web pone los nombres que quiere).
-        val others = listOf(genres, status, studio, mal, if (shared != null) Match.SAME else Match.UNKNOWN)
+        // La carátula igual también es una coincidencia; distinta no dice nada.
+        val others = listOf(genres, status, studio, mal, if (shared != null) Match.SAME else Match.UNKNOWN, cover)
         // La duración (solo de fichas de un episodio) suma o resta en el parecido total, pero es un dato débil (hay muchos OVA de 24-25 min): en [auto] solo puede frenar (distinta)
         // y nunca completar las coincidencias que hacen falta para darla por buena; tampoco descarta sola (hacen falta dos que difieran).
         val forAuto = others + if (duration == Match.SAME) Match.UNKNOWN else duration
@@ -232,9 +235,12 @@ internal object AnilistCompare {
         return Compared(
             aired, year, episodes, genres, status, studio, format, mal, shared,
             overall = resemblance?.value,
-            auto = if (title == null || candidate == null) null else if (mal == Match.DIFFERENT || (mal != Match.SAME && episodesFarApart(localEpisodes, aired, localAiring))) Auto.REJECT else auto(title, year, episodes, forAuto, format, resemblance?.value, acceptOverall),
+            auto = if (title == null || candidate == null) null else if (mal == Match.DIFFERENT || (mal != Match.SAME && episodesFarApart(localEpisodes, aired, localAiring))) Auto.REJECT
+                // Con la carátula igual no se descarta por parecido bajo: lo decide una persona.
+                else auto(title, year, episodes, forAuto, format, resemblance?.value, acceptOverall).let { if (it == Auto.REJECT && cover == Match.SAME) Auto.ASK else it },
             duration = duration,
-            similarity = resemblance?.let { (similarity ?: title).coerceIn(0.0, 1.0) }, deductions = resemblance?.deductions.orEmpty(), limit = resemblance?.limit, limitedBy = resemblance?.limitedBy.orEmpty()
+            similarity = resemblance?.let { (similarity ?: title).coerceIn(0.0, 1.0) }, deductions = resemblance?.deductions.orEmpty(), limit = resemblance?.limit, limitedBy = resemblance?.limitedBy.orEmpty(),
+            cover = cover
         )
     }
 

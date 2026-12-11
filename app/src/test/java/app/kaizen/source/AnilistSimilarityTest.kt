@@ -34,8 +34,10 @@ class AnilistSimilarityTest {
             val title = AnilistMatcher.normalize(t)
             val similarity = AnilistMatcher.similarity(title, c)
             assertTrue("$t / $n $format $year → $similarity", similarity in 0.0..1.0)
-            // Solo el tope de palabras (0,75 como suelo) la puede poner por encima de la puntuación.
-            assertTrue("$t / $n $format $year", similarity <= maxOf(AnilistMatcher.score(title, candidate(n, format = null, year = year)), 0.75) + 1e-9)
+            // Solo el tope de palabras la puede poner por encima de la puntuación: sin él nunca pasa de ella.
+            val uncapped = AnilistMatcher.similarity(title, c, capped = false)
+            assertTrue("$t / $n $format $year", uncapped <= maxOf(0.0, AnilistMatcher.score(title, candidate(n, format = null, year = year))) + 1e-9)
+            assertTrue("$t / $n $format $year", similarity >= uncapped - 1e-9)
             // El formato no entra en la similitud (la revisión lo compara aparte): da lo mismo con cualquiera.
             assertEquals("$t / $n $format $year", AnilistMatcher.similarity(title, candidate(n, format = null, year = year)), similarity, 1e-9)
         }
@@ -55,11 +57,14 @@ class AnilistSimilarityTest {
     private fun similarity(title: String, name: String) = AnilistMatcher.similarity(AnilistMatcher.normalize(title), candidate(name))
 
     @Test
-    fun `con dos palabras iguales o todas las del nombre corto el titulo resta 25 como mucho`() {
-        assertEquals(0.75, similarity("Alpha Bravo Charlie Delta Echo", "Alpha Bravo Lima Mike Oscar"), 1e-9)
-        assertEquals(0.75, similarity("Frieren", "Sousou Frieren Beyond"), 1e-9)
+    fun `con dos palabras iguales o todas las del nombre corto el titulo resta como mucho 25, menos cuantas mas coinciden`() {
+        // La resta es 25 por la parte del nombre largo que no coincide.
+        assertEquals(1 - 0.25 * 3 / 5, similarity("Alpha Bravo Charlie Delta Echo", "Alpha Bravo Lima Mike Oscar"), 1e-9)
+        assertEquals(1 - 0.25 * 2 / 3, similarity("Frieren", "Sousou Frieren Beyond"), 1e-9)
         // «Yaibe» es «Yaiba» con una letra cambiada.
-        assertEquals(0.75, similarity("Kimetsu Yaibe Alpha Bravo", "Kimetsu Yaiba Lima Mike"), 1e-9)
+        assertEquals(1 - 0.25 * 2 / 4, similarity("Kimetsu Yaibe Alpha Bravo", "Kimetsu Yaiba Lima Mike"), 1e-9)
+        // Más palabras en común, menos resta.
+        assertTrue(similarity("Alpha Bravo Charlie Delta Echo", "Alpha Bravo Charlie Delta Oscar") > similarity("Alpha Bravo Charlie Delta Echo", "Alpha Bravo Lima Mike Oscar"))
         // El emparejador (nivel y enlaces) no lo ve.
         assertTrue(AnilistMatcher.score(AnilistMatcher.normalize("Frieren"), candidate("Sousou Frieren Beyond")) < 0.5)
     }
@@ -75,19 +80,19 @@ class AnilistSimilarityTest {
 
     @Test
     fun `la temporada distinta resta fuera del tope`() {
-        assertEquals(0.50, similarity("Alpha Bravo Charlie Delta 2nd Season", "Alpha Bravo Lima Mike"), 1e-9)
+        assertEquals(1 - 0.25 * 2 / 4 - 0.25, similarity("Alpha Bravo Charlie Delta 2nd Season", "Alpha Bravo Lima Mike"), 1e-9)
     }
 
     @Test
     fun `el tope se enseña pero no sirve para aceptar sin preguntar`() {
-        // Cinco palabras de las siete del anime (71 %) y año, episodios y estado iguales: con el tope enseña 68 %, sin él 64 % y no llega al 65 % de aceptar.
+        // Cinco palabras de las siete del anime (71 %) y año, episodios y estado iguales: con el tope enseña 85 %, sin él 64 % y no llega al 65 % de aceptar.
         val candidate = FichaData.ofAnilistJson(
             """{"id":9,"title":{"romaji":"Alpha Bravo Charlie Delta Echo Foxtrot Golf"},"seasonYear":2020,"episodes":12,"status":"FINISHED","genres":["Action","Comedy","Drama","Fantasy","Romance"]}"""
         )!!
         val facts = LocalFacts(true, episodes = 12, airing = false, genres = emptyList(), studio = null, format = null, mal = null, duration = null, names = emptyList(), year = 2020)
         val compared = AnilistAutoReview.judge("web" to "alpha-bravo-charlie-delta-echo", null, facts, candidate).compared
-        assertEquals(0.75, compared.similarity!!, 1e-9)
-        assertEquals(0.68, compared.overall!!, 1e-9)
+        assertEquals(1 - 0.25 * 2 / 7, compared.similarity!!, 1e-9)
+        assertEquals(1 - 0.25 * 2 / 7 - 0.07, compared.overall!!, 1e-9)
         assertEquals(AnilistCompare.Auto.ASK, compared.auto)
     }
 

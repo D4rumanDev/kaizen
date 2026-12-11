@@ -5480,8 +5480,8 @@ class GenreNamesTest {
         val pleiades = FichaData.ofAnilistJson("""{"id":101098,"title":{"romaji":"Gekijouban Ple Ple Pleiades","english":"Overlord Movie: Ple Ple Pleiades"},"synonyms":["Overlord Movie Specials"],"format":"SPECIAL","episodes":2,"status":"FINISHED"}""")!!
         assertEquals(1.0, AnilistCompare.titleSimilarity("Overlord Movie Especiales", pleiades)!!, 1e-9)
         val without = FichaData.ofAnilistJson("""{"id":101098,"title":{"romaji":"Gekijouban Ple Ple Pleiades","english":"Overlord Movie: Ple Ple Pleiades"},"synonyms":[],"format":"SPECIAL","episodes":2,"status":"FINISHED"}""")!!
-        // Sin el sinónimo queda «Overlord», que está entero en el nombre largo: el tope de palabras lo deja en 0,75.
-        assertEquals(0.75, AnilistCompare.titleSimilarity("Overlord Movie Especiales", without)!!, 1e-9)
+        // Sin el sinónimo queda «Overlord», que está entero en el nombre largo: coincide una de sus tres palabras y resta dos tercios de 25.
+        assertEquals(1 - 0.25 * 2 / 3, AnilistCompare.titleSimilarity("Overlord Movie Especiales", without)!!, 1e-9)
     }
 
     @Test

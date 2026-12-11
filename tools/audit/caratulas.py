@@ -71,12 +71,12 @@ def bajar(url):
 
 
 def huella(imagen, lado):
-    """dHash: cada bit dice si un punto de la miniatura es más claro que el de su derecha. Se usa la proporción 2:3 de un cartel."""
+    """dHash: cada bit dice si un punto de la miniatura es más claro que el de su derecha. Se usa la proporción 2:3 de un cartel y se promedia por bloques, como la app (`CoverHash`)."""
     ancho, alto = imagen.size
     util = min(ancho, alto * 2 // 3)
     alto_util = min(alto, util * 3 // 2)
     centro = imagen.crop(((ancho - util) // 2, (alto - alto_util) // 2, (ancho + util) // 2, (alto + alto_util) // 2))
-    puntos = centro.resize((lado + 1, lado), Image.LANCZOS).tobytes()
+    puntos = centro.resize((lado + 1, lado), Image.BOX).tobytes()
     bits = 0
     for fila in range(lado):
         for columna in range(lado):

@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -51,6 +52,7 @@ import app.kaizen.source.AnilistReview
 import app.kaizen.source.AnimeSources
 import app.kaizen.source.AnimeFuente
 import app.kaizen.source.Catalog
+import app.kaizen.source.CoverMatch
 import app.kaizen.source.CatalogBuilder
 import app.kaizen.source.Match
 import app.kaizen.source.PendingSeries
@@ -210,8 +212,16 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
         }
     }
 
+    // La carátula se compara aparte (hay que bajar las imágenes); se guarda con su candidato para no usar la de la serie anterior.
+    val context = LocalContext.current
+    val coverFound by produceState<Pair<FichaData, Match>?>(null, local, candidate) {
+        val picked = local ?: return@produceState
+        val anime = candidate ?: return@produceState
+        value = anime to CoverMatch.of(context, picked.covers, anime.portada)
+    }
+    val cover = coverFound?.takeIf { it.first === candidate }?.second
     // Todas las comparaciones y la decisión se calculan en un solo sitio (AnilistAutoReview.judge); aquí solo se pintan.
-    val judgement = AnilistAutoReview.judge(first, local, lf, candidate)
+    val judgement = AnilistAutoReview.judge(first, local, lf, candidate, cover ?: Match.UNKNOWN)
     val localName = judgement.localName
     val titleScore = judgement.titleScore
     // Un candidato que con el matcher de ahora ya no se parece al título (se guardó con uno anterior) no se pregunta: se descarta y se sigue.
@@ -224,7 +234,8 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
     }
     val compared = judgement.compared
     // Con todos los datos delante: si es clarísimo que es el mismo anime (o que no) se resuelve sin preguntar y se sigue.
-    val verdict = judgement.verdict
+    // Sin la carátula comparada todavía no se resuelve: podría evitar un descarte.
+    val verdict = judgement.verdict.takeIf { cover != null }
     LaunchedEffect(verdict) {
         if (verdict == null || verdict == AnilistCompare.Auto.ASK) return@LaunchedEffect
         if (verdict == AnilistCompare.Auto.ACCEPT && raw == null) return@LaunchedEffect
@@ -257,7 +268,7 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
             Cover(listOfNotNull(candidate?.portada), Modifier.size(PreviewPosterWidth, PreviewPosterHeight).clip(PreviewPosterShape))
         }
         // El parecido y lo que resta se calculan en un solo sitio (AnilistCompare.compare); aquí solo se escriben, encima de los botones.
-        ResemblanceBlock(AnilistCompare.summary(compared))
+        ResemblanceBlock(AnilistCompare.summary(compared), sameCover = compared.cover == Match.SAME)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             // Saltar primero y con el foco: un OK sin querer no decide nada. Saltar no se deshace (no cambia nada).
             if (onPrevious != null) KaizenButton("Anterior", onClick = onPrevious)
@@ -314,12 +325,13 @@ private fun ComparisonTable(series: PendingSeries, localName: String, facts: Loc
 
 /** El parecido con todos los datos y, en dos columnas, lo que resta cada cosa; debajo, el máximo si faltan el año o los episodios. Sin restas ni límite solo se ve el parecido. */
 @Composable
-private fun ResemblanceBlock(summary: AnilistCompare.Summary) {
+private fun ResemblanceBlock(summary: AnilistCompare.Summary, sameCover: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
             Text("Parecido", color = White70, fontSize = Text16)
             Text(summary.parecido, color = Color.White, fontSize = Text20, fontWeight = FontWeight.Bold)
             summary.title?.let { Text("título $it", color = White70, fontSize = Text16) }
+            if (sameCover) Text("Carátula igual", color = StatusOk, fontSize = Text16)
         }
         val half = (summary.deductions.size + 1) / 2
         Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
