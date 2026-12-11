@@ -47,6 +47,16 @@ class CoverHashTest {
         assertNull(CoverHash.of(IntArray(4 * 4), 4, 4))
     }
 
+    @Test
+    fun `el parecido de dos caratulas va de 100 a 0 y sin detalle no hay valor`() {
+        assertEquals(100, CoverHash.similarity(0xFFFF_0000L, 0xFFFF_0000L))
+        // Cuatro puntos distintos de 32 (lo que difieren dos imágenes sin relación): 87 %.
+        assertEquals(87, CoverHash.similarity(0xFFFF_0000L, 0xFFFF_000FL))
+        // La mitad de los puntos o más distintos: nada.
+        assertEquals(0, CoverHash.similarity(0xFFFF_0000L, 0x0000_FFFFL))
+        assertNull(CoverHash.similarity(-1L, -1L))
+    }
+
     // Sin géneros, estudio ni formato: solo coinciden año y episodios.
     private val candidate = FichaData.ofAnilistJson("""{"id":9,"title":{"romaji":"Alpha Bravo"},"seasonYear":2020,"episodes":12,"status":"FINISHED"}""")!!
 

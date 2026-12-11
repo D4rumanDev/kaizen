@@ -20,10 +20,21 @@ internal object CoverMatch {
     private const val HEIGHT = 144
     private val TIMEOUT = 8.seconds
 
-    suspend fun of(context: Context, web: List<String>, anilist: String?): Match = withContext(Dispatchers.IO) {
-        val wanted = anilist?.let { hash(context, it) } ?: return@withContext Match.UNKNOWN
-        val found = web.take(MAX_WEB).any { url -> hash(context, url)?.let { CoverHash.same(it, wanted) } == true }
-        if (found) Match.SAME else Match.UNKNOWN
+    /** El resultado de comparar: si es la misma imagen y cuánto se parece la que más ([CoverHash.similarity]; null sin imágenes que comparar). */
+    class Result(val match: Match, val similarity: Int?)
+
+    suspend fun of(context: Context, web: List<String>, anilist: String?): Match = measure(context, web, anilist).match
+
+    suspend fun measure(context: Context, web: List<String>, anilist: String?): Result = withContext(Dispatchers.IO) {
+        val wanted = anilist?.let { hash(context, it) } ?: return@withContext Result(Match.UNKNOWN, null)
+        var best: Int? = null
+        for (url in web.take(MAX_WEB)) {
+            val found = hash(context, url) ?: continue
+            val value = CoverHash.similarity(found, wanted) ?: continue
+            best = maxOf(best ?: 0, value)
+            if (CoverHash.same(found, wanted)) return@withContext Result(Match.SAME, value)
+        }
+        Result(Match.UNKNOWN, best)
     }
 
     private suspend fun hash(context: Context, url: String): Long? = runCatchingCoop {

@@ -100,7 +100,7 @@ internal object AnilistCompare {
         val t = title.coerceIn(0.0, 1.0)
         val deductions = buildList {
             if (t < 1.0) add(Deduction("título", 1.0 - t))
-            facts.filter { it.penalty > 0.0 }.forEach { add(Deduction(it.label, it.penalty, when (it.match) { Match.CLOSE -> "parecido"; Match.DIFFERENT -> "distinto"; else -> "sin dato" })) }
+            facts.filter { it.penalty > 0.0 }.forEach { add(Deduction(it.label, it.penalty, when (it.match) { Match.CLOSE -> "parecido"; Match.DIFFERENT -> "distinto"; else -> NO_DATA })) }
             addAll(extra.filter { it.amount > 0.0 })
         }
         val missing = facts.filter { it.main && it.match == Match.UNKNOWN }.map { it.label }
@@ -167,18 +167,29 @@ internal object AnilistCompare {
     private fun ceilPercent(x: Double): Int = Math.ceil(x * 100 - 1e-9).toInt()
 
     /**
-     * Los dos textos de la pantalla de dudas, sin lógica en la pantalla: el parecido con el título sin bonos y, si hace falta, lo que resta cada cosa y el máximo al que se limita
-     * por los datos principales que no se pudieron comparar. La segunda línea es null cuando no resta nada y no falta ningún dato.
+     * Lo que escribe la pantalla de dudas, sin lógica en la pantalla: el parecido (y su número, para el color) y lo que resta cada cosa. El máximo por datos principales
+     * que no se pudieron comparar se escribe como una resta más, con lo que de verdad recorta (decidido por el usuario el 11-dic-2026); si las demás ya dejan el número por debajo, no sale.
      */
-    fun summary(c: Compared): Summary = Summary(
-        parecido = "${c.overall?.let { floorPercent(it).toString() } ?: "…"} %",
-        title = c.similarity?.let { "${floorPercent(it)} %" },
-        deductions = c.deductions.map { (it.label.replaceFirstChar(Char::uppercase) + if (it.reason.isEmpty()) "" else " · ${it.reason}") to "−${ceilPercent(it.amount)} %" },
-        limit = c.limit?.let { "Máximo ${floorPercent(it)} %: " + (if (c.limitedBy == listOf("año")) "falta año" else "faltan ${c.limitedBy.joinToString(" y ")}") + " para comparar." }
-    )
+    fun summary(c: Compared): Summary {
+        val percent = c.overall?.let(::floorPercent)
+        val cut = c.limit?.let { 1.0 - c.deductions.sumOf { d -> d.amount } - it }?.takeIf { it > 1e-9 }
+        val all = c.deductions + listOfNotNull(cut?.let { Deduction(c.limitedBy.joinToString(" y "), it, NO_DATA) })
+        val deductions = all.map { Triple(it.label.replaceFirstChar(Char::uppercase) + if (it.reason.isEmpty()) "" else " · ${it.reason}", "−${ceilPercent(it.amount)} %", it.reason) }
+        return Summary(
+            parecido = "${percent?.toString() ?: "…"} %",
+            percent = percent,
+            deductions = deductions.map { (name, amount, _) -> name to amount },
+            // Los géneros que faltan porque las webs no dan ninguno son falta de dato, no una diferencia.
+            noData = deductions.filter { (name, _, reason) -> reason == NO_DATA || (c.genres == Match.UNKNOWN && name.startsWith("Géneros")) }.map { (name, _, _) -> name }.toSet(),
+            partial = c.limitedBy.isNotEmpty()
+        )
+    }
 
-    /** El texto de la pantalla de dudas: el [parecido] y el del [title], lo que resta cada cosa ([deductions]: nombre y cantidad) y, si hace falta, el [limit] por datos que faltan. */
-    class Summary(val parecido: String, val title: String?, val deductions: List<Pair<String, String>>, val limit: String?)
+    /** El motivo de una resta por un dato que no se pudo comparar. */
+    private const val NO_DATA = "sin dato"
+
+    /** El texto de la pantalla de dudas: el [parecido] y su número ([percent]), lo que resta cada cosa ([deductions]: nombre y cantidad), cuáles de ellas son por falta de dato ([noData]) y si quedó el año o los episodios sin comparar ([partial]). */
+    class Summary(val parecido: String, val percent: Int?, val deductions: List<Pair<String, String>>, val noData: Set<String>, val partial: Boolean)
 
     /** El formato que dice el propio título de la serie («… OVA», «… Movie»), para cuando la web no da el suyo; null si no dice nada. */
     fun titleFormat(name: String?): String? = AnilistMatcher.split(AnilistMatcher.normalize(name)).format

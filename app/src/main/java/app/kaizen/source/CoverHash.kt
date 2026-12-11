@@ -42,5 +42,12 @@ internal object CoverHash {
 
     fun same(a: Long, b: Long): Boolean = detailed(a) && detailed(b) && java.lang.Long.bitCount(a xor b) <= MAX_DIFFERENT
 
+    /** Los bits que difieren de media dos imágenes sin relación (la mitad de 64): ahí el parecido es 0. */
+    private const val UNRELATED = 32
+
+    /** Cuánto se parecen dos huellas, de 0 a 100, para enseñarlo (decide [same]); null con una imagen casi lisa. */
+    fun similarity(a: Long, b: Long): Int? =
+        if (detailed(a) && detailed(b)) (UNRELATED - java.lang.Long.bitCount(a xor b)).coerceAtLeast(0) * 100 / UNRELATED else null
+
     private fun detailed(hash: Long) = java.lang.Long.bitCount(hash) in MIN_DETAIL..64 - MIN_DETAIL
 }

@@ -302,11 +302,7 @@ private fun MetaLine(series: Series, episodes: Int, total: Int?, fromAnilist: Bo
         if (series.rateStars > 0f) {
             // Nota en porcentaje (la de estrellas /5 por 20), verde, ámbar o roja según su valor.
             val percent = (series.rateStars * 20).roundToInt()
-            val (background, text) = when {
-                percent >= 80 -> ScoreGood to Color.White
-                percent >= 60 -> ScoreFair to Color.Black
-                else -> ScoreBad to Color.White
-            }
+            val (background, text) = scoreColors(percent, good = 80, fair = 60)
             Chip("$percent%", background, text, FontWeight.Bold)
         }
         if (facts.isNotEmpty()) Text(facts, color = White70, fontSize = Text15, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -326,12 +322,6 @@ private fun NotRecommendedChip(name: String, source: String, slug: String, refoc
             .background(if (focused) Color.White else White20)
             .clickable(role = Role.Button) { NotRecommended.set(name, excluded = false, source = source, slug = slug); runCatching { refocus.requestFocus() }; blocked = false }
             .padding(horizontal = 12.dp, vertical = 4.dp))
-}
-
-@Composable
-private fun Chip(text: String, background: Color = White20, content: Color = Color.White, weight: FontWeight = FontWeight.Normal) {
-    Text(text, color = content, fontSize = Text14, fontWeight = weight, maxLines = 1,
-        modifier = Modifier.clip(ShapePill).background(background).padding(horizontal = 12.dp, vertical = 4.dp))
 }
 
 /** Sinopsis y datos de interés, en paneles bajo la cabecera (como la maqueta). */
@@ -374,15 +364,6 @@ private fun InfoPanels(state: FichaViewModel.State.Ready) {
             CardProgressBar(fraction, Modifier.fillMaxWidth().clip(ShapeSm))
             Text(appString(R.string.ui_progreso_resumen, seen, total), color = TextSecondary, fontSize = Text12, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-    }
-}
-
-@Composable
-private fun InfoPanel(title: String, modifier: Modifier, content: @Composable () -> Unit) {
-    Column(modifier.fillMaxHeight().clip(ShapeMd).background(SurfaceCard).border(1.dp, Border, ShapeMd).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, color = Color.White, fontSize = Text14, fontWeight = FontWeight.Bold)
-        // El contenido se centra en el alto que deja el título: los datos y el progreso no quedan pegados arriba con un hueco debajo.
-        Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)) { content() }
     }
 }
 

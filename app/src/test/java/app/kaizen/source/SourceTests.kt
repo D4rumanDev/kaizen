@@ -5416,17 +5416,20 @@ class GenreNamesTest {
     private val full = FichaData.ofAnilistJson("""{"id":5,"title":{"romaji":"Strike the Blood Final"},"synonyms":[],"seasonYear":2020,"episodes":12,"status":"FINISHED","format":"TV","studios":{"edges":[{"isMain":true,"node":{"name":"Madhouse"}}]}}""")!!
 
     @Test
-    fun `la pantalla dice el parecido, el titulo sin bonos, lo que resta y el limite`() {
+    fun `la pantalla dice el parecido y lo que resta`() {
         val c = cmp(1.06, null, null, 0.97, full)
         val s = AnilistCompare.summary(c)
         assertEquals("90 %", s.parecido)
-        assertEquals("97 %", s.title)
-        assertEquals(listOf("Título" to "−3 %"), s.deductions)
-        assertEquals("Máximo 90 %: faltan año y episodios para comparar.", s.limit)
-        // Con un solo dato principal sin comparar el máximo es 95 % y el verbo concuerda («falta año», «faltan episodios»).
-        assertEquals("Máximo 95 %: faltan episodios para comparar.", AnilistCompare.summary(cmp(1.0, 2020, null, 1.0, full)).limit)
-        val noYear = FichaData.ofAnilistJson("""{"id":5,"title":{"romaji":"Strike the Blood Final"},"synonyms":[],"episodes":12,"status":"FINISHED","format":"TV","studios":{"edges":[{"isMain":true,"node":{"name":"Madhouse"}}]}}""")!!
-        assertEquals("Máximo 95 %: falta año para comparar.", AnilistCompare.summary(cmp(1.0, null, 12, 1.0, noYear)).limit)
+        assertEquals(90, s.percent)
+        // El máximo sale como una resta más, con lo que recorta: así las restas suman lo que le falta al número.
+        assertEquals(listOf("Título" to "−3 %", "Año y episodios · sin dato" to "−7 %"), s.deductions)
+        assertEquals(setOf("Año y episodios · sin dato"), s.noData)
+        // El máximo por datos sin comparar recorta el número aunque no se escriba.
+        val capped = AnilistCompare.summary(cmp(1.0, 2020, null, 1.0, full))
+        assertEquals("95 %", capped.parecido)
+        assertEquals(listOf("Episodios · sin dato" to "−5 %"), capped.deductions)
+        // Con las restas ya por debajo del máximo, este no quita nada y no sale.
+        assertEquals(listOf("Título" to "−10 %"), AnilistCompare.summary(cmp(1.0, 2020, null, 0.90, full)).deductions)
         // Un parecido casi perfecto no se redondea a 100 %, y lo que resta nunca se escribe como 0 %.
         val near = AnilistCompare.summary(cmp(1.0, 2020, 12, 0.996, full))
         assertEquals("99 %", near.parecido)
@@ -5435,7 +5438,6 @@ class GenreNamesTest {
         val ok = AnilistCompare.summary(cmp(1.0, 2020, 12, 1.0, full))
         assertEquals("100 %", ok.parecido)
         assertTrue(ok.deductions.isEmpty())
-        assertNull(ok.limit)
     }
 
     @Test
@@ -5496,10 +5498,26 @@ class GenreNamesTest {
     }
 
     @Test
+    fun `las restas sin dato se distinguen de las que difieren`() {
+        val genres = FichaData.ofAnilistJson("""{"id":5,"title":{"romaji":"X"},"synonyms":[],"seasonYear":2020,"episodes":12,"status":"FINISHED","format":"TV","genres":["Action"]}""")!!
+        val s = AnilistCompare.summary(cmp(1.0, 2020, 12, 0.9, genres, format = null))
+        // Sin ningún género en las webs, lo que resta es falta de dato; con alguno, es una diferencia.
+        assertEquals(setOf("Formato · sin dato", "Estudio · sin dato", "Géneros · faltan 1"), s.noData)
+        val two = FichaData.ofAnilistJson("""{"id":5,"title":{"romaji":"X"},"synonyms":[],"seasonYear":2020,"episodes":12,"status":"FINISHED","format":"TV","genres":["Action","Drama"]}""")!!
+        assertFalse("Géneros · faltan 1" in AnilistCompare.summary(cmp(1.0, 2020, 12, 0.9, two, genres = listOf("accion"))).noData)
+    }
+
+    @Test
+    fun `sin poder comparar el año o los episodios el parecido es parcial`() {
+        assertFalse(AnilistCompare.summary(cmp(1.0, 2020, 12, 1.0, full)).partial)
+        assertTrue(AnilistCompare.summary(cmp(1.0, 2020, null, 0.87, full)).partial)
+    }
+
+    @Test
     fun `sin titulo no hay parecido ni textos de restas`() {
         val c = AnilistCompare.compare(cand, null, 2020, 12, emptyList(), null, null, null, null, emptyList())
         assertEquals("… %", AnilistCompare.summary(c).parecido)
-        assertNull(AnilistCompare.summary(c).title)
+        assertNull(AnilistCompare.summary(c).percent)
         assertTrue(AnilistCompare.summary(c).deductions.isEmpty())
     }
 }

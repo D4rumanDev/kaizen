@@ -8,7 +8,10 @@ import app.kaizen.tv.ui.components.*
 
 import app.kaizen.tv.ui.theme.*
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
@@ -75,6 +79,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 
 /** Lo que enseña la pantalla de dudosas, un solo valor: cargando, error de lectura, sin más series o una pregunta. */
@@ -214,12 +219,13 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
 
     // La carátula se compara aparte (hay que bajar las imágenes); se guarda con su candidato para no usar la de la serie anterior.
     val context = LocalContext.current
-    val coverFound by produceState<Pair<FichaData, Match>?>(null, local, candidate) {
+    val coverFound by produceState<Pair<FichaData, CoverMatch.Result>?>(null, local, candidate) {
         val picked = local ?: return@produceState
         val anime = candidate ?: return@produceState
-        value = anime to CoverMatch.of(context, picked.covers, anime.portada)
+        value = anime to CoverMatch.measure(context, picked.covers, anime.portada)
     }
-    val cover = coverFound?.takeIf { it.first === candidate }?.second
+    val coverResult = coverFound?.takeIf { it.first === candidate }?.second
+    val cover = coverResult?.match
     // Todas las comparaciones y la decisión se calculan en un solo sitio (AnilistAutoReview.judge); aquí solo se pintan.
     val judgement = AnilistAutoReview.judge(first, local, lf, candidate, cover ?: Match.UNKNOWN)
     val localName = judgement.localName
@@ -258,7 +264,7 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
             Text("¿Es el mismo anime?  ·  ${index + 1} de $total", color = Color.White, fontSize = Text20, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Legend(MatchLegend)
         }
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(COMPARE_GAP)) {
             Cover(local?.covers.orEmpty(), Modifier.size(PreviewPosterWidth, PreviewPosterHeight).clip(PreviewPosterShape))
             // Filas apretadas: con el título en dos líneas, diez filas a 8 dp de separación no caben en el alto de la TV y los botones tapaban las últimas (Estado, Estudio, Géneros).
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -268,8 +274,9 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
             Cover(listOfNotNull(candidate?.portada), Modifier.size(PreviewPosterWidth, PreviewPosterHeight).clip(PreviewPosterShape))
         }
         // El parecido y lo que resta se calculan en un solo sitio (AnilistCompare.compare); aquí solo se escriben, encima de los botones.
-        ResemblanceBlock(AnilistCompare.summary(compared), sameCover = compared.cover == Match.SAME)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        ResemblanceBlock(AnilistCompare.summary(compared), sameCover = compared.cover == Match.SAME, coverSimilarity = coverResult?.similarity, noAnswer = asked != null && raw == null, settled = lf.done)
+        // Aire sobre los botones: pegados al marcador parecían parte de él.
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             // Saltar primero y con el foco: un OK sin querer no decide nada. Saltar no se deshace (no cambia nada).
             if (onPrevious != null) KaizenButton("Anterior", onClick = onPrevious)
             KaizenButton("Saltar", onClick = { if (claim()) onDone(null) }, modifier = Modifier.focusRequester(focus))
@@ -319,35 +326,60 @@ private fun ComparisonTable(series: PendingSeries, localName: String, facts: Loc
     // Otros nombres de la web (inglés, sinónimos…): si alguno es uno de AniList lo confirma y cuenta como coincidencia; si no hay ninguno, no resta.
     if (localNames.isNotEmpty()) CompareRow("Otros nombres", localNames.take(2).joinToString(" · "), compared.sharedName ?: candidate?.nombres?.filter { it != candidate.romaji }?.take(2)?.joinToString(" · ")?.ifEmpty { null } ?: if (loading) "…" else "—",
         if (compared.sharedName != null) Match.SAME else Match.UNKNOWN)
-    CompareRow("Géneros", localGenres.joinToString(", ").ifEmpty { "—" }, candidate?.generos?.take(5)?.joinToString(", ")?.ifEmpty { null } ?: "—", compared.genres)
+    CompareRow("Géneros", localGenres.joinToString(", ").ifEmpty { "—" }, candidate?.generos?.take(5)?.joinToString(", ")?.ifEmpty { null } ?: "—", compared.genres, lines = 2)
     if (noAnswer) Text(appString(R.string.ui_anilist_sin_respuesta_saltar), color = StatusWarn, fontSize = Text14)
 }
 
-/** El parecido con todos los datos y, en dos columnas, lo que resta cada cosa; debajo, el máximo si faltan el año o los episodios. Sin restas ni límite solo se ve el parecido. */
+/** Alto fijo del marcador: el número y los botones no se mueven de una serie a otra. */
+private val RESEMBLANCE_HEIGHT = 104.dp
+/** Hueco entre la carátula y la tabla; el marcador lo repite para que sus fichas empiecen donde las etiquetas de la tabla. */
+private val COMPARE_GAP = 20.dp
+
+/**
+ * El marcador: un panel de carátula a carátula con el parecido en grande bajo la de la web, como una nota; al lado, la barra del parecido y una ficha por cada cosa que resta,
+ * repartidas por todo el ancho. El color sigue los umbrales de resolver sin preguntar, sin pasar de ámbar si el año o los episodios quedaron sin comparar; sin AniList
+ * ([noAnswer]) o con las webs aún respondiendo ([settled] false) va sin color.
+ */
 @Composable
-private fun ResemblanceBlock(summary: AnilistCompare.Summary, sameCover: Boolean) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
-            Text("Parecido", color = White70, fontSize = Text16)
-            Text(summary.parecido, color = Color.White, fontSize = Text20, fontWeight = FontWeight.Bold)
-            summary.title?.let { Text("título $it", color = White70, fontSize = Text16) }
-            if (sameCover) Text("Carátula igual", color = StatusOk, fontSize = Text16)
+private fun ResemblanceBlock(summary: AnilistCompare.Summary, sameCover: Boolean, coverSimilarity: Int?, noAnswer: Boolean, settled: Boolean) {
+    val good = (AnilistCompare.ACCEPT_FROM * 100).roundToInt()
+    val percent = summary.percent?.takeIf { settled && !noAnswer }
+    val colors = percent?.let { scoreColors(if (summary.partial) minOf(it, good - 1) else it, good, (AnilistCompare.REJECT_BELOW * 100).roundToInt()) }
+    val (background, text) = colors ?: (White20 to Color.White)
+    val shown = summary.percent?.takeIf { !noAnswer }
+    Row(Modifier.fillMaxWidth().height(RESEMBLANCE_HEIGHT).panelSurface(), horizontalArrangement = Arrangement.spacedBy(COMPARE_GAP), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.width(PreviewPosterWidth), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Parecido", color = Color.White, fontSize = Text14, lineHeight = DeductionLine, fontWeight = FontWeight.Bold)
+            Chip(if (noAnswer) "—" else summary.parecido, background, text, FontWeight.Bold, fontSize = ResemblanceText, lineHeight = ResemblanceLine)
+            // El parecido de la carátula solo informa; en verde, cuando cuenta como la misma imagen.
+            coverSimilarity?.let { Text("Carátula $it %", color = if (sameCover) StatusOk else White70, fontSize = Text14, lineHeight = DeductionLine, maxLines = 1) }
         }
-        val half = (summary.deductions.size + 1) / 2
-        Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-            for (column in summary.deductions.chunked(maxOf(half, 1))) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    column.forEach { (name, amount) ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(name, color = White70, fontSize = Text14, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            Text(amount, color = StatusDown, fontSize = Text14, maxLines = 1, softWrap = false)
-                        }
-                    }
+        Column(Modifier.weight(1f).fillMaxHeight().padding(top = 7.dp, bottom = 7.dp, end = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            CardProgressBar((shown ?: 0) / 100f, Modifier.clip(ShapeSm), height = 6.dp, color = colors?.first ?: White20)
+            // Una sola fila: al ir cada ficha en tres líneas puede ser estrecha y caben todas.
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val chip = Modifier.weight(1f).fillMaxHeight()
+                // Sin restas queda una sola ficha que lo dice: el panel no se queda hueco.
+                if (summary.deductions.isEmpty()) DeductionChip(if (noAnswer) "Sin dato" else if (shown == null) "…" else "Sin restas", null, "", missing = true, chip)
+                for ((name, amount) in summary.deductions) {
+                    DeductionChip(name.substringBefore(" · "), amount, name.substringAfter(" · ", ""), missing = name in summary.noData, chip)
                 }
             }
-            if (summary.deductions.size < 2) Column(Modifier.weight(1f)) {}
         }
-        summary.limit?.let { Text(it, color = StatusWarn, fontSize = Text14) }
+    }
+}
+
+/**
+ * La ficha de una resta: qué dato es, cuánto resta (en gris si es por falta de dato, como en la leyenda) y por qué. La línea del motivo se reserva aunque esté vacía
+ * ([reason] en el título), para que los números de todas las fichas queden a la misma altura.
+ */
+@Composable
+private fun DeductionChip(label: String, amount: String?, reason: String, missing: Boolean, modifier: Modifier) {
+    Column(modifier.clip(ShapeMd).background(White10).padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Text(label, color = White80, fontSize = Text14, lineHeight = DeductionLine, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (amount == null) return@Column
+        Text(amount, color = if (missing) White50 else StatusDown, fontSize = Text20, lineHeight = Text24, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        Text(reason, color = White50, fontSize = Text14, lineHeight = DeductionLine, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -363,10 +395,11 @@ private fun CompareRow(label: String, local: String, remote: String, match: Matc
     }
     val weight = if (header) FontWeight.Bold else FontWeight.Normal
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
-        // Una sola línea por fila (solo el título puede ocupar dos): la etiqueta con ancho propio y los valores recortados con «…».
+        // Una línea por fila (el título y los géneros pueden ocupar dos, algo apretadas): la etiqueta con ancho propio y los valores recortados con «…».
         Text(label, color = White70, fontSize = Text16, maxLines = 1, softWrap = false, modifier = Modifier.width(128.dp))
-        Text(local, color = color, fontSize = Text16, fontWeight = weight, maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Text(remote, color = color, fontSize = Text16, fontWeight = weight, maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        for (value in listOf(local, remote)) {
+            Text(value, color = color, fontSize = Text16, lineHeight = if (lines > 1) Text20 else TextUnit.Unspecified, fontWeight = weight, maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        }
     }
 }
 
