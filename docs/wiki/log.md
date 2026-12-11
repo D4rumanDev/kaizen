@@ -14,7 +14,7 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 
 ---
 
-## 2026-12-11: carátula en las dudas, ayuda, seguridad y limpieza (sin publicar)
+## 2026-12-11: carátula en las dudas, ayuda, seguridad y limpieza
 
 - **Título en las dudas:** la resta ya no es plana: 25 por la parte del nombre largo que no coincide.
 - **Carátula:** nueva coincidencia a favor (`CoverHash`, `CoverMatch`): cuenta para aceptar y evita el descarte por parecido bajo; nunca resta.

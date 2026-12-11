@@ -19,6 +19,15 @@ class HelpPageTest {
     }
 
     @Test
+    fun `dice cuando se llama de verdad a hayahora y a Cloudflare`() {
+        fun line(service: String) = page.lines().single { "<li><b>$service" in it }
+        // La lista se lee al abrir la app y cada 5 minutos (LaLigaBlock.watch), no solo al entrar en Fuentes.
+        assertTrue("al abrir la app y cada 5 minutos" in line("hayahora.futbol"))
+        // Fuentes pide el logotipo a la web de Cloudflare aunque el túnel esté apagado.
+        assertTrue("logotipo" in line("Cloudflare"))
+    }
+
+    @Test
     fun `no carga nada de fuera ni ejecuta codigo`() {
         listOf("<script", "<link", "<img", "<iframe", "href=", "src=", "@import", "url(").forEach { assertFalse(it, it in page) }
     }
