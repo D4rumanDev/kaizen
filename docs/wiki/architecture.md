@@ -5,7 +5,7 @@ tags:
   - architecture
   - modules
   - data-flow
-updated: 2026-12-01
+updated: 2026-12-11
 ---
 
 # Mapa Arquitectónico de Kaizen
@@ -50,7 +50,7 @@ Las uniones de series salen de que dos fichas compartan anime de AniList (más l
 ### A. Fuentes (`app.kaizen.source`, `source.spec`)
 
 - **Fuentes por fichero**: `assets/sources/*.json` (las fuentes empaquetadas, en [CODEBASE-MAP §4](../CODEBASE-MAP.md)) con un `index.json` y su firma ECDSA P-256 (`SpecBundle`, `SpecSources.PUBLIC_KEY`). `ConfigurableSource` es el único motor; `SourceSpec` describe búsqueda, listados, ficha, capítulos y servidores. `RepoConfig` gestiona las direcciones y claves de los repositorios satélite.
-- **Peticiones** (`SourceHttp`, `commons/HostGate`): una a la vez por servidor y por turno; tras varios fallos de red seguidos el servidor entra en pausa (2, 5, 10 min y 1 h) y se avisa; los `403` de bloqueo cuentan, los de verificación no. `FallbackDns` usa DNS sobre HTTPS (1.1.1.1) solo si el de la red no consigue conectar. `TlsPolicy` valida TLS con normalidad.
+- **Peticiones** (`SourceHttp`, `commons/HostGate`): una a la vez por servidor y por turno; tras varios fallos de red seguidos el servidor entra en pausa (2, 5, 10 min y 1 h) y se avisa; los `403` de bloqueo cuentan, los de verificación no. `FallbackDns` recurre a un DNS sobre TLS (puerto 853, de fábrica Quad9) solo si el de la red resolvió el nombre y no se consigue conectar; con un nombre sin resolver lo consulta únicamente para saber de quién es el fallo (ver [red-dns-tls-proxy.md](red-dns-tls-proxy.md)). `TlsPolicy` valida TLS con normalidad.
 - **Verificación de seguridad de una web** (`SourceChallenge`, `bypass/`): si una fuente pide verificación (`403` con `challenge`), la app no la resuelve sola: lo anota y delega en el usuario mediante una ventana web; guarda las cookies y el User-Agent de esa sesión para las siguientes peticiones.
 - **Cachés**: `SourceCache` (fichas), `ApiCache`, `CoverStore` y `BestCovers` (portadas), `MemoryCache`, `SingleFlight` (una petición idéntica concurrente).
 

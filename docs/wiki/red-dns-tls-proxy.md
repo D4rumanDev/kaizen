@@ -6,7 +6,7 @@ tags:
   - red
   - tls
   - dns
-updated: 2026-12-01
+updated: 2026-12-11
 ---
 
 # Red: DNS, TLS y proxy local
@@ -112,7 +112,20 @@ Los operadores bloquean por IP las direcciones de Cloudflare compartidas con web
 - Un servidor pasado al relevo se resuelve así durante 2 minutos; las respuestas se recuerdan 5 minutos y una sin respuesta 30 segundos. Tope de 512 nombres.
 - Solo acepta IPv4 públicas del relevo y descarta las demás. Solo consulta registros A.
 - `noRelay` en una petición respeta el filtro de la red (p. ej. AdGuard): lo que bloquea falla.
-- `diagnose` distingue «la red filtra el nombre» de «el servidor está caído», solo para avisar.
+- `diagnose` distingue, para un nombre que la red no resuelve, si lo filtra la red (el relevo sí lo tiene), si no existe (el relevo tampoco) o si no se sabe (el relevo no contesta o contesta con error). Sirve para avisar y para las estadísticas; la respuesta no se usa para conectar y los nombres de la red local no se preguntan.
+
+## Estadísticas: qué cuenta como fallo
+
+Un fallo causado por la red o el operador no es de la fuente ni del servidor: se anota como incidencia (Estadísticas › Conexión, apartado «De tu red, tu operador o sin comprobar») pero no suma a su porcentaje de fallos, que es lo que ordena fuentes y servidores (`OUTSIDE_CAUSES`, desde el 11-dic-2026).
+
+| Código | Cuándo | ¿Cuenta? |
+|---|---|---|
+| E01 Nombre sin resolver | Ni la red ni el relevo resuelven el nombre | Sí |
+| E23 Bloqueo de LaLiga | La IP del error está en la lista; o, si el error no la dice (tiempo, corte, certificado), todas las IPv4 del servidor lo están y la app no iba por otro camino | No |
+| E29 Bloqueado por tu DNS | La red no resuelve el nombre y el relevo sí, o la red lo manda a una dirección vacía (`0.0.0.0` o una privada) | No |
+| E30 Nombre sin comprobar | La red no lo resuelve y el relevo no contesta | No |
+
+Límites: sin lista de bloqueos (aviso, desvío y WARP «solo con bloqueo» apagados) no se reconoce E23. El registro de errores no hace estas consultas, así que ahí un nombre filtrado sale como E01. Lo anotado antes del cambio no se corrige.
 
 ## Proxy local para reproductores externos
 
@@ -126,4 +139,4 @@ Desde el 20-nov-2026 no llega a direcciones privadas ([`PrivateAddress`](../../a
 - El filtro de direcciones privadas no cubre los prefijos que traducen IPv4 dentro de IPv6 (NAT64, `64:ff9b::/96`).
 - No hay fijación de certificados.
 - La clave privada de WARP (cuenta gratuita anónima) se guarda cifrada con el Keystore de Android (desde el 29-nov; la clave antigua en claro se migra al primer uso); la protegen además el sandbox de Android y `allowBackup=false`. «Renovar la cuenta de WARP» crea una cuenta nueva.
-- Cleartext solo para `127.0.0.1`, `localhost`, `streamtape.com`, `tapecontent.net` y `mediafire.com` (`network_security.xml`).
+- Tráfico sin cifrar solo a `127.0.0.1` y `localhost`, el proxy local (`network_security.xml`, desde el 11-dic-2026).

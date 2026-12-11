@@ -5,12 +5,12 @@ tags:
   - kaizen
   - codebase
   - ubicacion
-updated: 2026-12-01
+updated: 2026-12-11
 ---
 
 # Mapa del código de Kaizen (`docs/CODEBASE-MAP.md`)
 
-Orientación rápida para quien llega al proyecto: puntos de entrada, paquetes, dónde vive cada cosa y cómo se comprueba. Cómo funciona y por qué está en [architecture.md](wiki/architecture.md). Actualizado el 2026-12-08 (versión 6.3.5).
+Orientación rápida para quien llega al proyecto: puntos de entrada, paquetes, dónde vive cada cosa y cómo se comprueba. Cómo funciona y por qué está en [architecture.md](wiki/architecture.md). Actualizado el 2026-12-11 (versión 6.3.5).
 
 ---
 
@@ -26,6 +26,7 @@ Orientación rápida para quien llega al proyecto: puntos de entrada, paquetes, 
 | **Conexión con las fuentes** | `commons/BlockDetour.kt`, `commons/CloudflareRanges.kt`, `commons/LaLigaBlock.kt`, `commons/FallbackDns.kt`, `commons/ClockCheck.kt`, `commons/DnsCheck.kt`, `commons/ConnectionDoctor.kt`, `tv/ui/ConnectionSteps.kt`, `commons/warp/WarpRoutes.kt`, `tv/ui/SourcesPage.kt` | Desvío de IP de Cloudflare ante bloqueos de LaLiga, relevo de DNS, comprobación de la hora, «Arreglar conexión» y WARP como último recurso. Detalle en [red-dns-tls-proxy.md](wiki/red-dns-tls-proxy.md). |
 | **Reproductor** | `tv/exoplayer/` (`PlayerScreen`, `PlaybackController`) y `player/WebPlayerActivity.kt` | ExoPlayer (Media3) con soporte para refresco automático de pantalla (AFR), aceleración de salto y reproductor web de reserva. |
 | **Elección de servidor y calidad** | `tv/TVServersFactory.kt` (orquesta), `tv/servers/` (`ServerFetcher`, `ServerChecker`, `ServerSelector`, `ServerPrompts`, `ServerAttempts`, `PlayerLauncher`), `domain/ServerQuality.kt`, `domain/QualityStats.kt`, `tv/exoplayer/QualityRecorder.kt` | Se mide la calidad de cada fuente y servidor al reproducir y con ella se ordena y se elige. Estadísticas: `tv/ui/StatsPage.kt` y `tv/ui/stats/`; conexión en `domain/` (`ConnectionStats` guarda y lee; `ErrorCatalog`, `ErrorCauses`, `Diagnosis`, `ConnectionHealth`, `ConnectionReports`). |
+| **Ayuda** | `tv/settings/HelpDialog.kt`, `app/src/main/assets/ayuda.html` (ruta desde la raíz) | Configuración › Ayuda: una página local que explica cada apartado; en Configuración no hay textos explicativos. |
 | **Receptor ADB** | `control/AdbControlReceiver.kt` | Receptor de comandos remotos (`am broadcast` a `app.kaizen.action.*`): `BACKUP`, `STATUS`, `EXPORT_FICHAS`, `WALK`, `IMPORT`, `SPLIT`, `FICHA_GET`, `FILL_FICHAS`, `SETTINGS`, `SETTING_GET`, `SETTING_SET`, `ANILIST_AUTO`, `WARP`, `SOURCES`, `SOURCES_CHECK`, `ERRORS`, `BYPASS`, `CACHE_CLEAR`, `LOG_CLEAR`, `SETTINGS_RESET`, `LALIGA`, `IMAGE_MISSES`, `STORE` (requiere activar «Control por ADB» en Configuración › Depuración). |
 | **Verificación de webs** | `source/SourceChallenge.kt`, `tv/ui/VerifySourceDialog.kt` | Detección de Cloudflare/anti-bot (403 con `{"challenge":true}`). Se delega la resolución al usuario en WebView, preservando cookies y User-Agent para futuras peticiones. |
 
@@ -75,7 +76,7 @@ Qué fichero hace qué. El flujo completo y el porqué, en [architecture.md](wik
 | **Fuentes** (definidas en JSON) | `ConfigurableSource`, `spec/` (`SourceSpec`, `RepoConfig`), `SourceHttp`, `SourceChallenge`, `AnimeSource` | Motor único de extracción basado en especificaciones declarativas (`assets/sources/*.json`). Reintentos, cookies de bypass y pausas automáticas. |
 | **Catálogo** (fichas recorridas de las fuentes) | `Catalog`, `CatalogBuilder`, `CatalogTables`, `CatalogState`, `CatalogSnapshot`, `CatalogSeed` | Recorrido periódico (cada 14 días) y agrupación en series. `CatalogSeed` permite descargar e importar catálogos unificados portables y firmados sin esperar al recorrido. |
 | **Identidad de las series** (tabla `Ficha` en `user-db`) | `FichaId`, `Partition`, `Migration`, `MigrationRun`, `AppMigration`, `RuleStore`, `UserDecisions`, `UserRules`, `SeriesIds` (`SeriesLedger`), `SeriesResolver` (entrada del catálogo), `FichaTable`, `UserRows`, `SeriesDedupe`, `SeriesRules`, `SeriesMatch`, `MergeProposals`, `JoinRules` | Asignación de ID único por serie. Las reglas de unión automática exigen coincidencia con AniList; el usuario puede unir o separar mediante decisiones por ficha en `rules.json` (desde la 6.3.0; el `titles.json` antiguo se migra una vez). `JoinRules` filtra los grupos de fichas que llegan de una copia o sincronización: descarta el que contradiga una separación del usuario o junte fichas de animes distintos de AniList. `Catalog.newSeriesFilter` quita las series repetidas del listado del catálogo. |
-| **Emparejado con AniList** | `AnilistMatcher`, `AnilistSync`, `AnilistSyncRunner`, `AnilistReview`, `AnilistCompare`, `LinkEvidence`, `AnilistSeed`, `AnilistShare` (enlaces y fichas por la carpeta de sincronización) | Enlace por evidencia (nombre, año, temporada, episodios, formato, `idMal`). Lo seguro se aplica solo; lo dudoso va a revisión. `AnilistSeed` provee enlaces pre-calculados firmados para instalaciones limpias. |
+| **Emparejado con AniList** | `AnilistMatcher`, `AnilistSync`, `AnilistSyncRunner`, `AnilistReview`, `AnilistCompare`, `LinkEvidence`, `CoverHash`, `CoverMatch` (carátula de la web frente a la de AniList), `AnilistSeed`, `AnilistShare` (enlaces y fichas por la carpeta de sincronización) | Enlace por evidencia (nombre, año, temporada, episodios, formato, `idMal`). Lo seguro se aplica solo; lo dudoso va a revisión. `AnilistSeed` provee enlaces pre-calculados firmados para instalaciones limpias. |
 | **Esquema de datos web** (`WebFicha`) | `WebFichaSchema`, `FichaData`, `FichaResuelta`, `WebFichaQuery`, `FichaFill` | `WebFicha` almacena estrictamente lo que la web declara en un JSON unificado. `FichaResuelta` combina AniList con datos web para visualización sin contaminar la entidad. `FichaFill` completa fichas de las webs en segundo plano. |
 | **Animeoteca** | `Animeoteca` | Enriquecimiento opcional de sinopsis y títulos en español. |
 | **Saltos de cabecera** | `AniSkip` | Detección de openings/endings con validación estricta de duración del vídeo (`forDuration`) y regla 50/50 (openings en la primera mitad, endings en la segunda). |
@@ -93,6 +94,8 @@ Fuentes empaquetadas con firma ECDSA:
 ---
 
 ## 5. Herramientas del Proyecto (`tools/`)
+
+Las dependencias salen solo de `google()` y `mavenCentral()` y Gradle comprueba cada una contra `gradle/verification-metadata.xml`.
 
 Ver la guía exhaustiva en [tools/README.md](../tools/README.md):
 - **`tv.js`**: Operaciones en las teles por ADB (instalar, abrir, registros, copias de seguridad, salud, ajustes). La lista de órdenes está en el README de herramientas.
