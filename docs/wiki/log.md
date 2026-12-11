@@ -14,6 +14,15 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 
 ---
 
+## 2026-12-11: menú, título en las dudas, textos de Configuración y botón Buscar
+
+- **Menú:** abierto cortaba los iconos. El componente de la biblioteca fija su ancho por dentro; cada entrada es ahora un `ListItem` propio de 180 dp. Visto en la Shield.
+- **Dudas de AniList:** el título resta 25 como mucho si los nombres comparten dos palabras (o la única del corto). Medido sobre las dudas pendientes: casi todas quedan en 75 o más, así que el título ya distingue poco entre ellas. Mirar el orden de las palabras no cambia ningún resultado.
+- **Configuración y Estadísticas:** fuera las explicaciones; quedan datos y avisos antes de borrar.
+- **Buscar no se puede ocultar:** es el único acceso al buscador y un ajuste antiguo lo escondía.
+- **Limpieza:** quitados el texto de ayuda que ya no se pintaba en las opciones, un import repetido, una condición sobrante y 12 textos sin uso.
+- **Carátulas:** medido con `tools/audit/caratulas.py`. La calidad baja no afecta; sirve como prueba a favor, no en contra. No está en la app.
+
 ## 2026-12-10: lote publicado e instalado en la Shield
 
 - **Publicado:** `cb3319e` en `main` (auditoría de `auditor-bee`: aprobada con recomendaciones, sin bloqueantes). Antes se recortaron tres detalles privados de este registro en commits sin publicar.

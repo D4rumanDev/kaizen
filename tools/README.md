@@ -26,6 +26,7 @@ Carpeta unificada de utilidades, scripts de mantenimiento, herramientas de audit
    - [`query_plans.py`](#query_planspy)
    - [`ficha_sample.py` y `ficha_keys.py`](#ficha_samplepy-y-ficha_keyspy)
    - [`format_search.py`](#format_searchpy)
+   - [`caratulas.py`](#caratulaspy)
 8. [Edición, Formato y Utilidades de Desarrollo](#8-edición-formato-y-utilidades-de-desarrollo)
    - [`edit.py`](#editpy)
    - [`backslash.py`](#backslashpy)
@@ -317,6 +318,13 @@ python tools/audit/query_plans.py
 Evalúa si las búsquedas en AniList filtradas por formato (`movie`, `ova`, `special`) resuelven correctamente entradas que antes chocaban con series de TV:
 ```bash
 python tools/audit/format_search.py <LINKS.json.gz> <FICHAS.jsonl.gz>
+```
+
+### `caratulas.py`
+Mide si la carátula de la web sirve para reconocer el anime de AniList (huella perceptual dHash). Compara series ya emparejadas de una copia de la TV con su ficha, con otra al azar, con la de nombre más parecido y con una versión de baja calidad. Descarga imágenes de las webs y de AniList (de una en una, con pausa); no escribe nada en la app. Necesita Pillow:
+```bash
+pip install --target <CARPETA_LIBS> pillow
+python tools/audit/caratulas.py backups/tv-<fecha> <CARPETA_CACHE> --libs <CARPETA_LIBS> [--muestra 150]
 ```
 
 ---
