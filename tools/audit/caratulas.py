@@ -138,3 +138,46 @@ for lado in (8, 16):
         for fuente, d in medidas['positivo']:
             por_fuente.setdefault(fuente, []).append(d <= 0.25)
         print('  positivos reconocidos (<= 0.25) por web:', ' · '.join(f'{f} {sum(v)}/{len(v)}' for f, v in sorted(por_fuente.items())))
+
+
+# Variantes de la huella de 8x8 de la app: además de la imagen entera, comparar recortes (quitar un marco, o la franja del título de abajo) y quedarse con la menor distancia.
+def recorte(imagen, borde=0.0, abajo=0.0):
+    ancho, alto = imagen.size
+    return imagen.crop((int(ancho * borde), int(alto * borde), ancho - int(ancho * borde), alto - int(alto * (borde + abajo))))
+
+
+def bits_distintos(a, b):
+    return bin(huella(a, 8) ^ huella(b, 8)).count('1')
+
+
+def con_borde(m):
+    return lambda a, b: [(a, recorte(b, borde=m)), (recorte(a, borde=m), b)]
+
+
+def sin_franja(m):
+    return lambda a, b: [(recorte(a, abajo=m), recorte(b, abajo=m))]
+
+
+VARIANTES = {
+    'base (como la app)': [],
+    'borde 4 %': [con_borde(0.04)],
+    'borde 4 y 8 %': [con_borde(0.04), con_borde(0.08)],
+    'sin franja 20 %': [sin_franja(0.20)],
+    'borde 4 % + franja 20 %': [con_borde(0.04), sin_franja(0.20)],
+    'borde 4 y 8 % + franja 15 y 25 %': [con_borde(0.04), con_borde(0.08), sin_franja(0.15), sin_franja(0.25)],
+}
+
+print('\nVariantes de recorte (huella 8x8, menor distancia en bits de 64; la app acepta hasta 9)')
+for nombre, extras in VARIANTES.items():
+    minimas = {caso: [min(bits_distintos(x, y) for x, y in [(a, b)] + [p for e in extras for p in e(a, b)]) for _, a, b in lista] for caso, lista in casos.items()}
+    for umbral in (7, 8, 9):
+        print(f'  {nombre:34s} <= {umbral}: ' + ' · '.join(f'{c} {sum(d <= umbral for d in m)}/{len(m)}' for c, m in minimas.items() if m))
+
+# La carátula como una resta de 10 puntos como mucho: 0 si la app la reconoce (<= 9 bits); si no, 10 x (bits distintos, con tope en 32) / 32.
+print('\nResta de la carátula con un máximo de 10 puntos (huella 8x8 sin recortes)')
+for caso, lista in casos.items():
+    if not lista:
+        continue
+    restas = [0.0 if (d := bits_distintos(a, b)) <= 9 else 10 * min(d, 32) / 32 for _, a, b in lista]
+    tramos = ' · '.join(f'{nombre} {sum(lo <= r < hi for r in restas) * 100 // len(restas)} %' for nombre, lo, hi in (('0', 0, 0.001), ('1 a 4', 0.001, 5), ('5 a 7', 5, 8), ('8 a 10', 8, 11)))
+    print(f'  {caso:16s} media {sum(restas) / len(restas):4.1f} · reparto de puntos restados: {tramos}')

@@ -227,7 +227,7 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
     val coverResult = coverFound?.takeIf { it.first === candidate }?.second
     val cover = coverResult?.match
     // Todas las comparaciones y la decisión se calculan en un solo sitio (AnilistAutoReview.judge); aquí solo se pintan.
-    val judgement = AnilistAutoReview.judge(first, local, lf, candidate, cover ?: Match.UNKNOWN)
+    val judgement = AnilistAutoReview.judge(first, local, lf, candidate, cover ?: Match.UNKNOWN, coverResult?.penalty ?: 0.0)
     val localName = judgement.localName
     val titleScore = judgement.titleScore
     // Un candidato que con el matcher de ahora ya no se parece al título (se guardó con uno anterior) no se pregunta: se descarta y se sigue.
@@ -240,7 +240,7 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
     }
     val compared = judgement.compared
     // Con todos los datos delante: si es clarísimo que es el mismo anime (o que no) se resuelve sin preguntar y se sigue.
-    // Sin la carátula comparada todavía no se resuelve: podría evitar un descarte.
+    // Sin la carátula comparada todavía no se resuelve: podría evitar un descarte o frenar una aceptación.
     val verdict = judgement.verdict.takeIf { cover != null }
     LaunchedEffect(verdict) {
         if (verdict == null || verdict == AnilistCompare.Auto.ASK) return@LaunchedEffect
@@ -274,7 +274,7 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
             Cover(listOfNotNull(candidate?.portada), Modifier.size(PreviewPosterWidth, PreviewPosterHeight).clip(PreviewPosterShape))
         }
         // El parecido y lo que resta se calculan en un solo sitio (AnilistCompare.compare); aquí solo se escriben, encima de los botones.
-        ResemblanceBlock(AnilistCompare.summary(compared), sameCover = compared.cover == Match.SAME, coverSimilarity = coverResult?.similarity, noAnswer = asked != null && raw == null, settled = lf.done)
+        ResemblanceBlock(AnilistCompare.summary(compared), sameCover = compared.cover == Match.SAME, noAnswer = asked != null && raw == null, settled = lf.done && cover != null)
         // Aire sobre los botones: pegados al marcador parecían parte de él.
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             // Saltar primero y con el foco: un OK sin querer no decide nada. Saltar no se deshace (no cambia nada).
@@ -338,10 +338,10 @@ private val COMPARE_GAP = 20.dp
 /**
  * El marcador: un panel de carátula a carátula con el parecido en grande bajo la de la web, como una nota; al lado, la barra del parecido y una ficha por cada cosa que resta,
  * repartidas por todo el ancho. El color sigue los umbrales de resolver sin preguntar, sin pasar de ámbar si el año o los episodios quedaron sin comparar; sin AniList
- * ([noAnswer]) o con las webs aún respondiendo ([settled] false) va sin color.
+ * ([noAnswer]) o con las webs o la carátula aún sin comparar ([settled] false) va sin color.
  */
 @Composable
-private fun ResemblanceBlock(summary: AnilistCompare.Summary, sameCover: Boolean, coverSimilarity: Int?, noAnswer: Boolean, settled: Boolean) {
+private fun ResemblanceBlock(summary: AnilistCompare.Summary, sameCover: Boolean, noAnswer: Boolean, settled: Boolean) {
     val good = (AnilistCompare.ACCEPT_FROM * 100).roundToInt()
     val percent = summary.percent?.takeIf { settled && !noAnswer }
     val colors = percent?.let { scoreColors(if (summary.partial) minOf(it, good - 1) else it, good, (AnilistCompare.REJECT_BELOW * 100).roundToInt()) }
@@ -351,8 +351,8 @@ private fun ResemblanceBlock(summary: AnilistCompare.Summary, sameCover: Boolean
         Column(Modifier.width(PreviewPosterWidth), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Parecido", color = Color.White, fontSize = Text14, lineHeight = DeductionLine, fontWeight = FontWeight.Bold)
             Chip(if (noAnswer) "—" else summary.parecido, background, text, FontWeight.Bold, fontSize = ResemblanceText, lineHeight = ResemblanceLine)
-            // El parecido de la carátula solo informa; en verde, cuando cuenta como la misma imagen.
-            coverSimilarity?.let { Text("Carátula $it %", color = if (sameCover) StatusOk else White70, fontSize = Text14, lineHeight = DeductionLine, maxLines = 1) }
+            // Lo que no coincide ya sale como una resta; que sea la misma imagen se dice aquí. La línea se reserva siempre para que el número no se mueva de una serie a otra.
+            Text(if (sameCover) "Carátula igual" else "", color = StatusOk, fontSize = Text14, lineHeight = DeductionLine, maxLines = 1)
         }
         Column(Modifier.weight(1f).fillMaxHeight().padding(top = 7.dp, bottom = 7.dp, end = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             CardProgressBar((shown ?: 0) / 100f, Modifier.clip(ShapeSm), height = 6.dp, color = colors?.first ?: White20)

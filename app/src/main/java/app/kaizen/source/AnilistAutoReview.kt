@@ -73,11 +73,11 @@ internal enum class AutoOutcome {
 
 internal object AnilistAutoReview {
     /** Único sitio donde se compara una serie dudosa con su candidato; la pantalla pinta el resultado y ADB lo aplica. */
-    fun judge(first: Pair<String, String>, local: Catalog.Pick?, facts: LocalFacts, candidate: FichaData?, cover: Match = Match.UNKNOWN): Judgement {
+    fun judge(first: Pair<String, String>, local: Catalog.Pick?, facts: LocalFacts, candidate: FichaData?, cover: Match = Match.UNKNOWN, coverPenalty: Double = 0.0): Judgement {
         val localName = local?.name ?: titleFromSlug(first.second)
         val titleScore = AnilistCompare.titleScore(localName, candidate)
         val discard = local != null && candidate != null && titleScore != null && titleScore < AnilistMatcher.DUDOSO_FROM
-        val compared = AnilistCompare.compare(candidate, titleScore, facts.year, facts.episodes, facts.genres, facts.airing, facts.studio, facts.format ?: AnilistCompare.titleFormat(localName), facts.mal, facts.names, facts.duration, AnilistCompare.titleSimilarity(localName, candidate), AnilistCompare.titleSimilarity(localName, candidate, capped = false), cover)
+        val compared = AnilistCompare.compare(candidate, titleScore, facts.year, facts.episodes, facts.genres, facts.airing, facts.studio, facts.format ?: AnilistCompare.titleFormat(localName), facts.mal, facts.names, facts.duration, AnilistCompare.titleSimilarity(localName, candidate), AnilistCompare.titleSimilarity(localName, candidate, capped = false), cover, coverPenalty)
         return Judgement(localName, titleScore, compared, discard, if (local != null && facts.done) compared.auto else null)
     }
 }
@@ -153,13 +153,13 @@ internal object AnilistAutoRunner {
         if (facts.isEmpty()) return AutoOutcome.NO_DATA
         val raw = AnilistReview.candidate(series.anilistId) ?: return AutoOutcome.NO_DATA
         val candidate = FichaData.ofAnilistJson(raw.json)
-        val cover = CoverMatch.of(app.kaizen.App.context, local?.covers.orEmpty(), candidate?.portada)
-        val judgement = AnilistAutoReview.judge(first, local, LocalFacts.of(local, true, facts), candidate, cover)
+        val cover = CoverMatch.measure(app.kaizen.App.context, local?.covers.orEmpty(), candidate?.portada)
+        val judgement = AnilistAutoReview.judge(first, local, LocalFacts.of(local, true, facts), candidate, cover.match, cover.penalty)
         val at = System.currentTimeMillis()
         // El detalle de cada decisión, para medir reglas nuevas con las series reales (el registro es de la TV y no sale de ella).
         val c = judgement.compared
         fun pct(value: Double?) = "%.0f".format((value ?: 0.0) * 100)
-        DebugLog.info("AniList", "Detalle ${first.second} → #${series.anilistId}: título ${pct(judgement.titleScore)} % (sin bonos ${pct(c.similarity)} %) parecido ${pct(c.overall)} % año ${c.year.name} episodios ${c.episodes.name} formato ${c.format.name} estado ${c.status.name} estudio ${c.studio.name} géneros ${c.genres.name} mal ${c.mal.name} nombre ${if (c.sharedName != null) "SI" else "NO"} duración ${c.duration.name} carátula ${c.cover.name} veredicto ${judgement.verdict?.name ?: "-"} descarta ${judgement.discard}")
+        DebugLog.info("AniList", "Detalle ${first.second} → #${series.anilistId}: título ${pct(judgement.titleScore)} % (sin bonos ${pct(c.similarity)} %) parecido ${pct(c.overall)} % año ${c.year.name} episodios ${c.episodes.name} formato ${c.format.name} estado ${c.status.name} estudio ${c.studio.name} géneros ${c.genres.name} mal ${c.mal.name} nombre ${if (c.sharedName != null) "SI" else "NO"} duración ${c.duration.name} carátula ${c.cover.name} resta ${pct(cover.penalty)} % veredicto ${judgement.verdict?.name ?: "-"} descarta ${judgement.discard}")
         return AutoOutcome.resolve(
             AutoOutcome.of(judgement.discard, judgement.verdict), apply,
             accept = { withContext(Dispatchers.IO) { AnilistReviewRepository.accept(series, judgement.titleScore ?: 0.0, raw, at) } },

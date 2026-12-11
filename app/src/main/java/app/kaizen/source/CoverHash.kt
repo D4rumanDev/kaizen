@@ -1,22 +1,42 @@
 package app.kaizen.source
 
 /**
- * Huella perceptual (dHash 8×8) de una carátula, para reconocer la misma imagen aunque sea de menor calidad. Medida con `tools/audit/caratulas.py` (150 series, 11-dic-2026):
- * con [MAX_DIFFERENT] reconoce 112 de las suyas, ninguna al azar y 2 de 107 de nombre parecido; por eso solo es una prueba a favor, nunca en contra.
+ * Huella perceptual (dHash 8×8) de una carátula, para reconocer la misma imagen aunque sea de menor calidad, lleve marco u otra franja con el título. Medida con `tools/audit/caratulas.py`
+ * (300 series, 11-dic-2026): con [MAX_DIFFERENT] la imagen entera reconoce 223 de las suyas y con los recortes 232, ninguna al azar y 2 de 214 de nombre parecido (igual que sin recortes).
+ * Como no reconoce una de cada cuatro, una carátula que no coincide resta como mucho [MAX_PENALTY] y nunca descarta sola.
  */
 internal object CoverHash {
     /** Bits distintos (de 64) que aún cuentan como la misma imagen. */
     private const val MAX_DIFFERENT = 9
     /** Con menos bits encendidos (o apagados) la imagen es casi lisa (un hueco «sin carátula») y no prueba nada. */
     private const val MIN_DETAIL = 5
+    /** Lo más que resta del parecido una carátula distinta (decidido por el usuario el 11-dic-2026). */
+    private const val MAX_PENALTY = 0.10
+    /** Los bits que difieren de media dos imágenes sin relación (la mitad de 64): ahí se resta el máximo. */
+    private const val UNRELATED = 32
 
-    /** La huella de [pixels] (ARGB, por filas) de [width]×[height], mirando el centro con la proporción 2:3 de un cartel; null si es demasiado pequeña. */
-    fun of(pixels: IntArray, width: Int, height: Int): Long? {
-        val useWidth = minOf(width, height * 2 / 3)
-        val useHeight = minOf(height, useWidth * 3 / 2)
+    /** La huella de la imagen entera y de sus recortes: sin un borde del 4 % o del 8 % y sin la franja de abajo del 15 % o del 25 %. Un recorte demasiado pequeño queda a null. */
+    class Print(val full: Long, val border4: Long?, val border8: Long?, val strip15: Long?, val strip25: Long?)
+
+    /** Las huellas de [pixels] (ARGB, por filas) de [width]×[height]; null si es demasiado pequeña. */
+    fun prints(pixels: IntArray, width: Int, height: Int): Print? {
+        val full = of(pixels, width, height) ?: return null
+        return Print(full, of(pixels, width, height, border = 0.04), of(pixels, width, height, border = 0.08), of(pixels, width, height, bottom = 0.15), of(pixels, width, height, bottom = 0.25))
+    }
+
+    /**
+     * La huella de [pixels], quitando antes [border] de cada lado y [bottom] más de abajo, y mirando el centro de lo que queda con la proporción 2:3 de un cartel; null si es demasiado pequeño.
+     */
+    fun of(pixels: IntArray, width: Int, height: Int, border: Double = 0.0, bottom: Double = 0.0): Long? {
+        val fromX = (width * border).toInt()
+        val fromY = (height * border).toInt()
+        val regionWidth = width - 2 * fromX
+        val regionHeight = height - fromY - (height * (border + bottom)).toInt()
+        val useWidth = minOf(regionWidth, regionHeight * 2 / 3)
+        val useHeight = minOf(regionHeight, useWidth * 3 / 2)
         if (useWidth < 9 || useHeight < 8) return null
-        val left = (width - useWidth) / 2
-        val top = (height - useHeight) / 2
+        val left = fromX + (regionWidth - useWidth) / 2
+        val top = fromY + (regionHeight - useHeight) / 2
         // El gris medio de cada una de las 9×8 celdas.
         fun cell(column: Int, row: Int): Long {
             var sum = 0L
@@ -40,14 +60,23 @@ internal object CoverHash {
         return bits
     }
 
-    fun same(a: Long, b: Long): Boolean = detailed(a) && detailed(b) && java.lang.Long.bitCount(a xor b) <= MAX_DIFFERENT
+    fun same(a: Long, b: Long): Boolean = detailed(a) && detailed(b) && different(a, b) <= MAX_DIFFERENT
 
-    /** Los bits que difieren de media dos imágenes sin relación (la mitad de 64): ahí el parecido es 0. */
-    private const val UNRELATED = 32
+    /** Si es la misma imagen: entera, una con marco y la otra sin él, o las dos sin la franja de abajo. */
+    fun same(a: Print, b: Print): Boolean {
+        fun pair(x: Long?, y: Long?) = x != null && y != null && same(x, y)
+        return pair(a.full, b.full) || pair(a.full, b.border4) || pair(a.border4, b.full) || pair(a.full, b.border8) || pair(a.border8, b.full) ||
+            pair(a.strip15, b.strip15) || pair(a.strip25, b.strip25)
+    }
 
-    /** Cuánto se parecen dos huellas, de 0 a 100, para enseñarlo (decide [same]); null con una imagen casi lisa. */
-    fun similarity(a: Long, b: Long): Int? =
-        if (detailed(a) && detailed(b)) (UNRELATED - java.lang.Long.bitCount(a xor b)).coerceAtLeast(0) * 100 / UNRELATED else null
+    /** Lo que resta del parecido (0 a [MAX_PENALTY]): nada si es la misma imagen y, si no, más cuanto más difieren enteras; null con una imagen casi lisa, que no dice nada. */
+    fun penalty(a: Print, b: Print): Double? = when {
+        same(a, b) -> 0.0
+        detailed(a.full) && detailed(b.full) -> MAX_PENALTY * minOf(different(a.full, b.full), UNRELATED) / UNRELATED
+        else -> null
+    }
+
+    private fun different(a: Long, b: Long) = java.lang.Long.bitCount(a xor b)
 
     private fun detailed(hash: Long) = java.lang.Long.bitCount(hash) in MIN_DETAIL..64 - MIN_DETAIL
 }

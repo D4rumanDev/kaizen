@@ -200,7 +200,7 @@ internal object AnilistCompare {
         val sharedName: String?, val overall: Double?, val auto: Auto?, val duration: Match = Match.UNKNOWN,
         /** El parecido del nombre sin bonos (0 a 1), lo que resta cada cosa y el límite por datos que faltan; vacíos sin título. */
         val similarity: Double? = null, val deductions: List<Deduction> = emptyList(), val limit: Double? = null, val limitedBy: List<String> = emptyList(),
-        /** La carátula de la web frente a la de AniList ([CoverMatch]): igual o sin saber; nunca distinta. */
+        /** La carátula de la web frente a la de AniList ([CoverMatch]): igual o sin saber; lo que resta por no reconocerse va en [deductions]. */
         val cover: Match = Match.UNKNOWN
     )
 
@@ -211,7 +211,7 @@ internal object AnilistCompare {
      */
     fun compare(
         candidate: FichaData?, title: Double?, localYear: Int?, localEpisodes: Int?, localGenres: Collection<String>, localAiring: Boolean?, localStudio: String?, localFormat: String?,
-        localMal: Long?, names: List<String>, localDuration: Int? = null, similarity: Double? = null, uncapped: Double? = similarity, cover: Match = Match.UNKNOWN
+        localMal: Long?, names: List<String>, localDuration: Int? = null, similarity: Double? = null, uncapped: Double? = similarity, cover: Match = Match.UNKNOWN, coverPenalty: Double = 0.0
     ): Compared {
         val aired = airedEpisodes(candidate)
         val year = year(localYear, candidate?.anio)
@@ -224,7 +224,7 @@ internal object AnilistCompare {
         val duration = duration(localDuration, localEpisodes, candidate?.duracion, candidate?.episodios)
         val shared = candidate?.let { sharedName(names, it.nombres) }
         // Un nombre compartido suma como coincidencia; no tenerlo no resta (cada web pone los nombres que quiere).
-        // La carátula igual también es una coincidencia; distinta no dice nada.
+        // La carátula igual también es una coincidencia; no reconocerla no cuenta como dato distinto.
         val others = listOf(genres, status, studio, mal, if (shared != null) Match.SAME else Match.UNKNOWN, cover)
         // La duración (solo de fichas de un episodio) suma o resta en el parecido total, pero es un dato débil (hay muchos OVA de 24-25 min): en [auto] solo puede frenar (distinta)
         // y nunca completar las coincidencias que hacen falta para darla por buena; tampoco descarta sola (hacen falta dos que difieran).
@@ -240,15 +240,19 @@ internal object AnilistCompare {
         val mine = GenreNames.anilistSet(localGenres)
         val genresMissing = candidate?.generos.orEmpty().count { it !in mine }
         val genresDeduction = Deduction("géneros", MISSING_GENRE * genresMissing, "faltan $genresMissing")
-        val resemblance = title?.let { parecido(similarity ?: it, facts, listOf(genresDeduction)) }
+        // La carátula que no se reconoce resta como mucho 10 puntos ([CoverHash.penalty]).
+        val shown = listOf(genresDeduction, Deduction("carátula", if (cover == Match.SAME) 0.0 else coverPenalty, "distinta"))
+        val resemblance = title?.let { parecido(similarity ?: it, facts, shown) }
         // El tope del título se enseña y evita descartar, pero no sirve para aceptar sin preguntar.
-        val acceptOverall = title?.let { parecido(uncapped ?: it, facts, listOf(genresDeduction)).value }
+        val acceptOverall = title?.let { parecido(uncapped ?: it, facts, shown).value }
+        // La carátula frena una aceptación pero no descarta sola: una de cada cuatro series buenas no se reconoce.
+        val rejectOverall = title?.let { parecido(similarity ?: it, facts, listOf(genresDeduction)).value }
         return Compared(
             aired, year, episodes, genres, status, studio, format, mal, shared,
             overall = resemblance?.value,
             auto = if (title == null || candidate == null) null else if (mal == Match.DIFFERENT || (mal != Match.SAME && episodesFarApart(localEpisodes, aired, localAiring))) Auto.REJECT
                 // Con la carátula igual no se descarta por parecido bajo: lo decide una persona.
-                else auto(title, year, episodes, forAuto, format, resemblance?.value, acceptOverall).let { if (it == Auto.REJECT && cover == Match.SAME) Auto.ASK else it },
+                else auto(title, year, episodes, forAuto, format, rejectOverall, acceptOverall).let { if (it == Auto.REJECT && cover == Match.SAME) Auto.ASK else it },
             duration = duration,
             similarity = resemblance?.let { (similarity ?: title).coerceIn(0.0, 1.0) }, deductions = resemblance?.deductions.orEmpty(), limit = resemblance?.limit, limitedBy = resemblance?.limitedBy.orEmpty(),
             cover = cover
