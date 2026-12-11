@@ -22,6 +22,9 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 - **Seguridad (hallazgos 2 a 5):** solo `google()` y `mavenCentral()`, con huella de cada dependencia en `gradle/verification-metadata.xml`; la URL y la clave del repositorio ya no se cambian por ADB; sin tráfico en claro fuera del equipo; las listas HLS de más de 4 MB no se leen.
 - **Al cambiar una dependencia:** `./gradlew --write-verification-metadata sha256 :app:testDebugUnitTest :app:assembleTv :app:assembleDebug`. Una tarea nueva (por ejemplo lint) puede pedir lo mismo.
 - **Por comprobar en la TV:** la ayuda con el mando, la carátula en una duda y un vídeo de Streamtape (sin enlace real no se pudo probar por https).
+- **Publicado e instalado:** `0cb66c0`, verificado con `ls-remote`; en la Shield sin `FATAL` ni ANR, con 308 favoritos y 6915 vistos como antes. 1567 pruebas, 0 fallos, 8 saltadas.
+- **Auditoría (tres pasadas):** las dos primeras rechazaron por frases falsas de la ayuda (cuándo se consulta la lista de bloqueos; una petición del logotipo de Cloudflare que ningún código hace); la tercera aprobó.
+- **Limpieza local:** borrada la worktree `reotaku-scrap` (copia con manifiesto). Quedan sin completar `tmp_calidad`, la carpeta de `tablet-reproductor` y las ramas de respaldo: las frena el filtro de órdenes peligrosas.
 
 ## 2026-12-11: menú, título en las dudas, textos de Configuración y botón Buscar
 
