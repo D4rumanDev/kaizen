@@ -23,6 +23,8 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 - Auditoría `auditor-bee`, dos rondas: 1.ª aprobada con recomendaciones (aplicadas las de LaLiga con DNS de relevo y `www.`, y el texto de E01); 2.ª, aprobada. Sin aplicar: el diagnóstico corre con el turno de la web tomado (unos segundos con el puerto 853 cerrado) y, con varios enlaces fallidos, el host mirado puede ser el del último.
 - Publicado `66774e0` (origin/main verificado) e instalado en la Shield a las 11:34 (6.3.5), sin FATAL ni ANR, favoritos 308 y vistos 6915; copia previa `backups/tv-2026-12-11-1034`.
 - Borrados por el usuario: `tmp_calidad`, restos de `.worktrees`, ramas `respaldo/*`, `refs/original` y la rama `mai` de GitHub (comprobado).
+- Documentación al día (red, estadísticas, emparejado y mapa del código). La prueba de rutas de WARP usa las direcciones de ejemplo que admite `ship.js`.
+- La Ayuda llama «Conexión» a la pestaña de Estadísticas, como la pantalla.
 
 ## 2026-12-11: carátula en las dudas, ayuda, seguridad y limpieza
 
