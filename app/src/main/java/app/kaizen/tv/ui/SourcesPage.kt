@@ -176,7 +176,7 @@ private fun LogoBadge(urls: List<String>, health: SourcesHealth, size: Dp, disab
             )
         }
         if (disabled) Box(Modifier.align(Alignment.BottomEnd).size(22.dp).clip(CircleShape).background(Color.DarkGray), contentAlignment = Alignment.Center) {
-            Text("✖", color = Color.LightGray, fontSize = 12.sp)
+            Text("✖", color = Color.White, fontSize = 12.sp)
         }
         else Box(Modifier.align(Alignment.BottomEnd)) { Led(health, 22.dp) }
     }

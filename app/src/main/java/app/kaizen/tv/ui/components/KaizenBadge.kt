@@ -74,7 +74,7 @@ internal fun SeenBadge(modifier: Modifier = Modifier) {
 
 /** «NOVEDAD» (el capítulo 1 de una serie que aparece en recientes, solo mientras está ahí) o «FINAL» (el último capítulo), sobre la imagen, arriba a la izquierda. */
 @Composable
-internal fun NewBadge(label: String = "NOVEDAD", modifier: Modifier = Modifier) {
+internal fun NewBadge(label: String = "NOVEDAD", background: Color = BadgeNew, modifier: Modifier = Modifier) {
     Text(label, color = Color.White, fontSize = BadgeText, fontWeight = FontWeight.Bold, maxLines = 1,
-        modifier = modifier.clip(BadgeShape).background(Accent).padding(horizontal = 6.dp, vertical = 2.dp))
+        modifier = modifier.clip(BadgeShape).background(background).padding(horizontal = 6.dp, vertical = 2.dp))
 }

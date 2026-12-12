@@ -66,6 +66,10 @@ internal val ScoreBad = Color(0xFFC62828)
 internal val SeenGreen = StatusOk
 internal val FailureRed = StatusDown
 
+/** Etiquetas de capítulo sobre la portada: «NOVEDAD» y «FINAL» (distintas entre sí y de los estados). */
+internal val BadgeNew = Color(0xFF00838F)
+internal val BadgeFinal = Color(0xFF7B1FA2)
+
 /** Negro con NN % de opacidad: velos y fondos de marcas sobre imágenes o vídeo (como WhiteNN). */
 internal val Black90 = Color(0xE6000000)
 internal val Black67 = Color(0xAA000000)

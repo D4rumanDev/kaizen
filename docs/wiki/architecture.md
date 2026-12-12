@@ -5,7 +5,7 @@ tags:
   - architecture
   - modules
   - data-flow
-updated: 2026-12-11
+updated: 2026-12-12
 ---
 
 # Mapa Arquitectónico de Kaizen
@@ -98,6 +98,7 @@ Las uniones de series salen de que dos fichas compartan anime de AniList (más l
 
 - Extractores modulares en `videoservers/` (`VidHide`, `Filemoon`, `MixDrop`, `Savefile`, `Dood`, etc.).
 - `ServerMemory`: recuerda el último servidor funcional por serie, facilitando la conmutación automática.
+- **Elección y calidad de servidores (`tv/servers/`, `domain/ServerQuality`, `domain/QualityStats`, `tv/exoplayer/QualityRecorder`)**: mide resolución, velocidad y cortes al ver al menos un minuto de un capítulo para ordenar y elegir mejor cada pareja fuente/servidor. Las estadísticas de actividad, conexión (`ConnectionStats`, `ConnectionReports`, que separa bloqueos de operador/DNS) y calidad se consultan en `tv/ui/StatsPage`.
 - `PlaybackController` y `PlayerScreen`: ExoPlayer (Media3), progreso milimétrico, cambio dinámico de refresco de pantalla (`FrameRateMatcher` / AFR) y aceleración configurable de salto temporal.
 - **`AniSkip` robusto**: consulta la API de saltos de opening y ending validando que la duración reportada coincida con la duración real del vídeo (`forDuration`). Aplica regla temporal 50/50: un opening debe iniciar en la primera mitad del vídeo y un ending en la segunda mitad para evitar marcadores invertidos o falsos positivos.
 - **Pantalla en pausa**: el reproductor libera la pantalla y cede el paso al protector de pantalla tras 10 minutos en pausa.
@@ -117,9 +118,10 @@ Las uniones de series salen de que dos fichas compartan anime de AniList (más l
   - **Emisión** (`EmissionPage`): una fila por día, el título del día entra en la vista (`includeTitleInView`), el de hoy lleva la etiqueta «Hoy» y el foco entra por el lunes (`focusProperties { enter }`).
 - **Configuración (`tv/settings`)**: rejilla de nueve tarjetas **sin subtítulos** (`SettingsPage`); cada una abre un panel lateral (`SettingsPanel`, modelo `SettingItem`: `CheckItem`, `ChoiceItem`, `ActionItem`, `ConfirmItem`, `MultiChoiceItem`, `TextItem`, `ReorderItem`, `SubMenuItem`) con **un solo nivel de submenús** y miga de pan. Un fichero por categoría (`PlayerSettings`, `ScreenSettings`, `NetworkSettings`, `DataSettings`, `BackupSettings`, `AboutSettings`, `LibrarySettings`). Al cerrar un panel o pantalla, el foco vuelve a su tarjeta.
   - **Biblioteca** = panel lateral (`LibrarySettingsItems`: resumen, Dudas de AniList, Series unidas, Fuentes y los submenús Emparejado con AniList y Mantenimiento; cada cifra una sola vez, cargadas por `LibraryStats`) + tres pantallas completas sin cabecera (`LibraryDialog`, `LibraryScreen`: dudas = `PendingTab`, unidas = `JoinedTab`, fuentes = `SourcesTab`).
-  - Preparado y oculto tras `SettingsFlags`: modo parental «Contenido sensible» (géneros ecchi/hentai + marcado manual, blur) y «Actualizaciones» (`KaizenSettings.sensitive*`, `updateMode`); «Contenido sensible» ya funciona (18-nov, ver más abajo); «Actualizaciones» sigue sin lógica.
   - Copia de seguridad en Local / Remota / Mis ajustes (incluye «guardar como predeterminados», `SettingsBackup.saveDefaults/restoreDefaults`) / Restablecer.
-- **Modo parental «Contenido sensible» (18-nov)**: desenfoque de carátulas de series adultas o de géneros ecchi/hentai de AniList (`AnilistCard.sensitive`), o marcadas a mano, en tarjetas (`KaizenPosterCard.rememberSensitive`) y ficha. Lo hace `commons/SensitiveBlur`, una `Transformation` de Coil3 que reduce la imagen a 96 px, le pasa tres desenfoques de caja (`boxBlur`, ventana deslizante, radio = ancho/12) y la amplía con filtro (desde el 19-nov; antes solo reducía a 20 px y salían cuadros de colores; `cacheKey` `sensitive-blur-v2`) porque `Modifier.blur` exige Android 12 y la TV es Android 9. Solo actúa en series enlazadas con AniList; apagado de fábrica.
+- **Ayuda integrada (`tv/settings/HelpDialog`, `assets/ayuda.html`)**: guía local a pantalla completa optimizada para Smart TV (rejilla de 2 columnas, tarjetas de alto contraste y atajos del mando), sin JavaScript ni red.
+- **Actualizaciones desde GitHub (`commons/UpdateChecker`, `UpdateFlow`, `UpdateDownloads`, `tv/ui/UpdateDialog`)**: comprueba nuevas releases en GitHub al arrancar (respetando intervalos y reintentos) o bajo demanda en Acerca de; verifica tamaño, `digest` SHA-256, `versionCode` y firmas antes de publicar temporalmente el APK en Descargas y lanzar `PackageInstaller`.
+- **Modo parental «Contenido sensible»** (`SettingsFlags.SENSITIVE`): desenfoque de carátulas de series adultas o de géneros ecchi/hentai de AniList (`AnilistCard.sensitive`), o marcadas a mano, en tarjetas (`KaizenPosterCard.rememberSensitive`) y ficha. Lo hace `commons/SensitiveBlur`, una `Transformation` de Coil3 que reduce la imagen a 96 px, le pasa tres desenfoques de caja (`boxBlur`, ventana deslizante, radio = ancho/12) y la amplía con filtro (desde el 19-nov; antes solo reducía a 20 px y salían cuadros de colores; `cacheKey` `sensitive-blur-v2`) porque `Modifier.blur` exige Android 12 y la TV es Android 9. Solo actúa en series enlazadas con AniList; apagado de fábrica.
 - **Menú contextual de tarjetas (`tv/ui/CardMenu`)**: con un capítulo, dos bloques con encabezado, «Capítulo N» (Reproducir, Elegir servidor, Marcar visto, Quitar de seguir viendo) y «Serie · nombre» (Abrir ficha, Favorito, Estado, No recomendar, Unir); con una serie sola, sin encabezados.
 - **Ventana de Configuración**: `SettingsDialog` fija la ventana del `Dialog` a pantalla completa (`setLayout(MATCH_PARENT, MATCH_PARENT)`) para evitar una franja horizontal al cerrar un submenú (hipótesis, sin reproducir con capturas).
 - **Estado «en emisión»**: lo decide AniList (`FichaData.estado`, `FichaPolicy.finished`, `AnilistFicha.of`), no `series.day`.

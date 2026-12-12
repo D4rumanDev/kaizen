@@ -5,12 +5,12 @@ tags:
   - kaizen
   - codebase
   - ubicacion
-updated: 2026-12-11
+updated: 2026-12-12
 ---
 
 # Mapa del código de Kaizen (`docs/CODEBASE-MAP.md`)
 
-Orientación rápida para quien llega al proyecto: puntos de entrada, paquetes, dónde vive cada cosa y cómo se comprueba. Cómo funciona y por qué está en [architecture.md](wiki/architecture.md). Actualizado el 2026-12-11 (versión 6.3.5).
+Orientación rápida para quien llega al proyecto: puntos de entrada, paquetes, dónde vive cada cosa y cómo se comprueba. Cómo funciona y por qué está en [architecture.md](wiki/architecture.md). Actualizado el 2026-12-12 (versión 6.3.7).
 
 ---
 
@@ -26,7 +26,8 @@ Orientación rápida para quien llega al proyecto: puntos de entrada, paquetes, 
 | **Conexión con las fuentes** | `commons/BlockDetour.kt`, `commons/CloudflareRanges.kt`, `commons/LaLigaBlock.kt`, `commons/FallbackDns.kt`, `commons/ClockCheck.kt`, `commons/DnsCheck.kt`, `commons/ConnectionDoctor.kt`, `tv/ui/ConnectionSteps.kt`, `commons/warp/WarpRoutes.kt`, `tv/ui/SourcesPage.kt` | Desvío de IP de Cloudflare ante bloqueos de LaLiga, relevo de DNS, comprobación de la hora, «Arreglar conexión» y WARP como último recurso. Detalle en [red-dns-tls-proxy.md](wiki/red-dns-tls-proxy.md). |
 | **Reproductor** | `tv/exoplayer/` (`PlayerScreen`, `PlaybackController`) y `player/WebPlayerActivity.kt` | ExoPlayer (Media3) con soporte para refresco automático de pantalla (AFR), aceleración de salto y reproductor web de reserva. |
 | **Elección de servidor y calidad** | `tv/TVServersFactory.kt` (orquesta), `tv/servers/` (`ServerFetcher`, `ServerChecker`, `ServerSelector`, `ServerPrompts`, `ServerAttempts`, `PlayerLauncher`), `domain/ServerQuality.kt`, `domain/QualityStats.kt`, `tv/exoplayer/QualityRecorder.kt` | Se mide la calidad de cada fuente y servidor al reproducir y con ella se ordena y se elige. Estadísticas: `tv/ui/StatsPage.kt` y `tv/ui/stats/`; conexión en `domain/` (`ConnectionStats` guarda y lee; `ErrorCatalog`, `ErrorCauses`, `Diagnosis`, `ConnectionHealth`, `ConnectionReports`). |
-| **Ayuda** | `tv/settings/HelpDialog.kt`, `app/src/main/assets/ayuda.html` (ruta desde la raíz) | Configuración › Ayuda: una página local que explica cada apartado; en Configuración no hay textos explicativos. |
+| **Ayuda** | `tv/settings/HelpDialog.kt`, `app/src/main/assets/ayuda.html` (ruta desde la raíz) | Configuración › Ayuda: página local adaptada a Smart TV (tarjetas, rejilla de 2 columnas, atajos de mando, sin JS ni enlaces) que explica cada apartado. |
+| **Actualizaciones** | `commons/UpdateChecker.kt`, `commons/UpdateFlow.kt`, `commons/UpdateDownloads.kt`, `tv/ui/UpdateDialog.kt`, `UpdateInstallReceiver` | Comprobación de releases en GitHub, descarga verificada (SHA-256 y firmas), copia temporal en Descargas e instalación con `PackageInstaller`. |
 | **Receptor ADB** | `control/AdbControlReceiver.kt` | Receptor de comandos remotos (`am broadcast` a `app.kaizen.action.*`): `BACKUP`, `STATUS`, `EXPORT_FICHAS`, `WALK`, `IMPORT`, `SPLIT`, `FICHA_GET`, `FILL_FICHAS`, `SETTINGS`, `SETTING_GET`, `SETTING_SET`, `ANILIST_AUTO`, `WARP`, `SOURCES`, `SOURCES_CHECK`, `ERRORS`, `BYPASS`, `CACHE_CLEAR`, `LOG_CLEAR`, `SETTINGS_RESET`, `LALIGA`, `IMAGE_MISSES`, `STORE` (requiere activar «Control por ADB» en Configuración › Depuración). |
 | **Verificación de webs** | `source/SourceChallenge.kt`, `tv/ui/VerifySourceDialog.kt` | Detección de Cloudflare/anti-bot (403 con `{"challenge":true}`). Se delega la resolución al usuario en WebView, preservando cookies y User-Agent para futuras peticiones. |
 

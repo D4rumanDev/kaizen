@@ -279,7 +279,7 @@ internal fun MediaCard(
             Cover(covers, Modifier.fillMaxSize(), blur = rememberSensitive(source, slug), tier = coverTier)
             if (isNew || isFinal || status != app.kaizen.domain.SeriesStatus.NONE) {
                 Column(Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 6.dp, end = 34.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp)) {
-                    if (isNew) NewBadge() else if (isFinal) NewBadge("FINAL")
+                    if (isNew) NewBadge() else if (isFinal) NewBadge("FINAL", BadgeFinal)
                     if (status != app.kaizen.domain.SeriesStatus.NONE) StatusBadge(status)
                 }
             }

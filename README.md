@@ -1,30 +1,44 @@
 # KAIZEN
 
-Aplicación de anime para Android TV (probada en un tvbox). Reúne varias fuentes en una sola interfaz con el mando a distancia: animeav1, animegratis y jkanime.
+Aplicación de anime para **Android TV** (probada en NVIDIA Shield TV, Sony BRAVIA y tableta). Reúne varias fuentes web en una sola interfaz 100 % navegable con el mando a distancia (y adaptada también a pantalla táctil): `animeav1`, `animeflv`, `animeflv.ar`, `animegratis`, `jkanime`, `monoschinos` y `verani`.
 
 ## Qué hace
 
-- Catálogo interno que recorre cada fuente cada 14 días y une las series repetidas entre fuentes.
-- Notas ponderadas de todas las fuentes activas, y recientes ordenados por fecha.
-- Buscar (texto, géneros y orden), Mejores en general, Inicio y Emisión.
-- Reproductor con las teclas multimedia del mando.
-- Copias de seguridad en una carpeta de red SMB (un NAS) para pasar favoritos, historial y ajustes de una tele a otra, con asistente para elegir la carpeta.
-- Estados de serie (Viendo, Completada, Pendiente, Descartada), sección «Mi lista», y orden y filtro por estado en un panel lateral oculto de cada lista.
-- Filas «Continuar viendo» y «Capítulos recientes» en la pantalla de inicio de Android TV, búsqueda tolerante a acentos y vocales largas, ficha con botones reorganizados, menú lateral ordenable (también «Fuentes») y estadísticas ampliadas.
-- El reproductor suelta la pantalla en pausa (a los 10 min se cierra, para el protector de pantalla), el contador de vistos y el corazón de favorito de las tarjetas siguen el mismo criterio que la ficha, y el panel lateral filtra por «Solo favoritas» y por capítulos vistos o no vistos en «Recientes».
-- Bypass de Cloudflare con el mismo protocolo de pausas que las fuentes, ventana con las fases al cargar un capítulo, reproductor con las proporciones de SmartTube, tamaños y colores unificados, Configuración reorganizada (con pantallas de tarjetas para ordenar botones y secciones) y el análisis de los cuelgues por disco lento.
+- **Catálogo unificado y AniList:** recorre periódicamente las fuentes activas (o importa semillas portables firmadas) y agrupa las series repetidas mediante emparejado con **AniList**, con revisión interactiva de dudas, puntuaciones claras y carátula común.
+- **Inicio y exploración:** secciones configurables (*Inicio*, *Favoritos*, *Mi lista*, *Vistos*, *Recomendados*, *Mejores*, *Emisión*, *Fuentes*), filas «Continuar viendo» y «Capítulos recientes», búsqueda tolerante a acentos y vocales largas, filtros por estado/género y orden personalizable.
+- **Reproductor Media3 (ExoPlayer):** controles adaptados al mando y al toque en tableta, cambio automático de refresco (AFR), salto de intro y cierre con **AniSkip** (validado por duración), cuenta atrás de siguiente capítulo, decodificador alternativo y ordenación inteligente de servidores según su **calidad real medida**.
+- **Red resistente a bloqueos:** bypass de Cloudflare con el mismo protocolo de pausas que las fuentes, desvío de IP ante bloqueos de LaLiga (`hayahora.futbol`), DNS de relevo sobre TLS (Quad9) y túnel **WARP** integrado exclusivo para Kaizen.
+- **Copias y sincronización multi-dispositivo:** copias locales, en carpeta de red **SMB** (con asistente mDNS) y sincronización remota (**WebDAV** o SMB) de favoritos, historial, estados, reglas de unión, enlaces de AniList y ajustes de comportamiento entre televisores.
+- **Estadísticas, Ayuda y Actualizaciones:** estadísticas de actividad, conexión (separando bloqueos de operador/DNS) y calidad por servidor; ayuda integrada pensada para Smart TV en `Configuración › Ayuda`; y aviso e instalación verificada de nuevas versiones desde GitHub Releases.
+- **Modo parental:** desenfoque de carátulas de contenido sensible en Android TV 9+.
 
-## Compilar
+## Compilar y probar
 
-Requiere JDK 17 y el SDK de Android. El tipo de compilación se llama `tv`.
+Requiere **JDK 17** y el **SDK de Android**. La variante de producción se llama `tv`.
 
+```bash
+# Pruebas unitarias en la JVM
+./gradlew --no-daemon :app:testDebugUnitTest
+
+# Compilación de la variante TV
+./gradlew --no-daemon :app:assembleTv
 ```
-./gradlew :app:assembleTv
-./gradlew :app:testDebugUnitTest
-```
 
-`tools/build-kaizen.sh` (Git Bash) compila, firma, instala en el dispositivo por ADB y comprueba el arranque.
+### Herramientas principales (`tools/`)
+
+- `node tools/tv.js deploy` — compila, instala de forma segura (`-r -f` en memoria interna) y verifica el arranque en la TV por ADB.
+- `node tools/tv.js logs` — recoge `debug.jsonl` y `logcat` de la TV.
+- `node tools/ship.js check` — ejecuta comprobaciones de seguridad, pruebas unitarias y compilación generando el SHA de auditoría.
+- `node tools/release.js` — automatización de release en GitHub e instalación.
+- `tools/build-kaizen.sh` — script clásico en Git Bash para compilar, firmar, instalar y comprobar arranque.
+
+## Documentación
+
+- **[Mapa del código](docs/CODEBASE-MAP.md)** — puntos de entrada, paquetes, ficheros clave y comandos de verificación.
+- **[Base de conocimiento (Wiki)](docs/wiki/index.md)** — índice general de guías, referencias, pendientes y bitácora.
+- **[Mapa de arquitectura](docs/wiki/architecture.md)** — subsistemas internos y flujo de datos de la web a la pantalla.
+- **[Manual de herramientas](tools/README.md)** — guía completa de scripts (`tv.js`, `ship.js`, `release.js`, `bench.js`, auditoría y conectores).
 
 ## Licencia
 
-MIT. Ver `LICENSE`. El código de UKIKU en el que se basa este proyecto, lo que KAIZEN toma de SmartTube y los agradecimientos a todos los proyectos y personas de los que depende están en `THIRD_PARTY.md`.
+MIT. Ver [LICENSE](LICENSE). El código de UKIKU en el que se basa este proyecto, lo que KAIZEN toma de SmartTube y los agradecimientos a todos los proyectos y personas de los que depende están en [THIRD_PARTY.md](THIRD_PARTY.md).

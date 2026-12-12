@@ -6,7 +6,7 @@ tags:
   - memory
   - android-tv
   - kaizen
-updated: 2026-12-01
+updated: 2026-12-12
 ---
 
 # Base de conocimiento de Kaizen (`docs/wiki`)
@@ -37,6 +37,8 @@ Cómo está ordenada: la **guía** dice cómo es Kaizen y qué reglas sigue; la 
 - **[Esquema de la ficha de una web](webficha-esquema.md)**: la forma única que rellenan todas las fuentes (`WebFicha`).
 - **[Control por ADB](control-por-adb.md)**: las veinticinco acciones del receptor, qué leen y qué escriben.
 - **[Red: DNS, TLS y proxy local](red-dns-tls-proxy.md)**: qué cliente valida qué, el relevo DNS, las reglas del proxy y los límites conocidos.
+- **[Calidad por servidor](../superpowers/specs/2026-12-10-calidad-servidores-design.md)**: diseño de la medición de calidad en reproducción, ordenación de servidores y pestaña de Estadísticas.
+- **[Ayuda en pantalla (`ayuda.html`)](../../app/src/main/assets/ayuda.html)**: guía local integrada en `Configuración › Ayuda`, diseñada para lectura en Smart TV.
 - **[Lecciones de octubre](lecciones-de-octubre.md)**: causas y trampas ya resueltas, de antes de que empezara el registro.
 
 ## 3. Operación: lo que se hace y lo que queda

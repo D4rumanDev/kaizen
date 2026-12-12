@@ -47,8 +47,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlin.time.Duration.Companion.seconds
 
-/** Una señal sobre el icono de una entrada del menú: [symbol] (vacío = solo el punto), [color] y la causa en pocas palabras. */
-internal data class MenuBadge(val symbol: String, val color: Color, val line: String)
+/** Una señal sobre el icono de una entrada del menú: [symbol] (vacío = solo el punto), [color] de fondo, [line] con la causa y [contentColor] legible sobre [color]. */
+internal data class MenuBadge(val symbol: String, val color: Color, val line: String, val contentColor: Color = Color.Black)
 
 /** Lo que se sabe de la conexión sin medir nada nuevo. */
 internal data class SourcesSignals(
@@ -77,7 +77,7 @@ internal fun sourcesBadge(s: SourcesSignals): MenuBadge? {
         s.laLiga -> MenuBadge("!", StatusWarn, "Bloqueo LaLiga")
         s.dnsFails -> MenuBadge("!", StatusWarn, "Falla el DNS")
         bad > 0 -> MenuBadge("$bad", StatusWarn, if (bad == 1) "1 fuente falla" else "$bad fuentes fallan")
-        s.warpUp -> MenuBadge("W", Accent, "WARP activo")
+        s.warpUp -> MenuBadge("W", Accent, "WARP activo", contentColor = Color.White)
         else -> null
     }
 }
@@ -140,7 +140,7 @@ internal fun MenuIcon(icon: Int, badge: MenuBadge?) {
                     .clip(CircleShape).background(badge.color).semantics { contentDescription = badge.line },
                 contentAlignment = Alignment.Center
             ) {
-                if (!dot) Text(badge.symbol, color = Color.Black, fontSize = 9.sp, lineHeight = 9.sp, fontWeight = FontWeight.Bold)
+                if (!dot) Text(badge.symbol, color = badge.contentColor, fontSize = 9.sp, lineHeight = 9.sp, fontWeight = FontWeight.Bold)
             }
         }
     }

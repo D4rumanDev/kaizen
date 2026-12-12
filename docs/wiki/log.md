@@ -5,7 +5,7 @@ tags:
   - rsc
   - activity
   - decisions
-updated: 2026-12-01
+updated: 2026-12-12
 ---
 
 # Registro de Actividad y Decisiones (`log.md`)
@@ -13,6 +13,24 @@ updated: 2026-12-01
 Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, hitos y decisiones técnicas del proyecto Kaizen.
 
 ---
+
+## 2026-12-12: Ayuda para Smart TV y actualización de la documentación del proyecto
+
+- **`app/src/main/assets/ayuda.html`:** rediseñada para lectura a distancia en Smart TV manteniendo compatibilidad total con `HelpDialog.kt` (HTML y CSS puros, sin JS ni enlaces). Incorpora la paleta oficial (`KaizenColors`), tipografía de 20 px, rejilla de 2 columnas en pantalla ancha, guía rápida con insignias de botones del mando y tarjetas escaneables para todas las categorías.
+- **Legibilidad de chapas en TV (`SidebarBadges.kt`, `SourcesPage.kt`, `ayuda.html`):** añadido `contentColor` a `MenuBadge` para que la chapa `W` de WARP sobre fondo azul oscuro (`Accent` `#2675D8`) use texto blanco en lugar de negro, y `✖` en fuente desactivada use blanco sobre `Color.DarkGray`; reflejado en `ayuda.html` para mantener paridad exacta.
+- **Colores propios para `NOVEDAD` y `FINAL` (`KaizenColors.kt`, `KaizenBadge.kt`, `KaizenPosterCard.kt`, `ayuda.html`):** separados del azul `Accent` (`#2675D8`, idéntico al de `VIENDO`): `NOVEDAD` pasa a cian oscuro (`BadgeNew`, `#00838F`) y `FINAL` a morado (`BadgeFinal`, `#7B1FA2`), ambos con texto blanco y reflejados en `ayuda.html`.
+- **Documentación del proyecto:** actualizados `README.md` (características actuales, 7 fuentes, comandos y enlaces), `docs/CODEBASE-MAP.md` (versión `6.3.7`, Ayuda y Actualizaciones en §1), `docs/wiki/architecture.md` (actualizaciones desde GitHub, ayuda integrada y calidad por servidor; retirada la nota obsoleta sobre `SettingsFlags.UPDATES`) y `docs/wiki/index.md`.
+- **Verificación:** `./gradlew.bat --no-daemon :app:assembleTv :app:testDebugUnitTest` en verde (`BUILD SUCCESSFUL`).
+
+## 2026-12-12: la v6.3.6 no se podía instalar; copia del APK en Descargas
+
+- Causa: `v6.3.6` se publicó con `versionCode 271` / `6.3.5` dentro del APK. La app la ofrecía por la etiqueta y la rechazaba al comparar el paquete (correcto). `release.js` no comprobaba la versión.
+- Cambios, sin publicar: versión `6.3.7` / `272`; `release.js` exige etiqueta = `versionName` y `versionCode` mayor que el de la última release (**freno sin probar en ejecución**); el APK verificado se copia a Descargas y se borra cuando está instalado.
+- Evidencia: `testDebugUnitTest` y `assembleTv` en verde. Sin probar en ningún equipo.
+- Ayuda: dibujo SVG del mando en «Uso rápido», fuera las cajas y el pie repetidos, corregida la frase de la carátula (resta hasta 10 puntos) y `HelpPageTest` con los títulos nuevos. Vista en Chrome a 960 y 600 px sin texto cortado.
+- Ayuda ampliada a guía de uso con iconos y dibujos: menús, panel de ordenar, marcas de carátulas, menú de carátula (con los estados en las marcas), ficha, ventana de carga, botones del reproductor, AniSkip y siguiente capítulo, tablet, actualización y avisos de Fuentes. Herramienta nueva `tools/vector2svg.py`.
+- Visto al escribirla: con el salto de respaldo en «Desactivado» tampoco se usa AniSkip aunque su casilla siga marcada. Sin cambiar.
+- De la auditoría: `release.js` compara también la versión del APK compilado, y en Android 9 una copia a medias en Descargas se borra.
 
 ## 2026-12-11: estadísticas, bloqueos de LaLiga y de DNS
 
@@ -25,6 +43,7 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 - Borrados por el usuario: `tmp_calidad`, restos de `.worktrees`, ramas `respaldo/*`, `refs/original` y la rama `mai` de GitHub (comprobado).
 - Documentación al día (red, estadísticas, emparejado y mapa del código). La prueba de rutas de WARP usa las direcciones de ejemplo que admite `ship.js`.
 - La Ayuda llama «Conexión» a la pestaña de Estadísticas, como la pantalla.
+- Instalado `c9641ce` en la Shield a las 13:32 (copia previa `backups/tv-2026-12-11-1232`; favoritos 308 y vistos 6915). La comprobación de «proceso vivo» falló: con la tele dormida, una orden `am force-stop` de fuera de la app la detiene a los pocos segundos de abrirla (sin FATAL ni ANR); era una automatización de Home Assistant en la RPI (la corrigió el usuario). Repetida la comprobación: la app sigue abierta a los 40 s, sin FATAL, ANR ni detenciones.
 
 ## 2026-12-11: carátula en las dudas, ayuda, seguridad y limpieza
 
@@ -1382,3 +1401,16 @@ Al unificar la documentación, los párrafos fechados de §3.G de `architecture.
 - El SPLIT no escribe «Catálogo reagrupado» (solo el arranque); se dio por terminado con la app a 0 % de CPU. Con la app ocupada en el arranque el receptor puede dar ANR: lanzar el SPLIT con la app tranquila.
 - `sync_auto` otra vez en `true` en las dos. BRAVIA sincronizó bien (descartó las 18 uniones del estado viejo de la Shield, sin elementos quitados). La Shield no llegó al NAS (SmbException al NAS, NAS en copia de seguridad): pendiente sincronizarla y comprobar `nas-despues-*`.
 - En el árbol, sin versión: ajustes de copias y carpeta de red por ADB (`smb_*`, `copias_*`, `estadisticas_dias`).
+
+## 2026-12-11: marcador del parecido en las dudas de AniList (commit 3934779, sin push)
+
+- El parecido se lee como una nota: número grande bajo la carátula de la web, barra y una ficha por resta (dato, cantidad y motivo). Ámbar, nunca verde, si el año o los episodios quedaron sin comparar; el máximo por datos que faltan sale como una resta más. Título y géneros en hasta dos líneas.
+- Nuevo «Carátula N %», solo informativo. El cálculo, los umbrales y lo que se decide solo no cambian.
+- Instalado en la Shield con copia previa (`tv-2026-12-11-1352`), cada versión auditada antes de instalar.
+- Pendiente: reconocer la misma carátula con marco o título impreso (dos casos reales difieren en 14 y 13 bits, límite 9; medir antes con `tools/audit/caratulas.py`).
+
+## 2026-12-11: la carátula resta en las dudas de AniList
+
+- Decisión del usuario: la carátula no reconocida resta como un dato más, 10 puntos como máximo. Igual o sin imagen no resta; la resta nunca descarta sola y sí puede frenar una aceptación automática.
+- `CoverHash` reconoce también la imagen con marco (4 y 8 %) o con otra franja abajo (15 y 25 %). Medido con `tools/audit/caratulas.py` (300 series): de 223 a 232 reconocidas, falsos positivos sin cambio (0/300 al azar, 2/214 de nombre parecido). El script mide sobre las imágenes originales y sin el filtro de imagen lisa; la app usa miniaturas de 96×144, así que la cifra es aproximada.
+- Instalado en la Shield (APK `54ee3ddd…b1e7`), copia previa `backups/tv-2026-12-11-1642` (restauración no probada). Commit `afcd0cf`, publicado en origin/main y release `v6.3.6` (APK sha256 `192568be…`; recompilado en la carpeta principal, no es byte a byte el de la Shield, pero sale del mismo commit).
