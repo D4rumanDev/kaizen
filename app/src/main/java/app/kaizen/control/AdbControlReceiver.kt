@@ -239,7 +239,12 @@ class AdbControlReceiver : BroadcastReceiver() {
         val book = inBook.groupingBy { it.first }.eachCount()
         val counts = dao.countsBySource().joinToString(" ") { "${it.sourceId}=${it.total}" }
         val perSource = book.keys.sorted().joinToString(" ") { "$it=${missing[it] ?: 0}/${book[it]}" }
-        ok("catalogo_por_fuente: $counts | fichas_del_libro_fuera_del_catalogo (fuera/total): $perSource")
+        val fmt = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.ROOT)
+        val walks = book.keys.sorted().joinToString(" ") {
+            val s = app.kaizen.source.CatalogStates[it]
+            "$it=" + if (s.walkedAt == 0L) "nunca" else "recorrida ${fmt.format(s.walkedAt)} (anunciaba ${s.total})"
+        }
+        ok("catalogo_por_fuente: $counts | fichas_del_libro_fuera_del_catalogo (fuera/total): $perSource | recorrido: $walks")
     }
 
     private suspend fun fillFichas(intent: Intent): Reply {

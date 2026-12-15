@@ -18,7 +18,9 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 
 - Nueva operación ADB `catalog` (solo lectura): fichas del catálogo por fuente y fichas del libro que no están en él. animeav1, animeflv, animeflvar y jkanime: 0 fuera. **animegratis: 2 395 de 5 943 fuera** (catálogo 3 548). monoschinos y verani están desactivadas.
 - La web sí las tiene: el directorio HTML llega a la página 494 (12 series por página, ≈5 928) y las fichas que faltaban responden 200. El registro muestra «la API pide verificación (403); se recorre el directorio HTML» cada ~2 min entre 13:37 y 14:05: el recorrido se reintenta y no llega al final.
-- Causa exacta sin confirmar; queda en pendientes.
+- **Causa (confirmada con el registro de las 13:37-14:05):** AnimeGratis pide verificación de seguridad también en `/directorio` («Bloqueo (403) … no respondió (/directorio)» y «vuelve a pedir verificación pese a la guardada»). La página que falla agota los 6 intentos de `pageWithRetry` (2+4+…+64 s ≈ 2 min, de ahí las líneas cada ~2 min), el recorrido entero se da por fallido y el catálogo se queda con lo que ya tenía (3 548 ≈ 296 páginas de 12). No es un fallo de `parseLastPage` ni del cursor: desde fuera las páginas 1 a 494 responden 200 con 12 series (la 494, con 10; la 495, 404).
+- La verificación la hace el usuario a propósito (tarjeta «Verificar» en Inicio; la app no la resuelve sola). `tv.js catalog` ahora también da, por fuente, cuándo se recorrió y cuántas series anunciaba (animegratis: 12-15 13:51, 5 926).
+- Sin arreglo de código: sortear la verificación no procede. Mejora posible aparte: que un recorrido interrumpido conserve las páginas ya traídas y siga desde donde se cortó.
 
 ## 2026-12-15: dudas de AniList: «quedan N», marcador compacto y limpieza de marcas «por decidir»
 
