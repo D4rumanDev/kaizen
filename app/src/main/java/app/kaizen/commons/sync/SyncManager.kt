@@ -10,6 +10,8 @@ import app.kaizen.database.CatalogDB
 import app.kaizen.database.UserDB
 import app.kaizen.source.AnilistShare
 import app.kaizen.source.CatalogBuilder
+import app.kaizen.source.DecisionApply
+import app.kaizen.source.DecisionShare
 import app.kaizen.source.spec.RepoConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.withLock
@@ -93,6 +95,20 @@ object SyncManager {
         withContext(Dispatchers.IO) { fichas.forEach { (source, slug) -> Removals.noteLinkRemoved("$source:$slug") } }
     }
 
+    /**
+     * Sube las decisiones propias, guarda las recibidas y, solo con el interruptor `decisionsApply` encendido, las aplica a los enlaces (y reagrupa si cambió alguno). Apagado, solo cuenta
+     * lo que cambiaría.
+     */
+    private suspend fun shareDecisions() {
+        val decisions = UserDB.INSTANCE.decisionStore()
+        val now = System.currentTimeMillis()
+        DebugLog.info("Datos", "Decisiones de AniList: ${DecisionShare.run(store(), decisions, now)}")
+        val db = UserDB.INSTANCE
+        val result = DecisionApply.run(decisions, db.animeFuenteDao(), { f, s -> db.fichaDao().idOf(f, s) != null }, { body -> db.runInTransaction(Runnable { body() }) }, KaizenSettings.decisionsApply, now)
+        if (result.planned > 0) DebugLog.info("Datos", "Decisiones de AniList: ${result.planned} cambios previstos, ${result.applied} aplicados, ${result.skipped} saltados (interruptor ${if (KaizenSettings.decisionsApply) "encendido" else "apagado"})")
+        if (result.regroup) CatalogBuilder.regroup()
+    }
+
     /** Tras separar series (ver [Removals.rebased]): la siguiente sincronización parte de lo de ahora. Espera a la que esté en curso para no pisar su estado. */
     suspend fun rebase() = lock.withLock { withContext(Dispatchers.IO) { Removals.rebase() } }
 
@@ -137,6 +153,8 @@ object SyncManager {
             // Con enlaces nuevos, las series de distintas webs que son el mismo anime se unen.
             if (share.linksIn > 0 || share.linksDropped > 0) runCatchingCoop { CatalogBuilder.regroup() }.onFailure(::logError)
         }.onFailure(::logError)
+        // Las decisiones sobre las dudas de AniList, por su propio fichero; un fallo aquí tampoco invalida lo demás y se reintenta en la siguiente.
+        runCatchingCoop { shareDecisions() }.onFailure(::logError)
         // Los ajustes de comportamiento y la disposición, por su propio fichero; un fallo aquí tampoco invalida lo demás.
         if (KaizenSettings.syncSettings) runCatchingCoop { DebugLog.info("Datos", SettingsShare.run(store(), deviceId).toString()) }.onFailure(::logError)
         KaizenSettings.syncLastAt = System.currentTimeMillis()

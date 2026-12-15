@@ -28,3 +28,22 @@ internal class MemRemoteStore : RemoteStore {
     }
     override suspend fun write(name: String, bytes: ByteArray) { writes++; files[name] = bytes }
 }
+
+/** Los enlaces con AniList en memoria. [failOnPut] hace fallar la escritura número N (1 = la primera) para probar una interrupción a mitad. */
+internal class MemFuenteDao : AnimeFuenteDao {
+    val rows = LinkedHashMap<Pair<String, String>, AnimeFuente>()
+    var puts = 0
+    var failOnPut: Int? = null
+    override fun all() = rows.values.toList()
+    override fun get(fuente: String, slug: String) = rows[fuente to slug]
+    override fun appliedIds() = rows.values.filter { it.estado == AnimeFuente.APLICADO }.mapNotNull { it.anilistId }.distinct()
+    override fun countByState() = rows.values.groupingBy { it.estado }.eachCount().map { AnimeFuenteDao.StateCount(it.key, it.value) }
+    override fun expireAuto() {}
+    override fun deleteAuto(fuente: String, slug: String) { rows[fuente to slug]?.takeIf { it.origen == AnimeFuente.AUTO }?.let { rows.remove(fuente to slug) } }
+    override fun insertIfAbsent(rows: List<AnimeFuente>) = rows.forEach { this.rows.putIfAbsent(it.fuente to it.slug, it) }
+    override fun put(rows: List<AnimeFuente>) = rows.forEach {
+        puts++
+        if (failOnPut == puts) throw java.io.IOException("interrumpido")
+        this.rows[it.fuente to it.slug] = it
+    }
+}

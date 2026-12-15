@@ -469,6 +469,12 @@ object KaizenSettings {
     var syncAuto: Boolean by booleanPref("kaizen_sync_auto", true)
 
     /** Sincronizar también los ajustes de comportamiento y la disposición (ver `SettingsShare`), y lo último que se sincronizó: contenido y hora del último cambio. */
+    /**
+     * Aplicar a los enlaces con AniList las decisiones recibidas de otros equipos (ver `DecisionApply`). Apagado de fábrica y solo local (no viaja con los ajustes): se enciende por ADB, con
+     * la copia verificada confirmada. Apagado, la sincronización sube lo propio y guarda lo recibido, pero no cambia ningún enlace.
+     */
+    var decisionsApply: Boolean by booleanPref("kaizen_decisions_apply", false)
+
     var syncSettings: Boolean by booleanPref("kaizen_sync_settings", true)
     var settingsDigest: String? by stringPref("kaizen_settings_digest", null)
     var settingsChangedAt: Long by longPref("kaizen_settings_changed_at", 0L)

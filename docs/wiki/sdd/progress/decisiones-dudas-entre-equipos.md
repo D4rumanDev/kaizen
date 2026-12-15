@@ -72,3 +72,13 @@ Plan y tareas: [plan](../plans/decisiones-dudas-entre-equipos.md). Registro de s
 - R3 mitigada a medias: `needsDecision` solo se consulta si no hay ya «no» ni «sí» vigente. Sin medir; el coste por ficha sigue (2 consultas indexadas).
 - R2 (AnilistShare borra lo local antes de que la guardia pueda cambiar lo recibido; filas AUTO regenerables; `linksIn` puede contar de más) y N3–N6 (fichas nuevas de una serie, adopciones con una ficha rechazada, puntuación baja degradada, `setLink` sin comprobar origen, re-estampado en emparejado): anotados, sin cambio.
 - controls: tests ✅ build ✅
+
+## T011/T012 — 2026-12-15
+- status: complete (pendiente de revisión independiente, nivel 2)
+- red: 11 de 13 pruebas de `DecisionApplyTest` fallaron por aserción con el esqueleto vacío
+- green: `:app:testDebugUnitTest :app:assembleTv` BUILD SUCCESSFUL
+- cambio: `DecisionApply` (plan/execute/run/enable): «sí»→usuario, «no»→«rechazado», «deshecho» de un «sí» del usuario→duda «deshecho», par contrario sin fecha fiable→duda «contrario»; ficha ausente no se toca; `execute` relee dentro de la transacción y salta lo cambiado. `KaizenSettings.decisionsApply` (apagado, no está en `SettingsShare.SYNCED`, así que no viaja). `SyncManager.now` llama a `shareDecisions()` en su propio `runCatchingCoop`: `DecisionShare.run` y `DecisionApply.run`, `regroup()` si cambió algún enlace.
+- decisión: la marca «por decidir» no se levanta (ver T010): pesa solo sin decisión vigente. El plan decía «se levanta la marca»; efecto equivalente.
+- no probado en unidad: el reagrupado real (`regroup`, AC13) se apoya en las pruebas existentes de `CatalogBuilder`/`UserRows`; aquí solo se prueba que el plan lo pide. La orden por ADB para encender el interruptor es T014 (aún no existe: el interruptor no se puede encender).
+- files: DecisionApply.kt, KaizenSettings.kt, SyncManager.kt, DecisionApplyTest.kt, DecisionTestSupport.kt
+- risk: tier 2 — revisión de `auditor-bee` en curso
