@@ -14,6 +14,12 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 
 ---
 
+## 2026-12-15: catálogo incompleto de AnimeGratis (medido con `tv.js catalog`)
+
+- Nueva operación ADB `catalog` (solo lectura): fichas del catálogo por fuente y fichas del libro que no están en él. animeav1, animeflv, animeflvar y jkanime: 0 fuera. **animegratis: 2 395 de 5 943 fuera** (catálogo 3 548). monoschinos y verani están desactivadas.
+- La web sí las tiene: el directorio HTML llega a la página 494 (12 series por página, ≈5 928) y las fichas que faltaban responden 200. El registro muestra «la API pide verificación (403); se recorre el directorio HTML» cada ~2 min entre 13:37 y 14:05: el recorrido se reintenta y no llega al final.
+- Causa exacta sin confirmar; queda en pendientes.
+
 ## 2026-12-15: dudas de AniList: «quedan N», marcador compacto y limpieza de marcas «por decidir»
 
 - **Causa de las series que volvían:** `DecisionGuard` degrada a duda todo enlace automático en una ficha con un «No» vigente o una marca «por decidir» (la deja `decisions clean`); la pantalla las daba por aceptadas y reaparecían en cada apertura. Ahora se preguntan (`AnilistReviewRepository.canAutoApply`). La cabecera dice «quedan N» (antes «n de total», con el total fijo).

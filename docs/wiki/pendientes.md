@@ -17,7 +17,7 @@ El 1-dic se limpió esta lista (la réplica a Basic Memory quedó al día: 25 de
 
 - [ ] Abrir «Dudas de AniList» con el mando y comprobar que se descartan solas las 10 de menos del 50 % medidas en seco y que el marcador desplegado no tapa filas (`tv.js series --shot`).
 - [ ] Ver en pantalla un 100 % retenido: debe decir «Tienes un «No» o «por decidir» guardado».
-- [ ] Averiguar por qué faltan fichas de AnimeGratis en el catálogo (`health` dice «animegratis no respondió» 4 veces; 403 en el registro): sin ficha local la duda se juzga más estricta.
+- [ ] AnimeGratis: la web tiene ≈5 928 series (494 páginas de 12) y el catálogo solo 3 548 (`tv.js catalog`: faltan 2 395 de las 5 943 del libro). La API pide verificación (403) y se recorre el directorio HTML; el recorrido se queda a medias y no se ha confirmado dónde (¿`parseLastPage`, cambio de cursor API→HTML o error de página?). Sin ficha local la duda se juzga más estricta. Siguiente: reproducir el recorrido con un test sobre el HTML y repetir `tv.js catalog` (deben faltar 0).
 - [ ] Decidir (usuario): si una serie sin catálogo con un solo dato duro distinto y menos del 50 % (new-prince-of-tennis, gundam 0083) debe descartarse como las del catálogo.
 - Revisado y sin cambio: Shin Koihime 88 % es una duda real (AniList #15095 es el «Omake» del OVA, sinónimo casi igual; el OVA es #7774); el peso del formato (−25 %) solo interviene en 9 de 126 dudas y todas parecen entradas distintas.
 
