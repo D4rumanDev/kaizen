@@ -1469,4 +1469,5 @@ Al unificar la documentación, los párrafos fechados de §3.G de `architecture.
 - R3/R4: el barrido cuenta como pasada en marcha (el rellenado no lo reinicia), limpia la franja en un `finally` y ya no reagrupa dos veces; `sweep` devuelve false si había otra revisión.
 - R5: el barrido hace una copia previa (la de «Crear copia») como mucho una vez al día (`anilistSweepBackupAt`, local).
 - R9: `FichaConsults` (con `Memo`) sale de `Catalog` para poder probarse: 5 pruebas (desactivada, memoria, fallo reciente, tiempo máximo, excepción). Quitado el alias sin uso de `orphans.py`.
+- RES-A (2.ª auditoría): la marca de copia del día la pone `run` solo si `export()` funcionó; imports sobrantes de `Catalog` fuera.
 - Pendiente tras instalar: mirar el registro por «main thread», la franja y medir peticiones con `tools/tv.js calls` (R8).

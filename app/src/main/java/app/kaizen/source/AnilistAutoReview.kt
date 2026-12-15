@@ -131,9 +131,8 @@ internal object AnilistAutoRunner {
             progress = Progress(running = true, apply = true, startedAt = System.currentTimeMillis())
         }
         // Una copia como «Crear copia» como mucho al día: lo que acepta o descarta el barrido sin nadie delante se puede deshacer con ella.
-        val now = System.currentTimeMillis()
-        val backup = now - app.kaizen.commons.KaizenSettings.anilistSweepBackupAt >= SWEEP_BACKUP_EVERY.inWholeMilliseconds
-        if (backup) app.kaizen.commons.KaizenSettings.anilistSweepBackupAt = now
+        // La marca de «ya hay copia de hoy» la pone [run] solo cuando la copia se hizo: si falla, el próximo barrido lo vuelve a intentar.
+        val backup = System.currentTimeMillis() - app.kaizen.commons.KaizenSettings.anilistSweepBackupAt >= SWEEP_BACKUP_EVERY.inWholeMilliseconds
         run(apply = true, limit = Int.MAX_VALUE, backup = backup, canRun = canRun, onStep = onStep)
         return true
     }
@@ -144,6 +143,7 @@ internal object AnilistAutoRunner {
             if (backup) {
                 val (file, summary) = app.kaizen.commons.KaizenBackup.export()
                 DebugLog.info("AniList", "Copia antes de aplicar: ${file.name} ($summary)")
+                app.kaizen.commons.KaizenSettings.anilistSweepBackupAt = System.currentTimeMillis()
             }
             // La prueba no escribe nada: ni siquiera enlaza las de un anime ya confirmado, que sí hace la pantalla al abrirse.
             val pending = AnilistReviewRepository.pending(adopt = apply).take(limit)
