@@ -40,6 +40,9 @@ interface DecisionRowDao {
 
     @Query("SELECT EXISTS(SELECT 1 FROM DecisionRow WHERE fuente = :fuente AND slug = :slug AND veredicto = 'REVISAR')")
     fun needsDecision(fuente: String, slug: String): Boolean
+
+    @Query("DELETE FROM DecisionRow WHERE fuente = :fuente AND slug = :slug AND veredicto = 'REVISAR'")
+    fun clearNeedsDecision(fuente: String, slug: String)
 }
 
 /**
@@ -69,6 +72,13 @@ internal class DecisionStore(
     }
 
     fun needsDecision(fuente: String, slug: String): Boolean = dao.needsDecision(fuente, slug)
+
+    /** Quita la marca «por decidir» de estas fichas ([fuente], [slug]); no toca ninguna decisión del usuario. Devuelve cuántas tenían marca. */
+    fun clearNeedsDecision(fichas: Collection<Pair<String, String>>): Int = run {
+        var cleared = 0
+        inTransaction { fichas.forEach { (fuente, slug) -> if (dao.needsDecision(fuente, slug)) { dao.clearNeedsDecision(fuente, slug); cleared++ } } }
+        cleared
+    }
 
     private fun toRecord(row: DecisionRow) = DecisionRecord(row.fuente, row.slug, row.anilistId, Veredicto.valueOf(row.veredicto), row.fecha, row.fiable, row.vista)
 

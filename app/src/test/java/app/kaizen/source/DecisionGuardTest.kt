@@ -54,6 +54,18 @@ class DecisionGuardTest {
     }
 
     @Test
+    fun `quitar la marca por decidir deja las decisiones y libera la ficha`() {
+        decisions.put(listOf(decision(Veredicto.SI, 5, s = "otra")))
+        decisions.setNeedsDecision(listOf("a" to "uno", "a" to "otra"))
+        assertTrue(DecisionGuard(decisions).degrades("a", "uno", 8))
+        assertEquals(1, decisions.clearNeedsDecision(listOf("a" to "uno", "a" to "sin-marca")))
+        assertTrue(!decisions.needsDecision("a", "uno"))
+        assertTrue(!DecisionGuard(decisions).degrades("a", "uno", 8))
+        assertTrue(decisions.needsDecision("a", "otra"))                       // las demás marcas siguen
+        assertEquals(1, decisions.forFicha("a", "otra").size)                  // y las decisiones no se tocan
+    }
+
+    @Test
     fun `degrades dice si aplicar solo un anime volveria a salir como duda`() {
         val guard = DecisionGuard(decisions)
         assertTrue(!guard.degrades("a", "uno", 8))            // sin decisiones: se puede aplicar

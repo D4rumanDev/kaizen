@@ -29,6 +29,7 @@ import app.kaizen.source.AnimeSources
 import app.kaizen.source.CatalogBuilder
 import app.kaizen.source.DecisionApply
 import app.kaizen.source.OldRejections
+import app.kaizen.source.Veredicto
 import app.kaizen.source.FichaExport
 import app.kaizen.source.FichaFill
 import app.kaizen.source.FichaResuelta
@@ -338,6 +339,33 @@ class AdbControlReceiver : BroadcastReceiver() {
         fun status() = "aplicar=${KaizenSettings.decisionsApply} decisiones=${db.decisionStore().all().size} noAntiguos=${OldRejections.preview(links)}"
         return when (val op = intent.getStringExtra("op") ?: "status") {
             "status" -> ok(status())
+            // Solo lectura: lo que hay guardado de un anime de AniList: sus decisiones, las fichas enlazadas o por revisar con él y las fichas con «por decidir».
+            "id" -> {
+                val id = intent.getLongExtra("id", 0L).takeIf { it > 0 } ?: return fail("Falta --el id N")
+                val decisions = db.decisionStore().all().filter { it.anilistId == id }
+                val rows = links.all().filter { it.anilistId == id }
+                val fichas = (decisions.map { it.fuente to it.slug } + rows.map { it.fuente to it.slug }).distinct()
+                val lines = buildList {
+                    decisions.sortedBy { it.fecha }.forEach { add("decision ${it.fuente}/${it.slug} ${it.veredicto} fecha=${it.fecha} fiable=${it.fiable}") }
+                    rows.forEach { add("fila ${it.fuente}/${it.slug} ${it.estado} origen=${it.origen} nivel=${it.nivel} parecido=${"%.2f".format(it.puntuacion)}") }
+                    // Otras decisiones de esas fichas (sobre otros animes): son las que bloquean aplicar solo este.
+                    fichas.forEach { (f, s) ->
+                        db.decisionStore().forFicha(f, s).filter { it.anilistId != id }.forEach { add("otra $f/$s anime=${it.anilistId} ${it.veredicto} fecha=${it.fecha} fiable=${it.fiable}") }
+                        if (db.decisionStore().needsDecision(f, s)) add("por-decidir $f/$s")
+                    }
+                }
+                ok("id=$id decisiones=${decisions.size} filas=${rows.size}\n" + lines.take(60).joinToString("\n"))
+            }
+            // Quita la marca «por decidir» (la que dejó la limpieza de «No» antiguos) de las fichas de un anime que no tienen ningún «No» propio. Sin confirm solo dice cuáles.
+            "unmark" -> {
+                val id = intent.getLongExtra("id", 0L).takeIf { it > 0 } ?: return fail("Falta --el id N")
+                val store = db.decisionStore()
+                val targets = links.all().filter { it.anilistId == id }.map { it.fuente to it.slug }.distinct()
+                    .filter { (f, s) -> store.needsDecision(f, s) && store.forFicha(f, s).none { it.veredicto == Veredicto.NO } }
+                if (!intent.confirmed()) return fail("Sin quitar (falta --ez confirm true, con la copia verificada hecha). Se quitaría de ${targets.size}: ${targets.joinToString { "${it.first}/${it.second}" }}")
+                val cleared = store.clearNeedsDecision(targets)
+                ok("Marca «por decidir» quitada de $cleared fichas del anime $id: ${targets.joinToString { "${it.first}/${it.second}" }}. ${status()}")
+            }
             "disable" -> { KaizenSettings.decisionsApply = false; ok("Aplicación de decisiones apagada: ${status()}") }
             "enable" -> if (!intent.confirmed()) fail("Sin encender (falta --ez confirm true, con la copia verificada hecha): ${status()}")
                 else { DecisionApply.enable(true) { KaizenSettings.decisionsApply = it }; ok("Aplicación de decisiones encendida: ${status()}") }
@@ -346,7 +374,7 @@ class AdbControlReceiver : BroadcastReceiver() {
                     val removed = OldRejections.clean(links, db.decisionStore(), db.fichaDao()::clearOldRejection, { body -> db.runInTransaction(Runnable { body() }) }, backupConfirmed = true)
                     ok("«No» antiguos eliminados: $removed (esas fichas quedan por decidir): ${status()}")
                 }
-            else -> fail("Operación no válida: $op (status, enable, disable, clean)")
+            else -> fail("Operación no válida: $op (status, id, unmark, enable, disable, clean)")
         }
     }
 

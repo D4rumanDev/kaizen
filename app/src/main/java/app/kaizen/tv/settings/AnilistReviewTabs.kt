@@ -14,6 +14,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -353,14 +357,16 @@ private fun ComparisonTable(series: PendingSeries, localName: String, facts: Loc
     if (noAnswer) Text(appString(R.string.ui_anilist_sin_respuesta_saltar), color = StatusWarn, fontSize = Text14)
 }
 
-/** Alto fijo del marcador: el número y los botones no se mueven de una serie a otra. */
-private val RESEMBLANCE_HEIGHT = 92.dp
-/** Hueco entre la carátula y la tabla; el marcador lo repite para que sus fichas empiecen donde las etiquetas de la tabla. */
+/** Alto del marcador cerrado: una sola línea (nota, barra y resumen), para que la tabla de arriba tenga todo el resto. */
+private val RESEMBLANCE_HEIGHT = 48.dp
+/** Alto de las fichas de resta cuando el marcador se despliega. */
+private val DEDUCTIONS_HEIGHT = 70.dp
+/** Hueco entre la carátula y la tabla. */
 private val COMPARE_GAP = 20.dp
 
 /**
- * El marcador: un panel de carátula a carátula con el parecido en grande bajo la de la web, como una nota; al lado, la barra del parecido y una ficha por cada cosa que resta,
- * repartidas por todo el ancho. El color sigue los umbrales de resolver sin preguntar, sin pasar de ámbar si el año o los episodios quedaron sin comparar; sin AniList
+ * El marcador, compacto: la nota del parecido, su barra y un resumen en una sola línea. Al ponerte encima con el mando (foco) se despliega hacia arriba, sobre la tabla, con una ficha
+ * por cada cosa que resta; al salir vuelve a cerrarse. El color sigue los umbrales de resolver sin preguntar, sin pasar de ámbar si el año o los episodios quedaron sin comparar; sin AniList
  * ([noAnswer]) o con las webs o la carátula aún sin comparar ([settled] false) va sin color.
  */
 @Composable
@@ -370,23 +376,34 @@ private fun ResemblanceBlock(summary: AnilistCompare.Summary, sameCover: Boolean
     val colors = percent?.let { scoreColors(if (summary.partial) minOf(it, good - 1) else it, good, (AnilistCompare.REJECT_BELOW * 100).roundToInt()) }
     val (background, text) = colors ?: (White20 to Color.White)
     val shown = summary.percent?.takeIf { !noAnswer }
-    Row(Modifier.fillMaxWidth().height(RESEMBLANCE_HEIGHT).panelSurface(), horizontalArrangement = Arrangement.spacedBy(COMPARE_GAP), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.width(PreviewPosterWidth), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Parecido", color = Color.White, fontSize = Text14, lineHeight = DeductionLine, fontWeight = FontWeight.Bold)
-            Chip(if (noAnswer) "—" else summary.parecido, background, text, FontWeight.Bold, fontSize = ResemblanceText, lineHeight = ResemblanceLine)
-            // Lo que no coincide ya sale como una resta; que sea la misma imagen se dice aquí. La línea se reserva siempre para que el número no se mueva de una serie a otra.
-            Text(if (sameCover) "Carátula igual" else "", color = StatusOk, fontSize = Text14, lineHeight = DeductionLine, maxLines = 1)
-        }
-        Column(Modifier.weight(1f).fillMaxHeight().padding(top = 7.dp, bottom = 7.dp, end = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            CardProgressBar((shown ?: 0) / 100f, Modifier.clip(ShapeSm), height = 6.dp, color = colors?.first ?: White20)
-            // Una sola fila: al ir cada ficha en tres líneas puede ser estrecha y caben todas.
-            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val chip = Modifier.weight(1f).fillMaxHeight()
-                // Sin restas queda una sola ficha que lo dice: el panel no se queda hueco.
-                if (summary.deductions.isEmpty()) DeductionChip(if (noAnswer) "Sin dato" else if (shown == null) "…" else "Sin restas", null, "", missing = true, chip)
-                for ((name, amount) in summary.deductions) {
-                    DeductionChip(name.substringBefore(" · "), amount, name.substringAfter(" · ", ""), missing = name in summary.noData, chip)
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth().height(RESEMBLANCE_HEIGHT)) {
+        // Crece hacia arriba (alto sin límite, anclado abajo) para no mover los botones ni encoger la tabla.
+        Column(
+            Modifier.fillMaxWidth().align(Alignment.BottomStart).wrapContentHeight(align = Alignment.Bottom, unbounded = true)
+                .onFocusChanged { open = it.hasFocus }.focusable()
+                .then(if (open) Modifier.border(2.dp, Highlight, ShapeMd) else Modifier).panelSurface()
+        ) {
+            if (open) {
+                Row(Modifier.fillMaxWidth().height(DEDUCTIONS_HEIGHT).padding(start = 12.dp, end = 12.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val chip = Modifier.weight(1f).fillMaxHeight()
+                    // Sin restas queda una sola ficha que lo dice: el panel no se queda hueco.
+                    if (summary.deductions.isEmpty()) DeductionChip(if (noAnswer) "Sin dato" else if (shown == null) "…" else "Sin restas", null, "", missing = true, chip)
+                    for ((name, amount) in summary.deductions) {
+                        DeductionChip(name.substringBefore(" · "), amount, name.substringAfter(" · ", ""), missing = name in summary.noData, chip)
+                    }
                 }
+            }
+            Row(Modifier.fillMaxWidth().height(RESEMBLANCE_HEIGHT).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Parecido", color = Color.White, fontSize = Text14, fontWeight = FontWeight.Bold)
+                Chip(if (noAnswer) "—" else summary.parecido, background, text, FontWeight.Bold, fontSize = Text20, lineHeight = Text24)
+                CardProgressBar((shown ?: 0) / 100f, Modifier.weight(1f).clip(ShapeSm), height = 6.dp, color = colors?.first ?: White20)
+                // Lo que no coincide sale como una resta (al desplegar); que sea la misma imagen se dice aquí.
+                val restas = summary.deductions.size
+                Text(
+                    if (sameCover) "Carátula igual" else if (restas == 0) "Sin restas" else if (restas == 1) "1 resta" else "$restas restas",
+                    color = if (sameCover) StatusOk else White70, fontSize = Text14, maxLines = 1
+                )
             }
         }
     }

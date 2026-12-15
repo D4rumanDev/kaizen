@@ -295,8 +295,10 @@ if (['settings', 'setting', 'laliga', 'image-misses', 'sources', 'errors', 'bypa
     // decisions [status|enable|disable|clean] [--confirm]: sin operación, estado. `enable` y `clean` sin --confirm no hacen nada (--confirm declara que hay copia verificada).
     action = 'DECISIONS';
     const op = process.argv[3] && !process.argv[3].startsWith('--') ? process.argv[3] : 'status';
-    if (!['status', 'enable', 'disable', 'clean'].includes(op)) fail('decisions', 'uso: node tools/tv.js decisions [status|enable|disable|clean] [--confirm]');
-    extras = ['--es', 'op', `'${op}'`, ...(process.argv.includes('--confirm') ? ['--ez', 'confirm', 'true'] : [])];
+    if (!['status', 'id', 'unmark', 'enable', 'disable', 'clean'].includes(op)) fail('decisions', 'uso: node tools/tv.js decisions [status|id N|unmark N|enable|disable|clean] [--confirm]');
+    // id N: solo lectura, lo guardado de un anime de AniList (decisiones, filas, otras decisiones de esas fichas, «por decidir»).
+    if (['id', 'unmark'].includes(op) && !/^\d+$/.test(process.argv[4] || '')) fail('decisions', 'uso: node tools/tv.js decisions id <id de AniList>');
+    extras = ['--es', 'op', `'${op}'`, ...(['id', 'unmark'].includes(op) ? ['--el', 'id', process.argv[4]] : []), ...(process.argv.includes('--confirm') ? ['--ez', 'confirm', 'true'] : [])];
   }
   else if (COMMAND === 'warp') { action = 'WARP'; if (process.argv.includes('--evaluate')) extras = ['--ez', 'evaluate', 'true']; }
   else if (COMMAND === 'sources') {
