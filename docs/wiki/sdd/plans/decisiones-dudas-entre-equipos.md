@@ -286,5 +286,5 @@ Ordenados por daño posible.
 | --- | --- | --- |
 | Estimated changed lines | 1 000–1 500 (unas 600 de código y 500 de pruebas) | 7 piezas nuevas (`DecisionRules`, `DecisionStore`, `DecisionShare`, `DecisionGuard`, `DecisionApply`, `OldRejections`, migración) y un fichero de pruebas por pieza |
 | Files / areas | unos 20: `source/`, `database/` (esquema 9 y migración), `commons/sync/` (`SyncManager`), ajustes, pruebas, `docs/` | datos, sincronización y ajustes en el mismo lote |
-| Risk | máximo 2; **7 tareas de nivel 2** (T003, T004, T009, T010, T011, T012, T013, T014) | tocan la base local, la escritura de enlaces y el borrado de datos del usuario |
+| Risk | máximo 2; **8 tareas de nivel 2** (T003, T004, T009, T010, T011, T012, T013, T014) | tocan la base local, la escritura de enlaces y el borrado de datos del usuario |
 | Suggested delivery | `ask-on-risk`: un commit por pareja prueba/implementación y revisión de `auditor-bee` en T004, T010, T012 y T014 | por encima del presupuesto de 400 líneas y con datos del usuario en juego |
