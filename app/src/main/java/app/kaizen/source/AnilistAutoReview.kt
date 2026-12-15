@@ -114,14 +114,27 @@ internal object AnilistAutoRunner {
     @Synchronized fun start(apply: Boolean, limit: Int): Boolean {
         if (progress.running) return false
         progress = Progress(running = true, apply = apply, startedAt = System.currentTimeMillis())
-        app.kaizen.commons.AppScope.launch(Dispatchers.IO + app.kaizen.commons.RequestCounter.Background) { run(apply, limit) }
+        app.kaizen.commons.AppScope.launch(Dispatchers.IO + app.kaizen.commons.RequestCounter.Background) { run(apply, limit, backup = apply) }
         return true
     }
 
-    private suspend fun run(apply: Boolean, limit: Int) {
+    /**
+     * El mismo juicio que la pantalla de dudas, hecho por el emparejado de fondo tras cada pasada: acepta y descarta las claras y deja las dudosas para una persona, así la cola
+     * que se enseña es la real. Como la pantalla, no hace copia antes (escribe lo mismo que ella al abrir cada duda). Sin efecto si ya hay una revisión en marcha.
+     * Se detiene en cuanto [canRun] da false; [onStep] recibe (hechas, total).
+     */
+    suspend fun sweep(canRun: () -> Boolean, onStep: (Int, Int) -> Unit) {
+        synchronized(this) {
+            if (progress.running) return
+            progress = Progress(running = true, apply = true, startedAt = System.currentTimeMillis())
+        }
+        run(apply = true, limit = Int.MAX_VALUE, backup = false, canRun = canRun, onStep = onStep)
+    }
+
+    private suspend fun run(apply: Boolean, limit: Int, backup: Boolean, canRun: () -> Boolean = { true }, onStep: (Int, Int) -> Unit = { _, _ -> }) {
         try {
             // Aplicar escribe enlaces y reagrupa el catálogo: antes, una copia nueva (la misma que «Crear copia»). Primero la copia (antes incluso de las adopciones de pending): si falla, no se escribe nada.
-            if (apply) {
+            if (backup) {
                 val (file, summary) = app.kaizen.commons.KaizenBackup.export()
                 DebugLog.info("AniList", "Copia antes de aplicar: ${file.name} ($summary)")
             }
@@ -130,8 +143,10 @@ internal object AnilistAutoRunner {
             progress = progress.copy(total = pending.size)
             DebugLog.info("AniList", "Revisión por ADB (${if (apply) "aplicando" else "prueba"}): ${pending.size} series dudosas")
             for (series in pending) {
+                if (!canRun()) break
                 val outcome = runCatchingCoop { evaluate(series, apply) }.onFailure(::logError).getOrNull()
                 progress = progress.counted(outcome)
+                onStep(progress.done, pending.size)
             }
             DebugLog.info("AniList", "Revisión por ADB terminada: ${progress.line}")
             // Como al cerrar la pantalla: los enlaces nuevos pueden unir series de distintas fuentes.

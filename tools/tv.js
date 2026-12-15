@@ -28,6 +28,7 @@
  *   node tools/tv.js laliga                (qué fuentes activas resuelven hoy a una IP bloqueada por un partido de LaLiga, según hayahora.futbol; solo lee)
  *   node tools/tv.js image-misses [--clear]  (cuántas imágenes inexistentes recuerda la app para no pedirlas otra vez; con --clear las olvida)
  *   node tools/tv.js open                (abre Kaizen en primer plano)
+ *   node tools/tv.js shot                (captura lo que hay ahora en pantalla y la guarda en backups/capturas/; no toca nada de la TV)
  *   node tools/tv.js series [--wait S] [--shot]  (abre directamente Configuración › Biblioteca › Por revisar › Dudas de AniList, que al abrirse consulta AniList y resuelve sola lo claro hasta la primera
  *                                           pregunta; con --shot guarda una captura en backups/capturas/ tras S segundos, 12 por defecto)
  *
@@ -493,6 +494,17 @@ if (COMMAND === 'open') {
   console.log(`[tv] en primer plano: ${top.includes(PACKAGE) ? 'Kaizen' : top.trim() || 'desconocido'}`);
   process.exit(top.includes(PACKAGE) ? 0 : 1);
 }
+if (COMMAND === 'shot') {
+  run('adb', ['connect', device]);
+  if (adb('get-state').out !== 'device') fail('dispositivo en línea', 'no responde');
+  const shot = spawnSync('adb', ['-s', device, 'exec-out', 'screencap', '-p'], { maxBuffer: 64 * 1024 * 1024 });
+  const dir = path.join(ROOT, 'backups', 'capturas');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `shield-${new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19)}.png`);
+  fs.writeFileSync(file, shot.stdout);
+  console.log(`[tv] captura: ${path.relative(ROOT, file)} (${shot.stdout.length} bytes)`);
+  process.exit(0);
+}
 if (COMMAND === 'series') {
   run('adb', ['connect', device]);
   if (adb('get-state').out !== 'device') fail('dispositivo en línea', 'no responde');
@@ -512,7 +524,7 @@ if (COMMAND === 'series') {
   }
   process.exit(0);
 }
-if (COMMAND !== 'deploy') fail('uso', 'node tools/tv.js deploy | logcat | clear-logcat | logs | awake on|off|status | open | series | settings | setting | laliga | image-misses | sources | errors | bypass | warp | anilist-auto | decisions | calls | store | clear-cache | clear-log | reset-settings');
+if (COMMAND !== 'deploy') fail('uso', 'node tools/tv.js deploy | logcat | clear-logcat | logs | awake on|off|status | open | shot | series | settings | setting | laliga | image-misses | sources | errors | bypass | warp | anilist-auto | decisions | calls | store | clear-cache | clear-log | reset-settings');
 
 console.log(`[tv] dispositivo ${device}`);
 let r = run('adb', ['connect', device]);

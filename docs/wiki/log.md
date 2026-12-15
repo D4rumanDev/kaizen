@@ -1436,3 +1436,9 @@ Al unificar la documentación, los párrafos fechados de §3.G de `architecture.
 - Decisión del usuario: la carátula no reconocida resta como un dato más, 10 puntos como máximo. Igual o sin imagen no resta; la resta nunca descarta sola y sí puede frenar una aceptación automática.
 - `CoverHash` reconoce también la imagen con marco (4 y 8 %) o con otra franja abajo (15 y 25 %). Medido con `tools/audit/caratulas.py` (300 series): de 223 a 232 reconocidas, falsos positivos sin cambio (0/300 al azar, 2/214 de nombre parecido). El script mide sobre las imágenes originales y sin el filtro de imagen lisa; la app usa miniaturas de 96×144, así que la cifra es aproximada.
 - Instalado en la Shield (APK `54ee3ddd…b1e7`), copia previa `backups/tv-2026-12-11-1642` (restauración no probada). Commit `afcd0cf`, publicado en origin/main y release `v6.3.6` (APK sha256 `192568be…`; recompilado en la carpeta principal, no es byte a byte el de la Shield, pero sale del mismo commit).
+
+## 2026-12-15: el emparejado revisa solo las dudas claras y la franja de estado se alinea
+
+- Tras cada pasada entera, `AnilistSyncRunner.reviewDoubts` llama a `AnilistAutoRunner.sweep`: el mismo juicio que la pantalla de dudas (acepta y descarta las claras, deja las dudosas) sin copia previa, porque escribe lo mismo que la pantalla al abrir cada duda. Se detiene si se reproduce, se apaga el emparejado o cae la red; la franja de estado muestra «Revisando dudas… N de M». Así la cola de «¿Es el mismo anime?» es la real.
+- La franja de estado de las dudas ya no lleva margen propio: queda alineada con el título.
+- Nuevo `node tools/tv.js shot`: captura la pantalla actual de la Shield en `backups/capturas/`.

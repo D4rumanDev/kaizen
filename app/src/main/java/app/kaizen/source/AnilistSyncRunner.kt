@@ -221,6 +221,7 @@ internal object AnilistSyncRunner {
             if (report != null && report.applied > 0) runCatching { CatalogBuilder.regroup() }.onFailure { logError(it) }
             // Con fichas nuevas sin enlaces nuevos solo cambian las notas de AniList: se ponen sin reagrupar.
             else if (report != null && report.fichasDownloaded > 0) runCatching { CatalogBuilder.rescore() }.onFailure { logError(it) }
+            if (report != null && report.stopped == null) reviewDoubts()
             delay(
                 when (report?.stopped) {
                     null -> if (report == null) RETRY else IDLE
@@ -229,6 +230,19 @@ internal object AnilistSyncRunner {
                 }
             )
         }
+    }
+
+    /** Tras una pasada entera: resuelve solas las dudas claras (como la pantalla de dudas) para que la cola sea la real. */
+    private suspend fun reviewDoubts() {
+        runCatching {
+            withContext(app.kaizen.commons.RequestCounter.Background) {
+                AnilistAutoRunner.sweep(canRun = { !playing && KaizenSettings.anilistSync && Network.isConnected }) { done, total -> _activity.value = "Revisando dudas… $done de $total" }
+            }
+            _activity.value = ""
+            val progress = AnilistAutoRunner.progress
+            DebugLog.info("AniList", "Dudas revisadas tras el emparejado: ${progress.line}")
+            if (progress.accepted > 0) CatalogBuilder.regroup()
+        }.onFailure { if (it !is kotlinx.coroutines.CancellationException) logError(it) }
     }
 
     private fun sync() = AnilistSync(

@@ -187,7 +187,7 @@ private fun MatchStatusBar() {
     var launched by remember { mutableStateOf(false) }
     if (activity.isNotEmpty()) launched = false
     val state = MatchStatus.of(KaizenSettings.anilistSync, activity, launched)
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(state.text, color = White70, fontSize = Text14, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (state.canStart) KaizenButton("Emparejar ahora", onClick = { launched = true; AnilistSyncRunner.startNow() })
     }
