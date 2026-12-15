@@ -77,6 +77,14 @@ internal object AnilistSyncRunner {
         restartSync()
     }
 
+    /** Lanza ya una pasada del emparejado (la pantalla de dudas de AniList), sin esperar a que acabe el descanso de entre pasadas. No hace nada con «Emparejar con AniList» apagado. */
+    @Synchronized
+    fun startNow() {
+        if (!KaizenSettings.anilistSync) return
+        DebugLog.info("AniList", "Emparejado lanzado a mano desde las dudas de AniList")
+        restartSync()
+    }
+
     /** Un solo emparejado vivo: cancela el que haya y lanza otro. Lo usan [apply] y el relleno de fichas (cuando hay fichas nuevas que revisar). */
     @Synchronized
     private fun restartSync() {

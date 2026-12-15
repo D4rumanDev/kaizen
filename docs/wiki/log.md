@@ -14,6 +14,11 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 
 ---
 
+## 2026-12-15: estado del emparejado y botón «Emparejar ahora» en las dudas de AniList
+
+- **Qué:** la pantalla de dudas enseña arriba lo que hace el emparejado en segundo plano (el texto de «Ahora» de Configuración › Biblioteca: «Emparejando… N de M», «En pausa: reproduciendo», «Al día») y, solo cuando está dormido entre pasadas, un botón «Emparejar ahora» (`AnilistSyncRunner.startNow`). Apagado, dice dónde encenderlo. Lógica del texto en `MatchStatus` (5 pruebas).
+- **Límite:** lanzarlo no acorta la pasada (horas, a ritmo lento); en pausa por reproducción no hay botón porque ya reintenta cada 30 s.
+
 ## 2026-12-15: los «no» de las dudas de AniList viajan entre equipos (spec aprobada, T001 a T014 hechas; falta cerrar y probar en equipos)
 
 - **Problema:** el «sí» a una duda de AniList ya viajaba entre equipos; el «no» no (era una fila de usuario sin anime) y hay 193 en la Shield, 30 en la tele y 10 en la tablet. Spec: `sdd/specs/decisiones-dudas-entre-equipos.md` (28 criterios, aprobada el 15-dic).

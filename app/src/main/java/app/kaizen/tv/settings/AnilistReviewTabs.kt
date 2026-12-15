@@ -10,6 +10,7 @@ import app.kaizen.tv.ui.theme.*
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
@@ -46,6 +47,8 @@ import app.kaizen.commons.DebugLog
 import app.kaizen.commons.logError
 import app.kaizen.commons.runCatchingCoop
 import app.kaizen.source.AnilistAutoReview
+import app.kaizen.source.AnilistSyncRunner
+import app.kaizen.commons.KaizenSettings
 import app.kaizen.source.AnilistCompare
 import app.kaizen.source.LocalFacts
 import app.kaizen.source.FichaData
@@ -171,18 +174,39 @@ internal fun PendingTab(onClose: () -> Unit) {
             session.update { it.undone(last) }
         }
     }
+    Column(Modifier.fillMaxSize()) {
+        MatchStatusBar()
+        Box(Modifier.weight(1f)) { ReviewContent(screen, nav, session, ::undo, onClose, onAutoStarted = { autoApplied++ }) }
+    }
+}
+
+/** El emparejado en segundo plano, a la vista de quien revisa las dudas: lo que hace ahora y, si está dormido, un botón para lanzarlo. */
+@Composable
+private fun MatchStatusBar() {
+    val activity by AnilistSyncRunner.activity.collectAsStateWithLifecycle()
+    var launched by remember { mutableStateOf(false) }
+    if (activity.isNotEmpty()) launched = false
+    val state = MatchStatus.of(KaizenSettings.anilistSync, activity, launched)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(state.text, color = White70, fontSize = Text14, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (state.canStart) KaizenButton("Emparejar ahora", onClick = { launched = true; AnilistSyncRunner.startNow() })
+    }
+}
+
+@Composable
+private fun ReviewContent(screen: ReviewScreen, nav: ReviewNav, session: ReviewSession, undo: () -> Unit, onClose: () -> Unit, onAutoStarted: () -> Unit) {
     when (val shown = screen) {
         ReviewScreen.Failed -> ReviewFinished("No se pudieron leer las series (mira el registro de depuración).", onClose)
         ReviewScreen.Loading -> CenterMessage("Buscando las series dudosas…")
-        is ReviewScreen.Finished -> ReviewFinished(if (shown.empty) "No hay series dudosas con AniList." else "No hay más series dudosas.", onClose, canUndo = nav.canUndo, onUndo = ::undo)
+        is ReviewScreen.Finished -> ReviewFinished(if (shown.empty) "No hay series dudosas con AniList." else "No hay más series dudosas.", onClose, canUndo = nav.canUndo, onUndo = undo)
         is ReviewScreen.Asking -> key(shown.index) {
-            PendingView(shown.series, shown.index, shown.total, canUndo = nav.canUndo, onUndo = ::undo, onClose = onClose,
+            PendingView(shown.series, shown.index, shown.total, canUndo = nav.canUndo, onUndo = undo, onClose = onClose,
                 onPrevious = if (nav.passed.isEmpty()) null else ({ session.update { it.back() ?: it } }),
                 claim = session::claim,
                 // Decidir o saltar una serie a la que se ha vuelto lleva de nuevo hasta donde se estaba; lo que se resuelve solo, también.
                 onDone = { before -> session.update { it.done(shown.series, before) } },
                 onDiscard = { session.update { it.resolved() } },
-                onAutoStarted = { autoApplied++ },
+                onAutoStarted = onAutoStarted,
                 onAuto = { session.update { it.resolved() } })
         }
     }
