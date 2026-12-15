@@ -275,7 +275,7 @@ if (COMMAND === 'ficha') {
   process.exit(0);
 }
 // «settings» / «setting NOMBRE [VALOR]» / «laliga» / «image-misses [--clear]»: ajustes y comprobaciones de la app por ADB (acciones SETTINGS, SETTING_GET, SETTING_SET, LALIGA, IMAGE_MISSES).
-if (['settings', 'setting', 'laliga', 'image-misses', 'sources', 'errors', 'bypass', 'warp', 'anilist-auto', 'decisions', 'calls', 'store', 'clear-cache', 'clear-log', 'reset-settings'].includes(COMMAND)) {
+if (['settings', 'setting', 'laliga', 'image-misses', 'sources', 'errors', 'bypass', 'warp', 'anilist-auto', 'decisions', 'catalog', 'calls', 'store', 'clear-cache', 'clear-log', 'reset-settings'].includes(COMMAND)) {
   const NAME_OK = /^[a-z0-9_]{1,40}$/;
   const VALUE_OK = /^[A-Za-z0-9 ._()-]{0,40}$/;
   let action;
@@ -318,6 +318,7 @@ if (['settings', 'setting', 'laliga', 'image-misses', 'sources', 'errors', 'bypa
     action = { 'clear-cache': 'CACHE_CLEAR', 'clear-log': 'LOG_CLEAR', 'reset-settings': 'SETTINGS_RESET' }[COMMAND];
     if (process.argv.includes('--confirm')) extras = ['--ez', 'confirm', 'true'];
   }
+  else if (COMMAND === 'catalog') action = 'CATALOG';   // solo lectura: fichas del catálogo por fuente y fichas del libro que no están en él
   else if (COMMAND === 'image-misses') { action = 'IMAGE_MISSES'; if (process.argv.includes('--clear')) extras = ['--ez', 'clear', 'true']; }
   else {
     const name = process.argv[3];
@@ -526,7 +527,7 @@ if (COMMAND === 'series') {
   }
   process.exit(0);
 }
-if (COMMAND !== 'deploy') fail('uso', 'node tools/tv.js deploy | logcat | clear-logcat | logs | awake on|off|status | open | shot | series | settings | setting | laliga | image-misses | sources | errors | bypass | warp | anilist-auto | decisions | calls | store | clear-cache | clear-log | reset-settings');
+if (COMMAND !== 'deploy') fail('uso', 'node tools/tv.js deploy | logcat | clear-logcat | logs | awake on|off|status | open | shot | series | settings | setting | laliga | image-misses | catalog | sources | errors | bypass | warp | anilist-auto | decisions | calls | store | clear-cache | clear-log | reset-settings');
 
 console.log(`[tv] dispositivo ${device}`);
 let r = run('adb', ['connect', device]);

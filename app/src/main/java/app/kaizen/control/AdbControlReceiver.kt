@@ -102,6 +102,7 @@ class AdbControlReceiver : BroadcastReceiver() {
         ACTION_IMPORT -> import(intent)
         ACTION_REMOVE -> remove(intent)
         ACTION_DECISIONS -> decisions(intent)
+        ACTION_CATALOG -> catalogCheck()
         else -> status()
     }
 
@@ -227,6 +228,18 @@ class AdbControlReceiver : BroadcastReceiver() {
         val clear = intent.getBooleanExtra("clear", false)
         if (clear) ImageMisses.clear()
         return ok("Imágenes no disponibles anotadas: $before" + if (clear) " (olvidadas)" else "")
+    }
+
+    /** Solo lectura: cuántas fichas tiene el catálogo por fuente y cuántas fichas de las series del libro (las que se revisan con AniList) no están en él, por fuente. */
+    private suspend fun catalogCheck(): Reply = withContext(Dispatchers.IO) {
+        val dao = CacheDB.INSTANCE.catalogDao()
+        val inCatalog = dao.allLinks().mapTo(HashSet()) { it.sourceId to it.slug }
+        val inBook = SeriesLedger.fichas()
+        val missing = inBook.filter { it !in inCatalog }.groupingBy { it.first }.eachCount()
+        val book = inBook.groupingBy { it.first }.eachCount()
+        val counts = dao.countsBySource().joinToString(" ") { "${it.sourceId}=${it.total}" }
+        val perSource = book.keys.sorted().joinToString(" ") { "$it=${missing[it] ?: 0}/${book[it]}" }
+        ok("catalogo_por_fuente: $counts | fichas_del_libro_fuera_del_catalogo (fuera/total): $perSource")
     }
 
     private suspend fun fillFichas(intent: Intent): Reply {
@@ -451,9 +464,10 @@ class AdbControlReceiver : BroadcastReceiver() {
         const val ACTION_LOG_CLEAR = "app.kaizen.action.LOG_CLEAR"
         const val ACTION_SETTINGS_RESET = "app.kaizen.action.SETTINGS_RESET"
         const val ACTION_IMAGE_MISSES = "app.kaizen.action.IMAGE_MISSES"
+        const val ACTION_CATALOG = "app.kaizen.action.CATALOG"
         private val ACTIONS = setOf(
             ACTION_BACKUP, ACTION_STATUS, ACTION_WALK, ACTION_IMPORT, ACTION_SPLIT, ACTION_REMOVE, ACTION_DECISIONS, ACTION_EXPORT_FICHAS, ACTION_FICHA_GET, ACTION_FILL_FICHAS,
-            ACTION_SETTINGS, ACTION_SETTING_GET, ACTION_SETTING_SET, ACTION_LALIGA, ACTION_IMAGE_MISSES,
+            ACTION_SETTINGS, ACTION_SETTING_GET, ACTION_SETTING_SET, ACTION_LALIGA, ACTION_IMAGE_MISSES, ACTION_CATALOG,
             ACTION_CALLS, ACTION_STORE, ACTION_ANILIST_AUTO, ACTION_WARP, ACTION_SOURCES, ACTION_SOURCES_CHECK, ACTION_ERRORS, ACTION_BYPASS, ACTION_CACHE_CLEAR, ACTION_LOG_CLEAR, ACTION_SETTINGS_RESET
         )
         private val PATH_OK = Regex("[A-Za-z0-9_.\\[\\]]{0,80}")
