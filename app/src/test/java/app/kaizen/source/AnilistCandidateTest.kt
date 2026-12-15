@@ -48,6 +48,20 @@ class AnilistCandidateTest {
         assertEquals(listOf(9004L), spy.fetched)
     }
 
+    @Test fun `una ficha guardada hace más de 14 días se vuelve a pedir`() {
+        val old = raw(9007).toFicha(1L, null)
+        val spy = Spy(stored = mapOf(9007L to old), remote = mapOf(9007L to raw(9007)))
+        spy.candidate(9007, now = 15L * 24 * 3600 * 1000)
+        assertEquals(listOf(9007L), spy.fetched)
+    }
+
+    @Test fun `una ficha guardada que no es ni gzip se vuelve a pedir`() {
+        val corrupt = raw(9008).toFicha(1L, null).copy(json = byteArrayOf(1, 2, 3))
+        val spy = Spy(stored = mapOf(9008L to corrupt), remote = mapOf(9008L to raw(9008)))
+        assertEquals(9008L, spy.candidate(9008)?.id)
+        assertEquals(listOf(9008L), spy.fetched)
+    }
+
     @Test fun `sin ficha en el catálogo ni en AniList no hay candidato y no se guarda nada`() {
         val spy = Spy()
         assertNull(spy.candidate(9005))

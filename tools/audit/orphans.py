@@ -69,7 +69,6 @@ def main():
                 corpus[rel] = p.read_text(encoding='utf-8', errors='ignore')
             except OSError:
                 pass
-    blob_by_file = corpus
     orphans = []
     for rel in tracked:
         name = Path(rel).name
@@ -79,7 +78,7 @@ def main():
         stem = Path(rel).stem
         needles = {name, stem} if len(stem) >= 4 else {name}
         hit = False
-        for other, text in blob_by_file.items():
+        for other, text in corpus.items():
             if other == rel:
                 continue
             if any(n in text for n in needles):

@@ -108,6 +108,8 @@ internal object AnilistAutoRunner {
                 "total=$total hechas=$done aceptarian=$accepted descartarian=$discarded preguntarian=$ask sin_datos=$noData"
     }
 
+    private val SWEEP_BACKUP_EVERY = kotlin.time.Duration.parse("24h")
+
     @Volatile var progress = Progress()
         private set
 
@@ -120,15 +122,20 @@ internal object AnilistAutoRunner {
 
     /**
      * El mismo juicio que la pantalla de dudas, hecho por el emparejado de fondo tras cada pasada: acepta y descarta las claras y deja las dudosas para una persona, así la cola
-     * que se enseña es la real. Como la pantalla, no hace copia antes (escribe lo mismo que ella al abrir cada duda). Sin efecto si ya hay una revisión en marcha.
-     * Se detiene en cuanto [canRun] da false; [onStep] recibe (hechas, total).
+     * que se enseña es la real. Hace una copia previa como mucho una vez al día (en la pantalla, que escribe lo mismo, no se hace). Sin efecto si ya hay una revisión en marcha.
+     * Se detiene en cuanto [canRun] da false; [onStep] recibe (hechas, total). Devuelve false si ya había otra revisión en marcha (no hace nada). Reagrupa el catálogo al acabar si aceptó alguna.
      */
-    suspend fun sweep(canRun: () -> Boolean, onStep: (Int, Int) -> Unit) {
+    suspend fun sweep(canRun: () -> Boolean, onStep: (Int, Int) -> Unit): Boolean {
         synchronized(this) {
-            if (progress.running) return
+            if (progress.running) return false
             progress = Progress(running = true, apply = true, startedAt = System.currentTimeMillis())
         }
-        run(apply = true, limit = Int.MAX_VALUE, backup = false, canRun = canRun, onStep = onStep)
+        // Una copia como «Crear copia» como mucho al día: lo que acepta o descarta el barrido sin nadie delante se puede deshacer con ella.
+        val now = System.currentTimeMillis()
+        val backup = now - app.kaizen.commons.KaizenSettings.anilistSweepBackupAt >= SWEEP_BACKUP_EVERY.inWholeMilliseconds
+        if (backup) app.kaizen.commons.KaizenSettings.anilistSweepBackupAt = now
+        run(apply = true, limit = Int.MAX_VALUE, backup = backup, canRun = canRun, onStep = onStep)
+        return true
     }
 
     private suspend fun run(apply: Boolean, limit: Int, backup: Boolean, canRun: () -> Boolean = { true }, onStep: (Int, Int) -> Unit = { _, _ -> }) {

@@ -77,7 +77,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -139,6 +141,9 @@ internal class ReviewSession(scope: CoroutineScope, load: suspend () -> Result<L
 /** Cuántas series por delante se adelantan en segundo plano. */
 private const val PREFETCH_AHEAD = 2
 
+/** Cuánto se enseña «Arrancando el emparejado…» si la pasada no llega a mostrar actividad. */
+private val LAUNCH_NOTICE = 5.seconds
+
 /**
  * «AniList: dudosas»: una a una, los datos de la serie de tus fuentes y los del anime que AniList propone, en paralelo y coloreados según
  * coincidan (título, año, episodios); tú dices si es el mismo. Se puede deshacer la última decisión.
@@ -186,6 +191,8 @@ private fun MatchStatusBar() {
     val activity by AnilistSyncRunner.activity.collectAsStateWithLifecycle()
     var launched by remember { mutableStateOf(false) }
     if (activity.isNotEmpty()) launched = false
+    // Si la pasada no tenía nada que hacer, la actividad no llega a cambiar: el aviso no puede quedarse para siempre.
+    LaunchedEffect(launched) { if (launched) { delay(LAUNCH_NOTICE); launched = false } }
     val state = MatchStatus.of(KaizenSettings.anilistSync, activity, launched)
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(state.text, color = White70, fontSize = Text14, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)

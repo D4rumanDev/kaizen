@@ -234,15 +234,21 @@ internal object AnilistSyncRunner {
 
     /** Tras una pasada entera: resuelve solas las dudas claras (como la pantalla de dudas) para que la cola sea la real. */
     private suspend fun reviewDoubts() {
-        runCatching {
-            withContext(app.kaizen.commons.RequestCounter.Background) {
+        // Cuenta como pasada en marcha: un rellenado de fichas no debe reiniciar el emparejado a mitad del barrido.
+        passes.incrementAndGet()
+        try {
+            val ran = withContext(app.kaizen.commons.RequestCounter.Background) {
                 AnilistAutoRunner.sweep(canRun = { !playing && KaizenSettings.anilistSync && Network.isConnected }) { done, total -> _activity.value = "Revisando dudas… $done de $total" }
             }
+            // El barrido ya reagrupa el catálogo si aceptó alguna.
+            if (ran) DebugLog.info("AniList", "Dudas revisadas tras el emparejado: ${AnilistAutoRunner.progress.line}")
+        } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            logError(e)
+        } finally {
+            passes.decrementAndGet()
             _activity.value = ""
-            val progress = AnilistAutoRunner.progress
-            DebugLog.info("AniList", "Dudas revisadas tras el emparejado: ${progress.line}")
-            if (progress.accepted > 0) CatalogBuilder.regroup()
-        }.onFailure { if (it !is kotlinx.coroutines.CancellationException) logError(it) }
+        }
     }
 
     private fun sync() = AnilistSync(

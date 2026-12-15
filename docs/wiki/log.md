@@ -1460,3 +1460,13 @@ Al unificar la documentación, los párrafos fechados de §3.G de `architecture.
 ## 2026-12-15: `Catalog.episodeCount` y `Catalog.facts` comparten una sola consulta
 
 - Refactor (mismo comportamiento): las dos funciones repetían la misma secuencia (fuente activa, memoria de 10 min, fallo reciente, tres a la vez con tiempo máximo, recordar resultado o fallo). Ahora es `Catalog.consulted`, con una `Memo` por tipo de dato: −8 líneas netas y un solo sitio donde cambiar el orden. No es una optimización de tiempo; la de red está en la entrada anterior.
+
+## 2026-12-15: reservas de la auditoría del lote (6.3.7)
+
+- R1: `AnilistReview.candidate` leía y guardaba en Room desde el hilo principal cuando lo llama la pantalla (`produceState`): ahora `stored` y `save` van por `Dispatchers.IO`.
+- R6/R7: una ficha guardada ilegible (ni gzip) se vuelve a pedir, y una de más de 14 días (`AnilistSync.FICHA_TTL`) también.
+- R2: «Arrancando el emparejado…» se quita a los 5 s aunque la pasada no tenga nada que hacer.
+- R3/R4: el barrido cuenta como pasada en marcha (el rellenado no lo reinicia), limpia la franja en un `finally` y ya no reagrupa dos veces; `sweep` devuelve false si había otra revisión.
+- R5: el barrido hace una copia previa (la de «Crear copia») como mucho una vez al día (`anilistSweepBackupAt`, local).
+- R9: `FichaConsults` (con `Memo`) sale de `Catalog` para poder probarse: 5 pruebas (desactivada, memoria, fallo reciente, tiempo máximo, excepción). Quitado el alias sin uso de `orphans.py`.
+- Pendiente tras instalar: mirar el registro por «main thread», la franja y medir peticiones con `tools/tv.js calls` (R8).

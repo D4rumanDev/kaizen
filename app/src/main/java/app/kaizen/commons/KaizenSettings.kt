@@ -132,6 +132,9 @@ object KaizenSettings {
     /** Versión de la búsqueda por formato con la que se revisaron las fichas «sin resultado» de película, OVA o especial (ver [app.kaizen.source.AnilistMatcher.searchPlan]). */
     var anilistFormatSearch: Int by intPref("kaizen_anilist_format_search", 0)
 
+    /** Cuándo se hizo la última copia previa a un barrido de dudas de AniList (como mucho una al día; ver [app.kaizen.source.AnilistAutoRunner.sweep]). Local. */
+    var anilistSweepBackupAt: Long by longPref("kaizen_anilist_sweep_backup_at", 0L)
+
     /** Completar en segundo plano, a ritmo lento, las fichas de las webs que aún no están enlazadas con AniList (ver [app.kaizen.source.FichaFill]). Apagado de fábrica. */
     var fillFichas: Boolean by booleanPref("kaizen_fill_fichas", false)
 

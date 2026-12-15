@@ -1,5 +1,8 @@
 package app.kaizen.source
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
 /** Una serie local cuyo mejor candidato de AniList es dudoso: espera a que el usuario diga si es ese anime. */
 internal class PendingSeries(val fichas: List<Pair<String, String>>, val anilistId: Long, val nivel: String, val score: Double, val priority: Int)
 
@@ -370,18 +373,21 @@ internal object AnilistReview {
     /** El anime candidato tal como lo da AniList (una petición, con el ritmo de [AnilistHttp]); null si no lo da. */
     suspend fun candidate(anilistId: Long): AnilistFichaRaw? = candidate(
         anilistId,
-        stored = { runCatching { app.kaizen.database.CatalogDB.INSTANCE.animeFichaDao().get(it) }.getOrNull() },
+        // Room no se toca desde el hilo principal (la pantalla llama desde ahí).
+        stored = { id -> withContext(Dispatchers.IO) { runCatching { app.kaizen.database.CatalogDB.INSTANCE.animeFichaDao().get(id) }.getOrNull() } },
         fetch = { AnilistClient(AnilistHttp::post).fichas(listOf(it)).firstOrNull() },
-        save = { raw, at -> runCatching { app.kaizen.database.CatalogDB.INSTANCE.animeFichaDao().let { dao -> dao.put(listOf(raw.toFicha(at, dao.get(raw.id)?.es))) } }.onFailure { app.kaizen.commons.logError(it) } }
+        save = { raw, at -> withContext(Dispatchers.IO) { runCatching { app.kaizen.database.CatalogDB.INSTANCE.animeFichaDao().let { dao -> dao.put(listOf(raw.toFicha(at, dao.get(raw.id)?.es))) } }.onFailure { app.kaizen.commons.logError(it) } } }
     )
 
     /**
      * El orden de búsqueda de [candidate]: la memoria, el catálogo ([stored]: la ficha ya descargada, si es de la consulta de hoy) y, solo si no está, AniList ([fetch]); lo pedido se guarda
      * en el catálogo ([save]) para no pedirlo otra vez, ni aquí ni en otra pasada.
      */
-    internal suspend fun candidate(anilistId: Long, stored: (Long) -> AnimeFicha?, fetch: suspend (Long) -> AnilistFichaRaw?, save: (AnilistFichaRaw, Long) -> Unit, now: () -> Long = System::currentTimeMillis): AnilistFichaRaw? {
+    internal suspend fun candidate(anilistId: Long, stored: suspend (Long) -> AnimeFicha?, fetch: suspend (Long) -> AnilistFichaRaw?, save: suspend (AnilistFichaRaw, Long) -> Unit, now: () -> Long = System::currentTimeMillis): AnilistFichaRaw? {
         candidates[anilistId]?.let { return it }
-        val found = stored(anilistId)?.takeIf { it.consulta == AnilistClient.FICHA_VERSION }?.let { AnilistClient.rawOf(it.jsonText()) }
+        // Solo vale la ficha de la consulta de hoy, no más vieja que el plazo del emparejado y que se lea (una guardada corrupta se vuelve a pedir).
+        val found = stored(anilistId)?.takeIf { it.consulta == AnilistClient.FICHA_VERSION && it.descargada >= now() - AnilistSync.FICHA_TTL.inWholeMilliseconds }
+            ?.let { runCatching { AnilistClient.rawOf(it.jsonText()) }.getOrNull() }
             ?: fetch(anilistId)?.also { save(it, now()) }
         return found?.also {
             // Pocas a la vez: son las de la serie que se mira y las que se adelantan (ver [prefetch]).
