@@ -276,7 +276,8 @@ object AnimeSources {
             async {
                 withTimeoutOrNull(timeout) {
                     runCatchingCoop {
-                        Catalog.slugIn(source, anime.source, anime.slug)?.let { source.anime(source.animeUrl(it)) }
+                        // De la copia guardada si sirve (una serie finalizada y completa no se vuelve a pedir): abrir una ficha ya no pide la de cada fuente hermana cada vez.
+                        Catalog.slugIn(source, anime.source, anime.slug)?.let { openAnime(source.animeUrl(it), alternatives = false) }
                     }.getOrNull()
                 }
             }

@@ -139,7 +139,7 @@ object Catalog {
 
     private val factsCache = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, Pair<SourceFacts, Long>>()
 
-    /** Los datos de la ficha [slug] de [sourceId] (una petición, con el mismo ritmo y límite que [episodeCount]); null si no responde a tiempo. */
+    /** Los datos de la ficha [slug] de [sourceId] (de la copia guardada si la serie ya no cambia; si no, una petición con el mismo ritmo y límite que [episodeCount]); null si no responde a tiempo. */
     suspend fun facts(sourceId: String, slug: String): SourceFacts? {
         if (!isActive(sourceId)) return null
         factsCache[sourceId to slug]?.let { (facts, at) -> if (System.currentTimeMillis() - at < EPISODE_CACHE.inWholeMilliseconds) return facts }
@@ -147,7 +147,8 @@ object Catalog {
         val source = AnimeSources.of(sourceId)
         val series = episodeGate.withPermit {
             withTimeoutOrNull(EPISODES_TIMEOUT) {
-                runCatchingCoop { source.anime(source.animeUrl(slug))?.also { SourceCache.noteFiche(it) } }.getOrNull()
+                // Por el mismo camino que abrir la ficha: una serie finalizada y completa sale de la copia guardada sin pedir nada (ver FichaPolicy); la demás, de la web, y se guarda.
+                runCatchingCoop { AnimeSources.openAnime(source.animeUrl(slug), alternatives = false) }.getOrNull()
             }
         }
         if (series == null) { episodeFailures[sourceId to slug] = System.currentTimeMillis(); return null }

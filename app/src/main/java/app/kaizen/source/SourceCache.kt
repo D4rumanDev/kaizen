@@ -63,11 +63,12 @@ object SourceCache {
         ApiCache.obj("schedule|${source.id}", SCHEDULE_TTL, scheduleType) { source.schedule().takeIf { it.isNotEmpty() } }.orEmpty()
 
     /**
-     * Episodios publicados de la ficha [slug] de [source]. Al abrir la ficha se guardan ([noteFiche]) y quien los pida luego no vuelve a pedir la página.
+     * Episodios publicados de la ficha [slug] de [source]. Al abrir la ficha se guardan ([noteFiche]) y quien los pida luego no vuelve a pedir la página; si el número caducó, se
+     * mira la ficha guardada (una serie finalizada y completa no se vuelve a pedir, ver [FichaPolicy]) y solo si no sirve se pide a la web.
      */
     suspend fun episodes(source: AnimeSource, slug: String): Int? =
         ApiCache.obj("episodes|${source.id}|$slug", EPISODES_TTL, Int::class.javaObjectType) {
-            source.anime(source.animeUrl(slug))?.chapters?.size?.takeIf { it > 0 }
+            AnimeSources.openAnime(source.animeUrl(slug), alternatives = false)?.chapters?.size?.takeIf { it > 0 }
         }
 
     /**

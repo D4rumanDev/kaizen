@@ -1449,3 +1449,10 @@ Al unificar la documentación, los párrafos fechados de §3.G de `architecture.
 - Efecto a vigilar: las fichas de los candidatos dudosos ahora también quedan en el catálogo, y el emparejado pedirá su texto en español a Animeoteca como al resto de fichas descargadas.
 - Siguen sin guardarse (peticiones a las webs en cada duda): episodios, géneros, estudio, año y formato de la ficha de la fuente, y el cálculo de la carátula. Propuesta pendiente: tabla local de juicios (migración UserDB v10), no hecha.
 - Pruebas: `AnilistCandidateTest` (6; mutante «ignorar el catálogo» detectado).
+
+## 2026-12-15: las consultas de fichas de las webs pasan por la copia guardada
+
+- Hallazgo: `Catalog.facts` (dudas de AniList), `SourceCache.episodes` (episodios de tarjetas, selector y migraciones) y `AnimeSources.sameSeriesIn` (abrir una ficha pedía la de cada fuente hermana) llamaban a `source.anime(...)` directamente y se saltaban la copia de fichas que ya aplica `FichaPolicy` (una serie finalizada y completa se sirve de la copia durante semanas, sin red). La app ya guardaba la ficha completa (`SourceCache.saveFiche`) y el registro `WebFicha` al abrir cada ficha, también en el rellenado de fondo.
+- Ahora los tres usan `AnimeSources.openAnime(url, alternatives = false)`: copia si la serie ya no cambia, web solo si falta o está en emisión (ahí vuelven los episodios), y lo pedido se guarda. Sin tabla nueva ni migración.
+- Se mantiene el número de episodios con su plazo propio (`Timings.episodes`) por encima. Los datos extra de `WebFicha` (formato, idMal, nombres, duración) se siguen leyendo del registro.
+- Sin pruebas nuevas (cableado de estáticos; la política de caducidad ya tiene las suyas). Pendiente medir con `tools/tv.js calls` el efecto en peticiones.
