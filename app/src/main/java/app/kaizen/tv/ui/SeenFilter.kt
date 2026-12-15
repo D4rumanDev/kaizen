@@ -3,11 +3,17 @@ package app.kaizen.tv.ui
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.kaizen.pojos.av1.Record
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.SharingStarted
 import kotlin.time.Duration.Companion.seconds
 
 /** Qué capítulos de «Recientes» se muestran: todos, solo los vistos o solo los no vistos. */
@@ -20,7 +26,7 @@ internal enum class SeenFilter(val label: String) { ALL("Todos"), SEEN("Vistos")
  */
 internal class SeenIndex(records: List<Record>, private val resuming: (seriesId: Long, number: Double, eid: Int) -> Boolean = { _, _, _ -> false }) {
     private val eids = records.mapTo(HashSet()) { it.eid }
-    private val bySeries = records.mapNotNull { r -> r.seriesId.takeIf { it != 0L }?.let { it to r.number } }.toHashSet()
+    private val bySeries = SeenChapters.seenOf(records)
 
     fun isSeen(eid: Int, aid: Int, seriesId: Long, number: Double): Boolean =
         ((eid != 0 && eid in eids) || (seriesId != 0L && (seriesId to number) in bySeries)) && !resuming(seriesId, number, eid)
@@ -39,15 +45,13 @@ internal object SeenChapters {
      * dejaba de seguir a Room para siempre (nadie lo vuelve a arrancar): tras salir y volver a abrir, los capítulos vistos desde entonces no llevaban el check (10-12 de series en emisión; solo en
      * el proceso largo del 12 al 14-dic de 2026, 113 anotaciones de «Tarjeta desfasada»). Este ámbito no se cancela nunca: un fallo de una tarea se anota y no afecta a las demás.
      */
-    internal val scope = kotlinx.coroutines.CoroutineScope(
-        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default + kotlinx.coroutines.CoroutineExceptionHandler { _, e -> app.kaizen.commons.logError(e) }
-    )
+    internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> app.kaizen.commons.logError(e) })
 
-    val all: kotlinx.coroutines.flow.StateFlow<Set<Pair<Long, Double>>?> by lazy { follow(app.kaizen.domain.Library.history, scope) }
+    val all: StateFlow<Set<Pair<Long, Double>>?> by lazy { follow(app.kaizen.domain.Library.history, scope) }
 
     /** El conjunto de vistos de [records], siempre al día mientras viva [scope] (se separa para probarlo con otro origen y otro ámbito). */
-    internal fun follow(records: kotlinx.coroutines.flow.Flow<List<Record>>, scope: kotlinx.coroutines.CoroutineScope): kotlinx.coroutines.flow.StateFlow<Set<Pair<Long, Double>>?> =
-        records.map { seenOf(it) }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, null)
+    internal fun follow(records: Flow<List<Record>>, scope: CoroutineScope): StateFlow<Set<Pair<Long, Double>>?> =
+        records.map { seenOf(it) }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, null)
 
     /** Lo visto de [records] por serie y número (los registros sin serie no cuentan: la consulta de Room tampoco los encuentra). */
     fun seenOf(records: List<Record>): Set<Pair<Long, Double>> = records.mapNotNullTo(HashSet()) { r -> r.seriesId.takeIf { it != 0L }?.let { it to r.number } }
@@ -109,7 +113,7 @@ private object StaleCardCheck {
         val before = last[key]
         if (before != null && now - before < EVERY.inWholeMilliseconds) return
         last[key] = now
-        kotlinx.coroutines.CoroutineScope(app.kaizen.commons.AppScope.coroutineContext + kotlinx.coroutines.Dispatchers.IO).launch {
+        SeenChapters.scope.launch(Dispatchers.IO) {
             runCatching {
                 if (!isStaleCard(state, ready, app.kaizen.domain.Library.chapterSeen(source, slug, number))) return@runCatching
                 val id = app.kaizen.source.seriesIdOf(source, slug)

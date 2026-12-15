@@ -35,7 +35,7 @@ object AppExit {
         activity.finishAffinity()
         // Esperar al disco y a la pantalla bloquearía el hilo principal: va aparte, y al final se mata el proceso.
         Thread({
-            runCatching { drained(KaizenProgress.writes, DISK_WAIT) }
+            drained(KaizenProgress.writes, DISK_WAIT)
             runCatching { screenGone.await(SCREEN_WAIT) }
             Process.killProcess(Process.myPid())
         }, "kaizen-exit").start()
