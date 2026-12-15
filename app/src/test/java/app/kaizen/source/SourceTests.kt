@@ -1178,6 +1178,23 @@ class AnilistReviewTest {
     }
 
     @Test
+    fun `la version latina de una serie ya enlazada se enlaza con menos parecido pero no otra ficha cualquiera`() {
+        val r = listOf(
+            row("a", "ippo", 263, AnimeFuente.APLICADO, 1.0),
+            row("b", "ippo-espiritu-de-lucha-latino", 263, AnimeFuente.PENDIENTE, 0.66),  // latina de «ippo»: se enlaza
+            row("c", "ippo-rising", 263, AnimeFuente.PENDIENTE, 0.66),                    // no es latina: sigue por revisar
+            row("d", "otra-latino", 263, AnimeFuente.PENDIENTE, 0.66),                     // latina de otra serie: sigue por revisar
+            row("e", "ippo-new-latino", 263, AnimeFuente.PENDIENTE, 0.4)                   // parecido demasiado bajo: sigue por revisar
+        ).associateBy { it.fuente to it.slug }
+        val work = r.keys.map { SeriesWork(it.second.hashCode().toLong(), listOf(it), 0) }
+        val slugs = mapOf(263L to setOf("ippo"))
+        val adopted = AnilistReview.adoptions(work, { f, s -> r[f to s] }, setOf(263L), 5L, appliedSlugs = slugs)
+        assertEquals(listOf("b" to "ippo-espiritu-de-lucha-latino"), adopted.map { it.fuente to it.slug })
+        // Sin saber qué fichas están enlazadas no se adopta con menos de CONFIRMED_FROM.
+        assertEquals(emptyList<AnimeFuente>(), AnilistReview.adoptions(work, { f, s -> r[f to s] }, setOf(263L), 5L))
+    }
+
+    @Test
     fun `una ficha por revisar de una serie con hermanas enlazadas se completa si su candidato es el anime de una hermana`() {
         val r = listOf(
             row("a", "air", 7, AnimeFuente.APLICADO, 1.0),

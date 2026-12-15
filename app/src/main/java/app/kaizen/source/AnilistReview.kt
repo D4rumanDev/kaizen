@@ -349,17 +349,18 @@ internal object AnilistReview {
      * Una serie que ya tiene alguna ficha enlazada no se adopta entera: solo se completan sus fichas por revisar cuyo candidato es uno de los
      * animes que enlazan sus hermanas ([JoinRules.completions]).
      *
+     * [appliedSlugs]: las fichas ya enlazadas de cada anime; la versión latina de una de ellas se enlaza con menos parecido ([JoinRules.DUB_FROM]).
      * [acceptable] juzga la fila tal como se guardaría: si el comprobador de enlaces la quitaría después (una película enlazada a una serie de TV,
      * un anime que no se parece a la ficha), no se adopta, para no enlazar y desenlazar en cada arranque.
      */
-    fun adoptions(series: Collection<SeriesWork>, row: (String, String) -> AnimeFuente?, applied: Set<Long>, at: Long, acceptable: (AnimeFuente) -> Boolean = { true }): List<AnimeFuente> =
+    fun adoptions(series: Collection<SeriesWork>, row: (String, String) -> AnimeFuente?, applied: Set<Long>, at: Long, appliedSlugs: Map<Long, Set<String>> = emptyMap(), acceptable: (AnimeFuente) -> Boolean = { true }): List<AnimeFuente> =
         series.flatMap { work ->
             val rows = rowsOf(work, row)
             val inSeries = rows.filter { it.estado == AnimeFuente.APLICADO }.mapNotNull { it.anilistId }.toSet()
             if (inSeries.isNotEmpty()) return@flatMap JoinRules.completions(work, row, inSeries, at, acceptable)
             // El mejor candidato de la serie, como en [pending]: solo se adopta si ese ya está enlazado y es lo bastante parecido.
             val best = rows.filter { it.estado == AnimeFuente.PENDIENTE && it.anilistId != null }.maxByOrNull { it.puntuacion }
-                ?.takeIf { it.anilistId in applied && it.puntuacion >= JoinRules.CONFIRMED_FROM } ?: return@flatMap emptyList()
+                ?.takeIf { it.anilistId in applied && (it.puntuacion >= JoinRules.CONFIRMED_FROM || it.puntuacion >= JoinRules.DUB_FROM && JoinRules.isDubOf(it.slug, appliedSlugs[it.anilistId].orEmpty())) } ?: return@flatMap emptyList()
             notDecidedByUser(work.fichas, row).map { (f, s) -> AnimeFuente(f, s, best.anilistId, AnimeFuente.APLICADO, AnimeFuente.AUTO, "mismo-id", best.puntuacion, at) }
         }
 

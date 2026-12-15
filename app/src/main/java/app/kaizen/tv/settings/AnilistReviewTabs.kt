@@ -352,7 +352,7 @@ private fun ComparisonTable(series: PendingSeries, localName: String, facts: Loc
 }
 
 /** Alto fijo del marcador: el número y los botones no se mueven de una serie a otra. */
-private val RESEMBLANCE_HEIGHT = 104.dp
+private val RESEMBLANCE_HEIGHT = 92.dp
 /** Hueco entre la carátula y la tabla; el marcador lo repite para que sus fichas empiecen donde las etiquetas de la tabla. */
 private val COMPARE_GAP = 20.dp
 

@@ -23,7 +23,8 @@ internal object AnilistReviewRepository {
         val titles by lazy { fichas.titles().associateBy { it.anilistId } }
         // La fila tal como se guardaría: si el comprobador de enlaces la quitaría en el siguiente arranque, no se adopta.
         val sound = { row: AnimeFuente -> AnilistLinkCheck.inconsistent(listOf(row), titles).isEmpty() }
-        val adopted = if (adopt) AnilistReview.adoptions(work, { f, s -> rows[f to s] }, links.appliedIds().toSet(), System.currentTimeMillis(), sound) else emptyList()
+        val appliedSlugs = rows.values.filter { it.estado == AnimeFuente.APLICADO && it.anilistId != null }.groupBy({ it.anilistId!! }, { it.slug }).mapValues { it.value.toSet() }
+        val adopted = if (adopt) AnilistReview.adoptions(work, { f, s -> rows[f to s] }, links.appliedIds().toSet(), System.currentTimeMillis(), appliedSlugs, sound) else emptyList()
         if (adopted.isNotEmpty()) {
             DebugLog.info("AniList", "Enlazadas por anime ya confirmado: ${adopted.size} fichas (${adopted.map { it.anilistId }.distinct().joinToString()})")
             links.put(adopted)

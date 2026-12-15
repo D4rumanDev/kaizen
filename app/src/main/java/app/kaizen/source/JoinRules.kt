@@ -12,6 +12,13 @@ internal object JoinRules {
     // Como «probable» del matcher: con otra temporada el parecido no pasa de 0,75, así que esas siguen preguntándose.
     const val CONFIRMED_FROM = 0.85
 
+    /** Parecido mínimo para enlazar la versión latina de una serie ya enlazada ([isDubOf]): su título lleva «Latino» y suele no dar año, así que no llega a [CONFIRMED_FROM]. */
+    const val DUB_FROM = 0.6
+
+    /** Si [slug] es la versión latina («…-latino») de alguna de las fichas enlazadas [linked] con el mismo anime: empieza como ella. Con «x» y «x-latino» las webs hablan de la misma serie (ver `Catalog.fichasOf`). */
+    fun isDubOf(slug: String, linked: Collection<String>): Boolean =
+        slug.endsWith("-latino") && linked.any { !it.endsWith("-latino") && slug.startsWith("$it-") }
+
     /** La temporada y el formato que dice un slug; dos slugs de una misma fuente son compatibles si dicen lo mismo. */
     fun shapeOf(slug: String): Pair<Int, String?> {
         val parts = AnilistMatcher.split(AnilistMatcher.normalize(slug.replace('-', ' ')))
