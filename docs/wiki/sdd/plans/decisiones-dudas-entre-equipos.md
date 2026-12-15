@@ -70,7 +70,7 @@ status: draft
 | `DecisionRules` | Dado el conjunto de decisiones de una ficha (propias y recibidas) devuelve la decisión efectiva y el empate/contrario sin fecha fiable. Puro, sin tiempo ni I/O: recibe el reloj. | Interno |
 | `DecisionShare` | Lee el fichero compartido, une con lo local por clave (gana la fecha más reciente, con las reglas de §0), escribe solo si lo local trae algo que el servidor no tiene. | Frontera (carpeta compartida) |
 | `DecisionApply` | Convierte decisiones efectivas en cambios de enlace (poner, quitar, devolver a duda) y calcula antes cuántas series cambiarían sin escribir nada. Lo ejecuta solo si el interruptor está activo. | Interno |
-| `DecisionGuard` | Responde a «¿puede un escritor automático aplicar X en esta ficha?». Una sola definición que usan todos los escritores. | Interno |
+| `DecisionGuard` | Filtra toda escritura automática de enlaces en un único punto (`AnimeFuenteStore`): descarta el anime rechazado y degrada «aplicado» a duda en las fichas con «no» o «por decidir». | Interno |
 | `OldRejections` | Cuenta (sin tocar) y, con orden expresa, elimina los «no» antiguos del equipo y marca sus fichas «por decidir». | Interno, orden por ADB |
 
 **La decisión que más pesa: registro nuevo propio en lugar de ampliar las filas de enlace o las lápidas.**
@@ -187,7 +187,7 @@ Cada tarea deja la compilación y las pruebas en verde.
 2. **T2 Tabla y migración** `DecisionRow`, `DecisionStore`, esquema 9, prueba de migración (26). Depende de T1 para el tipo.
 3. **T3 `DecisionShare`** y su fichero, con convergencia (1, 5, 6, 7, 8, 10, 23) y compatibilidad (9, 15). Depende de T1 y T2.
 4. **T4 Escribir al decidir y deshacer** (`decide`, `undo`) y rellenado de los «sí». Sin cambio visible. Depende de T2.
-5. **T5 `DecisionGuard`** en todos los escritores automáticos y en `pending()` (19, 20, 21) y cierre de la lista con búsqueda en el repositorio. Depende de T1 y T2.
+5. **T5 `DecisionGuard`** en el punto único de escritura (`AnimeFuenteStore`) y en `pending()` (19, 20, 21), con una prueba por tipo de escritura automática y una búsqueda en el repositorio de cualquier acceso a la tabla de enlaces que se salte el punto. Depende de T1 y T2.
 6. **T6 Conmutación:** llamada desde `SyncManager.now`, `DecisionApply` con interruptor apagado por defecto, plan y recuento (2, 11, 13, 18, 22, 25). Depende de T3, T4 y T5. **Primer commit que cambia el comportamiento** (sigue sin tocar ningún enlace mientras el interruptor esté apagado).
 7. **T7 `OldRejections` y orden por ADB** del interruptor y de la limpieza (20, 24). Depende de T5 y T6.
 8. **T8 Documentación y verificación** (`log.md`, `pendientes.md`, ayuda si procede, informe de verificación). Cierra el lote.
@@ -201,14 +201,14 @@ Ordenados por daño posible.
 
 1. **Aplicar decisiones reagrupa series y puede descolocar favoritos o vistos.** *Disparador:* un «no» que separa una serie o un «sí» que une. *Impacto:* alto (datos del usuario). *Mitigación:* interruptor apagado por defecto, recuento previo, copia verificada, prueba del criterio 13 con cifras por ficha, activación por orden expresa y primero en un equipo.
 2. **Eliminar los «no» antiguos borra datos del usuario.** *Impacto:* alto. *Mitigación:* solo con `backupConfirmed`, transacción única, repetible, copia que los contiene (193 en la Shield, 30 en la tele, 10 en la tableta), prueba de restauración en copia desechable antes. Orden expresa aparte de la activación.
-3. **Un escritor automático que se nos escape aplica un anime rechazado.** *Disparador:* una ruta nueva que escriba enlaces sin pasar por `DecisionGuard`. *Mitigación:* una sola función, una prueba por escritor y una búsqueda de `AnimeFuenteDao.put` / `insertIfAbsent` en revisión; la prueba de arquitectura falla si aparece un escritor nuevo sin guardia (tarea T5).
+3. **Un escritor automático que se nos escape aplica un anime rechazado.** *Disparador:* una ruta nueva que escriba enlaces saltándose `AnimeFuenteStore`. *Mitigación:* la guardia está en ese único punto (no hay lista que mantener), una prueba por tipo de escritura automática y una búsqueda en T5 de cualquier otro acceso a la tabla de enlaces.
 4. **La migración de Room falla en un equipo con datos reales** (la tele es Android 9, ARM32). *Mitigación:* sentencias de migración aparte y probadas con SQLite, copia verificada antes de instalar, instalación primero en la Shield.
 5. **Relojes desfasados.** *Mitigación:* fecha efectiva = min(fecha, `vista`) (criterio 14); queda el límite que la spec acepta (reloj atrasado puede perder) y otro propio del diseño: dos equipos fijan `vista` distintas para una fecha futura y pueden resolver distinto hasta que una decisión posterior las iguala. Se descarta la regla de Lamport de las uniones portables (`decisions.md`, 28-nov) porque un sello Lamport propagaría fechas futuras, que el criterio 14 manda acotar; se registra la desviación en `decisions.md`.
 6. **Dos equipos escriben el fichero compartido a la vez.** *Mitigación:* convergencia por reescritura en la siguiente sincronización (criterio 23); no hay bloqueo entre equipos y no se añade.
-9. **Volver a un APK anterior sobre una base ya migrada a la versión 9 hace que Room falle** (no hay migración hacia atrás ni borrado destructivo). *Mitigación:* la vuelta atrás es restaurar la copia de la base del usuario anterior a la instalación; se dice en el informe de verificación y no se instala en otro equipo hasta probarlo en la Shield.
-10. **Fichero compartido corrupto o de otra versión.** *Mitigación:* no se escribe ni se reescribe; se registra y el usuario decide (criterio 9).
 7. **El fichero de decisiones crece** (los «deshecho» no se purgan). *Impacto:* bajo (decenas o cientos de filas, comprimidas). *Mitigación:* se mide en la verificación; si molesta, otra especificación.
 8. **El interruptor se enciende sin querer** o se olvida apagado. *Mitigación:* solo por ADB con confirmación, `preview` obligatorio antes, y se anota en el informe de verificación cuándo se encendió en cada equipo.
+9. **Volver a un APK anterior sobre una base ya migrada a la versión 9 hace que Room falle** (no hay migración hacia atrás ni borrado destructivo). *Mitigación:* la vuelta atrás es restaurar la copia de la base del usuario anterior a la instalación; se dice en el informe de verificación y no se instala en otro equipo hasta probarlo en la Shield.
+10. **Fichero compartido corrupto o de otra versión.** *Mitigación:* no se escribe ni se reescribe; se registra y el usuario decide (criterio 9).
 
 **Decisiones abiertas (no bloquean empezar T1 a T5):**
 - **Cómo se manda la orden por ADB** (interruptor y limpieza). Se decide en T7 leyendo cómo lo hacen hoy los ajustes por ADB.
