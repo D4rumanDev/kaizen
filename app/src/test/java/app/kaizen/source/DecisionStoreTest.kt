@@ -6,18 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DecisionStoreTest {
-    private class FakeDao : DecisionRowDao {
-        val rows = LinkedHashMap<List<Any>, DecisionRow>()
-        private fun key(r: DecisionRow) = listOf(r.fuente, r.slug, r.anilistId, r.veredicto)
-        override fun all() = rows.values.filter { it.veredicto != DecisionStore.REVISAR }
-        override fun forFicha(fuente: String, slug: String) = all().filter { it.fuente == fuente && it.slug == slug }
-        override fun get(fuente: String, slug: String, anilistId: Long, veredicto: String) = rows[listOf(fuente, slug, anilistId, veredicto)]
-        override fun put(row: DecisionRow) { rows[key(row)] = row }
-        override fun needsDecision(fuente: String, slug: String) = rows.values.any { it.fuente == fuente && it.slug == slug && it.veredicto == DecisionStore.REVISAR }
-        override fun clearNeedsDecision(fuente: String, slug: String) { rows.values.removeAll { it.fuente == fuente && it.slug == slug && it.veredicto == DecisionStore.REVISAR } }
-    }
-
-    private val dao = FakeDao()
+    private val dao = FakeDecisionRowDao()
     private val store = DecisionStore(dao) { it() }
 
     private fun rec(v: Veredicto = Veredicto.NO, anime: Long = 1, fecha: Long = 100, fiable: Boolean = true, vista: Long = fecha) =
@@ -41,7 +30,7 @@ class DecisionStoreTest {
         store.put(listOf(rec(fecha = 100, fiable = true)))
         store.put(listOf(rec(fecha = 100, fiable = false)))
         assertTrue(store.all().single().fiable)
-        val otro = DecisionStore(FakeDao()) { it() }
+        val otro = DecisionStore(FakeDecisionRowDao()) { it() }
         otro.put(listOf(rec(fecha = 100, fiable = false)))
         otro.put(listOf(rec(fecha = 100, fiable = true)))
         assertTrue(otro.all().single().fiable)

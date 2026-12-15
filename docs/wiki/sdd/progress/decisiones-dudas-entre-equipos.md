@@ -32,3 +32,17 @@ Plan y tareas: [plan](../plans/decisiones-dudas-entre-equipos.md). Registro de s
 - risk: nivel 2 (migración de Room y datos del usuario; previsión manual, `rsc risk` no ejecutado)
 - controls: tests ✅ (suite completa) · build ✅ · security ✅ no aplica (sin entrada externa) · traceability ✅ (AC26)
 - hilo: `DecisionStore` no abre su propio hilo; sus llamadas deben hacerse desde `Dispatchers.IO` (las de T006, T008 y T012 lo exigen; constitución §2.2)
+
+## T004 — revisión independiente — 2026-12-15
+- veredicto del auditor: aprobado con reservas, sin bloqueantes. Lo que dijo no poder comprobar (compilación, carga de `UserDB` en la prueba, `identityHash` de `9.json` generado por Room) quedó comprobado en el commit `ab577cf`: compila, las pruebas pasan y el esquema lo generó Room.
+- recomendaciones aceptadas para después: prueba instrumentada con `MigrationTestHelper` (no hay infraestructura de pruebas instrumentadas en el proyecto: se valora en T017) y probar el filtro de `REVISAR` contra SQL real.
+
+## T005 y T006 — 2026-12-15
+- status: complete
+- red: con `DecisionShare` vacío, 14 de las 16 pruebas de `DecisionShareTest` fallaban por la aserción (las 2 que pasaban eran triviales con el esqueleto)
+- green: 16 de 16 y `DecisionStoreTest` 9 de 9; además `DecisionStore.put` ya no escribe cuando no cambia nada (criterio 10)
+- cubre: un «no» y un «sí» de A llegan a B con su fecha original y su fiabilidad, la hora de vista es la de quien guarda y no viaja, deshacer llega, una decisión de B más reciente que el deshacer de A se conserva, repetir no escribe (carpeta ni local), reenviar no cambia la fecha, error de lectura no escribe nada, fichero corrupto o de otra versión no se reescribe, escrituras simultáneas convergen, «deshecho» sigue deshecho tras 91 días con un equipo atrasado, decisión de ficha desconocida sin caducar, nada desaparece
+- compatibilidad con la versión anterior (AC9, AC15): se comprueba que ningún filtro de nombres de la app actual (`AnilistShare.parse`, `DeviceSync.deviceOf`) casa con el fichero nuevo y que no vale como fichero de enlaces (`AnilistShare.decodeLinks` lo rechaza). **No se probó `AnilistShare.run` extremo a extremo con el fichero presente**: no hay arnés de pruebas para esa función; queda para la verificación en equipos
+- files: `source/DecisionShare.kt`, `source/DecisionStore.kt`, `source/DecisionShareTest.kt`, `source/DecisionTestSupport.kt` (nuevo, comparte el DAO falso y una carpeta en memoria)
+- risk: nivel 1 (previsión manual)
+- controls: tests ✅ (suite completa) · build ✅ · security ✅ (solo datos; el fichero se valida y se rechaza si viene dañado) · traceability ✅ (AC1, AC5–AC12, AC15, AC23–AC25)

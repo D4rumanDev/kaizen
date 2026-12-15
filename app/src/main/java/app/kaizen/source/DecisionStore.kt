@@ -61,7 +61,8 @@ internal class DecisionStore(
     fun put(records: Collection<DecisionRecord>) = inTransaction {
         records.forEach { r ->
             val old = dao.get(r.fuente, r.slug, r.anilistId, r.veredicto.name)?.let(::toRecord)
-            dao.put(toRow(merge(old, r)))
+            val next = merge(old, r)
+            if (next != old) dao.put(toRow(next))
         }
     }
 
