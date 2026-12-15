@@ -74,12 +74,17 @@ internal enum class AutoOutcome {
 internal object AnilistAutoReview {
     /**
      * El veredicto de [compared]. Con la serie en el catálogo, el que dice la comparación. Sin ella (su nombre sale del slug y no hay carátula guardada) solo se acepta lo perfecto:
-     * parecido 100 % con año y episodios iguales (lo exige [AnilistCompare.auto]); nunca se descarta sola, lo decide una persona.
+     * parecido 100 % con año y episodios iguales (lo exige [AnilistCompare.auto]); se descarta solo con el rechazo de la comparación y al menos dos datos duros distintos
+     * (año, episodios, formato, id MAL): con el nombre sacado del slug un solo dato en contra no basta.
      */
     fun verdictOf(inCatalog: Boolean, compared: AnilistCompare.Compared): AnilistCompare.Auto? {
         val auto = compared.auto ?: return null
         if (inCatalog) return auto
-        return if (auto == AnilistCompare.Auto.ACCEPT && (compared.overall ?: 0.0) >= 1.0 - 1e-9) auto else AnilistCompare.Auto.ASK
+        return when {
+            auto == AnilistCompare.Auto.ACCEPT && (compared.overall ?: 0.0) >= 1.0 - 1e-9 -> auto
+            auto == AnilistCompare.Auto.REJECT && AnilistCompare.hardDifferences(compared.year, compared.episodes, compared.format, compared.mal) >= 2 -> auto
+            else -> AnilistCompare.Auto.ASK
+        }
     }
 
     /** Único sitio donde se compara una serie dudosa con su candidato; la pantalla pinta el resultado y ADB lo aplica. */

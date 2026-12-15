@@ -97,6 +97,16 @@ class AnilistAutoReviewTest {
     }
 
     @Test
+    fun `fuera del catalogo se descarta con dos datos duros distintos y no con uno`() {
+        fun c(year: Match, episodes: Match, format: Match) = AnilistCompare.Compared(
+            12, year, episodes, Match.SAME, Match.SAME, Match.SAME, format, Match.UNKNOWN, null, 0.1, AnilistCompare.Auto.REJECT
+        )
+        assertEquals(AnilistCompare.Auto.REJECT, AnilistAutoReview.verdictOf(false, c(Match.UNKNOWN, Match.DIFFERENT, Match.DIFFERENT)))
+        assertEquals(AnilistCompare.Auto.ASK, AnilistAutoReview.verdictOf(false, c(Match.UNKNOWN, Match.DIFFERENT, Match.SAME)))
+        assertEquals(AnilistCompare.Auto.REJECT, AnilistAutoReview.verdictOf(true, c(Match.UNKNOWN, Match.DIFFERENT, Match.SAME)))   // en el catálogo manda la comparación
+    }
+
+    @Test
     fun `fuera del catalogo solo se acepta lo perfecto y nunca se descarta`() {
         assertEquals(AnilistCompare.Auto.ACCEPT, AnilistAutoReview.verdictOf(false, compared(1.0, AnilistCompare.Auto.ACCEPT)))
         assertEquals(AnilistCompare.Auto.ASK, AnilistAutoReview.verdictOf(false, compared(0.95, AnilistCompare.Auto.ACCEPT)))

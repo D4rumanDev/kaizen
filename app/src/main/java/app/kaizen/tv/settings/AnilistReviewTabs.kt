@@ -267,6 +267,10 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
     // Con todos los datos delante: si es clarísimo que es el mismo anime (o que no) se resuelve sin preguntar y se sigue.
     // Sin la carátula comparada todavía no se resuelve: podría evitar un descarte o frenar una aceptación.
     val verdict = judgement.verdict.takeIf { cover != null }
+    // Un parecido que se aceptaría solo pero la guardia no deja aplicar (un «No» o un «por decidir» guardado): se dice por qué se pregunta.
+    val heldBack by produceState(false, series, verdict) {
+        value = verdict == AnilistCompare.Auto.ACCEPT && withContext(Dispatchers.IO) { runCatchingCoop { !AnilistReviewRepository.canAutoApply(series) }.getOrDefault(false) }
+    }
     LaunchedEffect(verdict) {
         if (verdict == null || verdict == AnilistCompare.Auto.ASK) return@LaunchedEffect
         if (verdict == AnilistCompare.Auto.ACCEPT && raw == null) return@LaunchedEffect
@@ -301,7 +305,7 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
             Cover(listOfNotNull(candidate?.portada), Modifier.size(PreviewPosterWidth, PreviewPosterHeight).clip(PreviewPosterShape))
         }
         // El parecido y lo que resta se calculan en un solo sitio (AnilistCompare.compare); aquí solo se escriben, encima de los botones.
-        ResemblanceBlock(AnilistCompare.summary(compared), sameCover = compared.cover == Match.SAME, noAnswer = asked != null && raw == null, settled = lf.done && cover != null)
+        ResemblanceBlock(AnilistCompare.summary(compared), sameCover = compared.cover == Match.SAME, heldBack = heldBack, noAnswer = asked != null && raw == null, settled = lf.done && cover != null)
         // Aire sobre los botones: pegados al marcador parecían parte de él.
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             // Saltar primero y con el foco: un OK sin querer no decide nada. Saltar no se deshace (no cambia nada).
@@ -367,10 +371,10 @@ private val COMPARE_GAP = 20.dp
 /**
  * El marcador, compacto: la nota del parecido, su barra y un resumen en una sola línea. Al ponerte encima con el mando (foco) se despliega hacia arriba, sobre la tabla, con una ficha
  * por cada cosa que resta; al salir vuelve a cerrarse. El color sigue los umbrales de resolver sin preguntar, sin pasar de ámbar si el año o los episodios quedaron sin comparar; sin AniList
- * ([noAnswer]) o con las webs o la carátula aún sin comparar ([settled] false) va sin color.
+ * ([noAnswer]) o con las webs o la carátula aún sin comparar ([settled] false) va sin color. [heldBack]: se aceptaría sola pero hay un «No» o un «por decidir» guardado.
  */
 @Composable
-private fun ResemblanceBlock(summary: AnilistCompare.Summary, sameCover: Boolean, noAnswer: Boolean, settled: Boolean) {
+private fun ResemblanceBlock(summary: AnilistCompare.Summary, sameCover: Boolean, heldBack: Boolean, noAnswer: Boolean, settled: Boolean) {
     val good = (AnilistCompare.ACCEPT_FROM * 100).roundToInt()
     val percent = summary.percent?.takeIf { settled && !noAnswer }
     val colors = percent?.let { scoreColors(if (summary.partial) minOf(it, good - 1) else it, good, (AnilistCompare.REJECT_BELOW * 100).roundToInt()) }
@@ -400,6 +404,8 @@ private fun ResemblanceBlock(summary: AnilistCompare.Summary, sameCover: Boolean
                 CardProgressBar((shown ?: 0) / 100f, Modifier.weight(1f).clip(ShapeSm), height = 6.dp, color = colors?.first ?: White20)
                 // Lo que no coincide sale como una resta (al desplegar); que sea la misma imagen se dice aquí.
                 val restas = summary.deductions.size
+                // Si se aceptaría solo pero hay un «No» o un «por decidir» guardado, se dice: decide una persona.
+                if (heldBack) Text("Tienes un «No» o «por decidir» guardado: decide tú", color = StatusWarn, fontSize = Text14, maxLines = 1)
                 Text(
                     if (sameCover) "Carátula igual" else if (restas == 0) "Sin restas" else if (restas == 1) "1 resta" else "$restas restas",
                     color = if (sameCover) StatusOk else White70, fontSize = Text14, maxLines = 1

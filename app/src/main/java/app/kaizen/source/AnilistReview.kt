@@ -134,6 +134,9 @@ internal object AnilistCompare {
         }
     }
 
+    /** Cuántos de los datos duros (año, episodios, formato, id MAL) son distintos: lo que separa un parecido bajo por datos que faltan de uno bajo porque no es el mismo anime. */
+    fun hardDifferences(year: Match, episodes: Match, format: Match, mal: Match): Int = listOf(year, episodes, format, mal).count { it == Match.DIFFERENT }
+
     /**
      * El formato de la web frente al de AniList: igual, de la misma clase o de otra (una película no es una serie). OVA y especial cuentan como iguales: AniList y las webs reparten
      * lo mismo entre ellos y restar por llamarlo «Especial» u «OVA» sería un error. La música (también de la clase «corto»), TV, TV_SHORT y ONA solo se parecen a los de su clase.
@@ -255,7 +258,10 @@ internal object AnilistCompare {
             overall = resemblance?.value,
             auto = if (title == null || candidate == null) null else if (mal == Match.DIFFERENT || (mal != Match.SAME && episodesFarApart(localEpisodes, aired, localAiring))) Auto.REJECT
                 // Con la carátula igual no se descarta por parecido bajo: lo decide una persona.
-                else auto(title, year, episodes, forAuto, format, rejectOverall, acceptOverall).let { if (it == Auto.REJECT && cover == Match.SAME) Auto.ASK else it },
+                else auto(title, year, episodes, forAuto, format, rejectOverall, acceptOverall)
+                    // Con el parecido que se enseña (con la resta de la carátula) por debajo del corte y algún dato duro distinto (año, episodios, formato, id MAL) también se descarta: si solo faltan datos o la carátula no se reconoce, se pregunta.
+                    .let { if (it == Auto.ASK && resemblance != null && resemblance.value < REJECT_BELOW - 1e-9 && hardDifferences(year, episodes, format, mal) >= 1) Auto.REJECT else it }
+                    .let { if (it == Auto.REJECT && cover == Match.SAME) Auto.ASK else it },
             duration = duration,
             similarity = resemblance?.let { (similarity ?: title).coerceIn(0.0, 1.0) }, deductions = resemblance?.deductions.orEmpty(), limit = resemblance?.limit, limitedBy = resemblance?.limitedBy.orEmpty(),
             cover = cover
