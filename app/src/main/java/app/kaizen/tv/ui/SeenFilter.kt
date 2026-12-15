@@ -34,12 +34,20 @@ internal class SeenIndex(records: List<Record>, private val resuming: (seriesId:
  * visto (lo que anotaba «Tarjeta desfasada»). Es una sola suscripción que solo calcula cuando cambia lo visto.
  */
 internal object SeenChapters {
-    val all: kotlinx.coroutines.flow.StateFlow<Set<Pair<Long, Double>>?> by lazy {
-        app.kaizen.domain.Library.history
-            .map { records -> seenOf(records) }
-            .flowOn(kotlinx.coroutines.Dispatchers.Default)
-            .stateIn(app.kaizen.commons.AppScope, SharingStarted.Eagerly, null)
-    }
+    /**
+     * Ámbito propio, no [app.kaizen.commons.AppScope]: `AppExit.exit` (Atrás dos veces) cancela los hijos de `AppScope` y deja el proceso vivo, y un conjunto `Eagerly` colgado de él
+     * dejaba de seguir a Room para siempre (nadie lo vuelve a arrancar): tras salir y volver a abrir, los capítulos vistos desde entonces no llevaban el check (10-12 de series en emisión; solo en
+     * el proceso largo del 12 al 14-dic de 2026, 113 anotaciones de «Tarjeta desfasada»). Este ámbito no se cancela nunca: un fallo de una tarea se anota y no afecta a las demás.
+     */
+    internal val scope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default + kotlinx.coroutines.CoroutineExceptionHandler { _, e -> app.kaizen.commons.logError(e) }
+    )
+
+    val all: kotlinx.coroutines.flow.StateFlow<Set<Pair<Long, Double>>?> by lazy { follow(app.kaizen.domain.Library.history, scope) }
+
+    /** El conjunto de vistos de [records], siempre al día mientras viva [scope] (se separa para probarlo con otro origen y otro ámbito). */
+    internal fun follow(records: kotlinx.coroutines.flow.Flow<List<Record>>, scope: kotlinx.coroutines.CoroutineScope): kotlinx.coroutines.flow.StateFlow<Set<Pair<Long, Double>>?> =
+        records.map { seenOf(it) }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, null)
 
     /** Lo visto de [records] por serie y número (los registros sin serie no cuentan: la consulta de Room tampoco los encuentra). */
     fun seenOf(records: List<Record>): Set<Pair<Long, Double>> = records.mapNotNullTo(HashSet()) { r -> r.seriesId.takeIf { it != 0L }?.let { it to r.number } }

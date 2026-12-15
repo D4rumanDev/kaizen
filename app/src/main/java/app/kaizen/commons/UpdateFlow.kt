@@ -41,6 +41,8 @@ internal object UpdateFlow {
         fun canInstall(): Boolean
         fun installedFacts(): UpdateInstaller.PackageFacts
         fun archiveFacts(apk: File): UpdateInstaller.PackageFacts?
+        /** Copia el APK ya verificado a Descargas. */
+        fun publish(apk: File, tag: String)
         fun install(apk: File)
     }
 
@@ -53,6 +55,7 @@ internal object UpdateFlow {
         override fun canInstall() = UpdateInstall.canInstall(app)
         override fun installedFacts() = UpdateInstall.installedFacts(app)
         override fun archiveFacts(apk: File) = UpdateInstall.archiveFacts(app, apk)
+        override fun publish(apk: File, tag: String) = UpdateDownloads.publish(app, apk, tag)
         override fun install(apk: File) = UpdateInstall.install(app, apk)
     }
 
@@ -66,9 +69,11 @@ internal object UpdateFlow {
         runCatching { env.folder.deleteRecursively() }
     }
 
-    /** Borra lo que quedara de un intento anterior al arrancar la app, salvo que haya una descarga en marcha. */
+    /** Al arrancar la app o al instalarse: borra lo de un intento anterior y la copia de Descargas de una versión ya instalada, salvo que haya una descarga en marcha. */
     fun cleanup(context: Context) {
-        if (!isRunning()) cleanup(AndroidEnv(context.applicationContext))
+        if (isRunning()) return
+        cleanup(AndroidEnv(context.applicationContext))
+        runCatching { UpdateDownloads.removeInstalled(context.applicationContext) }.onFailure(::logError)
     }
 
     fun isRunning(): Boolean = job?.isActive == true
@@ -144,6 +149,8 @@ internal object UpdateFlow {
         val archive = env.archiveFacts(apk)
         UpdateInstaller.verifyPackage(installed, archive)?.let { return fail(env, "$it: no se instala (instalada: ${UpdateInstaller.describe(installed)}; descargada: ${UpdateInstaller.describe(archive)})") }
         DebugLog.info("Actualizaciones", "Paquete verificado (${asset.tag}); se pasa al instalador del sistema")
+        // Que no se pueda copiar a Descargas no impide actualizar: se instala desde la copia privada.
+        runCatching { env.publish(apk, asset.tag) }.onFailure(::logError)
         env.install(apk)
         _ui.value = Ui.Installing
     }

@@ -62,6 +62,9 @@ object KaizenProgress {
     }
     private val writer = Executors.newSingleThreadExecutor { task -> Thread(task, "kaizen-progress-writer").apply { isDaemon = true } }
 
+    /** La cola de escritura en disco, para que [AppExit] espere a que se vacíe antes de matar el proceso. */
+    internal val writes: java.util.concurrent.ExecutorService get() = writer
+
     private fun persist(block: SharedPreferences.Editor.() -> Unit) {
         writer.execute { runCatching { prefs.edit().apply(block).commit() }.onFailure { android.util.Log.w(TAG, "No se pudo guardar el progreso", it) } }
     }

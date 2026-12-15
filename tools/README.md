@@ -419,3 +419,11 @@ python tools/make_brand.py
 - **Validación de conexión**:
   - Windows: `.\tools\adb-device\test_connection.ps1`
   - Linux/macOS: `bash tools/adb-device/test_connection.sh`
+
+## Iconos para la Ayuda (`vector2svg.py`)
+
+`python tools/vector2svg.py icono.xml` convierte un icono vectorial de Android en un `<svg>` en línea. Sirve para que `assets/ayuda.html` enseñe los mismos iconos que la app sin ficheros externos.
+
+## Icono de «visto» que falta (`stale-cards.py`)
+
+`python tools/stale-cards.py backups/tv-logs/<fecha>/debug.jsonl [--json]` resume las anotaciones «Tarjeta desfasada» del registro de la TV (solo lectura; el fichero se baja con `node tools/tv.js logs`). Cuenta, por cada vida del proceso, anotaciones, ráfagas y horas hasta la primera; si el conjunto de vistos «lo contenía» alguna vez y si el registro estaba con el mismo id de serie; y las series y capítulos que más se repiten. Lectura: anotaciones solo en procesos largos y ninguna en los cortos indican un conjunto de vistos que dejó de seguir a Room en ese proceso (la causa hallada el 15-dic-2026).

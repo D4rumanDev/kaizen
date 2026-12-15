@@ -11,7 +11,7 @@ class HelpPageTest {
 
     @Test
     fun `hay un apartado por cada tarjeta de Configuracion y por los servicios externos`() {
-        listOf("Reproductor", "Pantalla", "Biblioteca", "Fuentes y red", "Datos y caché", "Copia de seguridad", "Estadísticas", "Acerca de", "Depuración", "Qué sale de tu tele")
+        listOf("Reproductor", "Pantalla", "Biblioteca y AniList", "Fuentes y red", "Datos y caché", "Copia de seguridad", "Estadísticas", "Acerca de y Depuración", "Privacidad: qué sale de tu tele")
             .forEach { assertTrue(it, "<h2>$it</h2>" in page) }
         // Los terceros a los que la app puede llamar, además de las webs de las fuentes.
         listOf("AniList", "Animeoteca", "api.aniskip.com", "hayahora.futbol", "Quad9", "Cloudflare", "GitHub", "YouTube")

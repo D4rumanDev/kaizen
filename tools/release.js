@@ -9,6 +9,7 @@
  *
  * prepare  Ejecuta `ship.js check` (pruebas, compilación, escaneo de IPs/secretos) y genera el diff para el auditor (`audit-diff.js`, con delta si pasas --prev). Imprime el SHA y la ruta del
  *          diff: eso es lo que hay que dar al auditor independiente. **La auditoría no se automatiza a propósito**: la hace otra instancia que lee el diff, y sin su «APROBADO» no se sigue.
+ *          Antes de publicar, `ship` y `release-only` exigen que --tag coincida con `versionName` y que `versionCode` sea mayor que el de la última release.
  * ship     Con el SHA aprobado: `ship.js publish` (commit, push sin force, ls-remote), luego el release y, por último, la instalación:
  *            1. release: comprueba que el APK está firmado con el MISMO certificado que el del release (si no, se detiene y no sube nada), lo sube con `--clobber` a la etiqueta `--tag`
  *               (obligatoria; si la etiqueta NO existe se crea una release NUEVA en el commit publicado con `--notes`, comprobando el certificado contra el de la última), o sustituye en las notas el SHA-256 del APK por el nuevo y añade el commit, y verifica que el hash que GitHub guarda coincide con el del fichero local.
@@ -61,6 +62,22 @@ function prepare() {
   console.log(`  diff:  build\\audit-${short}.diff${prev ? `   delta: build\\audit-delta-${prev.slice(0, 8)}-${short}.txt` : ''}`);
   console.log(`  Dale el SHA y las rutas a un auditor independiente (auditor-bee). Con su «APROBADO»:`);
   console.log(`  node tools/release.js ship --audited ${sha} -m "mensaje" --devices IP:5555,IP:5555`);
+}
+
+// ---------------------------------------------------------------------------------------------- versión
+/** La app compara la etiqueta con su `versionName` y solo instala un `versionCode` mayor: si no cuadran, ofrece una actualización que luego rechaza (pasó con v6.3.6). */
+function checkVersion(tag) {
+  const read = (gradle) => ({ name: (gradle.match(/versionName\s+"([^"]+)"/) || [])[1], code: Number((gradle.match(/versionCode\s+(\d+)/) || [])[1]) });
+  const local = read(fs.readFileSync(path.join(ROOT, 'app', 'build.gradle'), 'utf8'));
+  if (local.name !== tag.replace(/^v/, '')) die(`la etiqueta ${tag} no coincide con versionName "${local.name}" de app/build.gradle: sube versionName y versionCode`);
+  const latest = run('gh', ['release', 'list', '--limit', '1', '--json', 'tagName', '-q', '.[0].tagName']);
+  if (latest.status !== 0) die('no puedo consultar la última release (`gh release list` falló): no compruebo la versión, así que no sigo');
+  const previous = latest.stdout.trim();
+  if (!previous || previous === tag) return;
+  const published = run('git', ['show', `${previous}:app/build.gradle`]);
+  if (published.status !== 0) die(`no tengo la etiqueta ${previous} en local (git fetch origin tag ${previous}): no puedo comparar el versionCode`);
+  const code = read(published.stdout).code;
+  if (!(local.code > code)) die(`versionCode ${local.code} no es mayor que el de ${previous} (${code}): súbelo en app/build.gradle`);
 }
 
 // ---------------------------------------------------------------------------------------------- release
@@ -134,6 +151,9 @@ function release(tag, commit, done) {
   if (!fs.existsSync(APK)) die(`no existe ${path.relative(ROOT, APK)}: compila antes (el paso prepare ya lo hace)`, done);
   const sha = crypto.createHash('sha256').update(fs.readFileSync(APK)).digest('hex');
   const cert = apkCertificate();
+  // La versión que cuenta es la del APK que se sube, no la de build.gradle: uno antiguo repetiría el fallo de v6.3.6.
+  const built = JSON.parse(fs.readFileSync(path.join(path.dirname(APK), 'output-metadata.json'), 'utf8')).elements[0];
+  if (built.versionName !== tag.replace(/^v/, '')) die(`el APK compilado es la ${built.versionName} y la etiqueta es ${tag}: recompila (no se sube nada)`, done);
   const view = run('gh', ['release', 'view', tag, '--json', 'body,assets']);
   if (view.status !== 0 && /not found/i.test(view.stderr || '')) return createRelease(tag, commit, sha, cert, done);
   if (view.status !== 0) die(`no puedo leer el release ${tag} (¿gh sin sesión o etiqueta inexistente?): ${(view.stderr || '').trim()}`, done);
@@ -192,6 +212,7 @@ function ship() {
   const trailer = opt('--trailer'); // sin línea de coautoría salvo que se pida
   const devices = (opt('--devices', '') || '').split(',').map((d) => d.trim()).filter(Boolean);
   if (devices.some((d) => !/^[\w.\-]+:\d+$/.test(d))) die('--devices lleva IP:puerto separados por comas');
+  if (!has('--no-release')) checkVersion(tag);
   const done = [];
 
   step('ship.js publish (commit, push sin force, verificación con ls-remote)');
@@ -228,6 +249,7 @@ function releaseOnly() {
   const tag = opt('--tag');
   if (!tag || !/^v?\d[\w.\-]*$/.test(tag)) die('falta --tag con formato válido (ejemplo: v6.3.0)');
   if (!opt('--notes')) die('falta --notes "novedades" para crear la release');
+  checkVersion(tag);
   const done = [];
   // Sin --untracked-files=no: un fichero nuevo en app/ entraría en el APK sin estar en el commit publicado. Fuera de app/ (docs) no afecta al APK.
   const status = run('git', ['status', '--porcelain', '--', 'app', 'build.gradle', 'settings.gradle', 'gradle']);

@@ -14,6 +14,14 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 
 ---
 
+## 2026-12-15: el icono de «visto» fallaba tras salir de la app y volver a abrirla
+
+- **Causa (probada con registros y con prueba):** `AppExit.exit` (Atrás dos veces) hace `AppScope.coroutineContext.cancelChildren()` y deja el proceso vivo. `SeenChapters.all` era un `stateIn(AppScope, Eagerly)`: su recolección moría con esa cancelación y nadie la volvía a arrancar, así que los capítulos vistos después de salir y volver no entraban en el conjunto de las tarjetas. El arreglo del 8-dic (`Eagerly` en vez de `WhileSubscribed`) cerró un hueco distinto y dejó este permanente.
+- **Evidencia (TV, 15-dic):** 113 anotaciones de «Tarjeta desfasada», todas en un solo proceso (arrancado el 12-dic 13:40, 37 ráfagas, la primera a las 19,9 h); los otros 13 procesos, ninguna. `el conjunto lo contiene` fue false en las 113; el registro estaba en la base con el mismo id de serie en 106. Casi todos capítulos 10-12 (los más recientes).
+- **Arreglo:** `SeenChapters.scope` propio (`SupervisorJob`, nunca cancelado) y `SeenChapters.follow` para probarlo. Pruebas en `SeenChaptersTest` (3; una reproduce el congelado con `AppScope`).
+- **Herramienta:** `tools/stale-cards.py` (documentada en `tools/README.md`).
+- **Estado:** pruebas unitarias y suite completa en verde; **sin instalar en la TV, sin commit**. Pendiente de verificación en la TV (ver `pendientes.md`).
+
 ## 2026-12-12: Ayuda para Smart TV y actualización de la documentación del proyecto
 
 - **`app/src/main/assets/ayuda.html`:** rediseñada para lectura a distancia en Smart TV manteniendo compatibilidad total con `HelpDialog.kt` (HTML y CSS puros, sin JS ni enlaces). Incorpora la paleta oficial (`KaizenColors`), tipografía de 20 px, rejilla de 2 columnas en pantalla ancha, guía rápida con insignias de botones del mando y tarjetas escaneables para todas las categorías.

@@ -40,6 +40,7 @@ class UpdateFlowTest {
     private var digest = sha(good)
     private var size = good.size.toLong()
     private var asset = true
+    private val published = mutableListOf<String>()
 
     private val installed = UpdateInstaller.PackageFacts("app.kaizen", 245L, setOf("cert-a"))
     private var archive: UpdateInstaller.PackageFacts? = UpdateInstaller.PackageFacts("app.kaizen", 246L, setOf("cert-a"))
@@ -71,6 +72,7 @@ class UpdateFlowTest {
             override fun canInstall() = permission
             override fun installedFacts() = installed
             override fun archiveFacts(apk: File) = archive
+            override fun publish(apk: File, tag: String) { assertTrue("se copia a Descargas antes de instalar", installs.get() == 0); published += tag }
             override fun install(apk: File) { assertTrue("se instala el fichero verificado", apk.isFile); installs.incrementAndGet() }
         }
         UpdateChecker.state = FakeState()
@@ -88,6 +90,7 @@ class UpdateFlowTest {
         assertTrue("$ui", ui is UpdateFlow.Ui.Failed && ui.message.contains(part, ignoreCase = true))
         assertEquals("un fallo no instala", 0, installs.get())
         assertFalse("un fallo no deja el fichero", File(env.folder, "app-tv.apk").exists())
+        assertEquals("nada sin verificar llega a Descargas", emptyList<String>(), published)
     }
 
     @Test
@@ -106,6 +109,27 @@ class UpdateFlowTest {
         assertEquals(1, installs.get())
         assertEquals(1, fetches.get())
         assertEquals(1, downloads.get())
+        assertEquals("el APK verificado queda en Descargas", listOf("v6.3.0"), published)
+    }
+
+    @Test
+    fun siLaCopiaADescargasFallaSeInstalaIgual() {
+        env = object : UpdateFlow.Env by env {
+            override fun publish(apk: File, tag: String) = throw IOException("sin permiso")
+        }
+        run()
+        assertEquals(UpdateFlow.Ui.Installing, UpdateFlow.ui.value)
+        assertEquals(1, installs.get())
+    }
+
+    @Test
+    fun laCopiaDeDescargasSobraCuandoSuVersionYaEstaInstalada() {
+        assertEquals("Kaizen-6.3.0.apk", UpdateDownloads.fileName("v6.3.0"))
+        assertTrue(UpdateDownloads.isInstalled("Kaizen-6.3.0.apk", "6.3.0"))
+        assertTrue(UpdateDownloads.isInstalled("Kaizen-6.3.0.apk", "6.4.0"))
+        assertFalse("aún sin instalar: se queda", UpdateDownloads.isInstalled("Kaizen-6.3.0.apk", "6.2.2"))
+        assertFalse("un fichero ajeno no se toca", UpdateDownloads.isInstalled("app-tv.apk", "9.0.0"))
+        assertFalse(UpdateDownloads.isInstalled("Kaizen-6.3.0 (1).zip", "9.0.0"))
     }
 
     @Test

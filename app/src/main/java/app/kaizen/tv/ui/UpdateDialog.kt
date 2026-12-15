@@ -1,5 +1,8 @@
 package app.kaizen.tv.ui
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -15,6 +18,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.kaizen.R
 import app.kaizen.commons.UpdateChecker
+import app.kaizen.commons.UpdateDownloads
 import app.kaizen.commons.UpdateFlow
 import app.kaizen.commons.UpdateInstall
 import app.kaizen.commons.appString
@@ -31,6 +35,9 @@ internal fun UpdateDialog(release: UpdateChecker.Release, onDismiss: () -> Unit)
     val context = LocalContext.current
     val busy = ui is UpdateFlow.Ui.Preparing || ui is UpdateFlow.Ui.Downloading || ui is UpdateFlow.Ui.Verifying
     val close = { UpdateFlow.reset(); onDismiss() }
+    // Android 9 o anterior pide permiso para dejar la copia en Descargas; si se niega, se actualiza igual sin ella.
+    val askStorage = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { UpdateFlow.start(context) }
+    val start = { if (UpdateDownloads.canWrite(context)) UpdateFlow.start(context) else askStorage.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) }
     KaizenDialog(
         onDismissRequest = { if (busy) UpdateFlow.cancel() else close() },
         title = "Kaizen ${release.version}", width = DialogWidthWide,
@@ -40,7 +47,7 @@ internal fun UpdateDialog(release: UpdateChecker.Release, onDismiss: () -> Unit)
             UpdateFlow.Ui.Idle -> {
                 val first = rememberAutoFocus()
                 Message(appString(R.string.ui_update_body))
-                KaizenButton(appString(R.string.ui_update_install), onClick = { UpdateFlow.start(context) }, modifier = Modifier.fillMaxWidth().focusRequester(first))
+                KaizenButton(appString(R.string.ui_update_install), onClick = start, modifier = Modifier.fillMaxWidth().focusRequester(first))
                 KaizenButton(appString(R.string.ui_update_later), onClick = close, modifier = Modifier.fillMaxWidth())
                 KaizenButton(appString(R.string.ui_update_skip), onClick = { UpdateChecker.skip(release.tag); close() }, modifier = Modifier.fillMaxWidth())
             }
@@ -56,7 +63,7 @@ internal fun UpdateDialog(release: UpdateChecker.Release, onDismiss: () -> Unit)
                 if (state.canOpenSettings) {
                     KaizenButton(appString(R.string.ui_update_open_settings), onClick = { if (!UpdateInstall.openPermissionSettings(context)) UpdateFlow.noSettings() },
                         modifier = Modifier.fillMaxWidth().focusRequester(first))
-                    KaizenButton(appString(R.string.ui_update_retry), onClick = { UpdateFlow.start(context) }, modifier = Modifier.fillMaxWidth())
+                    KaizenButton(appString(R.string.ui_update_retry), onClick = start, modifier = Modifier.fillMaxWidth())
                     KaizenButton(appString(R.string.ui_update_close), onClick = close, modifier = Modifier.fillMaxWidth())
                 } else {
                     KaizenButton(appString(R.string.ui_update_close), onClick = close, modifier = Modifier.fillMaxWidth().focusRequester(first))
@@ -70,7 +77,7 @@ internal fun UpdateDialog(release: UpdateChecker.Release, onDismiss: () -> Unit)
             is UpdateFlow.Ui.Failed -> {
                 val first = rememberAutoFocus()
                 Message(state.message)
-                KaizenButton(appString(R.string.ui_update_retry), onClick = { UpdateFlow.start(context) }, modifier = Modifier.fillMaxWidth().focusRequester(first))
+                KaizenButton(appString(R.string.ui_update_retry), onClick = start, modifier = Modifier.fillMaxWidth().focusRequester(first))
                 KaizenButton(appString(R.string.ui_update_close), onClick = close, modifier = Modifier.fillMaxWidth())
             }
         }

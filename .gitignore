@@ -185,3 +185,4 @@ __pycache__/
 # Carpetas de rsc: no se versionan
 /01-TOOLS/
 /02-DOCS/
+.superpowers
