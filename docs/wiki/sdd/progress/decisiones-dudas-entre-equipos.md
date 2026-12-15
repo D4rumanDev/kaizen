@@ -55,3 +55,13 @@ Plan y tareas: [plan](../plans/decisiones-dudas-entre-equipos.md). Registro de s
 - files: AnilistReview.kt, AnilistReviewRepository.kt, SourceTests.kt
 - risk: tier 1 (previsión manual, sin `rsc risk`)
 - controls: tests ✅ build ✅ trazabilidad ✅ (criterios del «no» viajero y del deshacer)
+
+## T009/T010 — 2026-12-15
+- status: complete (pendiente de revisión independiente, nivel 2)
+- red: 6 de 12 pruebas de `DecisionGuardTest` fallaron por aserción con la guardia vacía
+- green: `:app:testDebugUnitTest :app:assembleTv` BUILD SUCCESSFUL
+- cambio: `DecisionGuard` (nuevo) dentro de `AnimeFuenteStore.put/insertIfAbsent` solo para filas AUTO: descarta el anime rechazado y degrada APLICADO→PENDIENTE con «no» vigente o «por decidir» sin decisión vigente (el anime ya confirmado pasa). `AnilistReview.pending` recibe `rejected` y no vuelve a preguntar un anime rechazado. `decide`/`undo` anotan el registro ANTES de escribir las filas (si no, la guardia descartaría la duda restaurada por `undo`).
+- búsqueda de accesos: `setLink`, `setLinkIfAbsent` y las consultas `UPDATE Ficha` solo se llaman desde `AnimeFuenteStore`; `clearAutoLink`/`expireAuto` no escriben enlaces nuevos
+- decisión: la marca «por decidir» no se borra al decidir; pesa solo mientras no haya decisión vigente (así `undo` la reactiva sola)
+- files: DecisionGuard.kt, FichaTable.kt, UserDB.kt, AnilistReview.kt, AnilistReviewRepository.kt, DecisionGuardTest.kt, SourceTests.kt
+- risk: tier 2 (escritura de enlaces) — revisión de `auditor-bee` en curso

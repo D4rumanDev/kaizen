@@ -326,12 +326,14 @@ internal object AnilistCompare {
  */
 internal object AnilistReview {
     /** Las series sin enlace aplicado y con un candidato dudoso (el de mayor puntuación), con favoritos y vistos primero y las más parecidas antes. */
-    fun pending(series: Collection<SeriesWork>, row: (String, String) -> AnimeFuente?): List<PendingSeries> =
+    fun pending(series: Collection<SeriesWork>, rejected: (String, String) -> Set<Long> = { _, _ -> emptySet() }, row: (String, String) -> AnimeFuente?): List<PendingSeries> =
         series.mapNotNull { work ->
             val rows = rowsOf(work, row)
             if (rows.any { it.estado == AnimeFuente.APLICADO }) return@mapNotNull null
             // Los que ya se guardaron con un parecido tan bajo (antes todo lo no descartado era dudoso) no se preguntan.
-            val best = rows.filter { it.estado == AnimeFuente.PENDIENTE && it.anilistId != null && it.puntuacion >= AnilistMatcher.DUDOSO_FROM }
+            // Un anime que el usuario ya rechazó en alguna ficha de la serie no se vuelve a preguntar; otro distinto sí.
+            val refused = work.fichas.flatMapTo(HashSet()) { (f, s) -> rejected(f, s) }
+            val best = rows.filter { it.estado == AnimeFuente.PENDIENTE && it.anilistId != null && it.anilistId !in refused && it.puntuacion >= AnilistMatcher.DUDOSO_FROM }
                 .maxByOrNull { it.puntuacion } ?: return@mapNotNull null
             val anilistId = best.anilistId ?: return@mapNotNull null
             PendingSeries(work.fichas, anilistId, best.nivel, best.puntuacion, work.priority)
@@ -391,11 +393,12 @@ internal object AnilistReview {
      */
     fun decide(series: PendingSeries, same: Boolean, fuentes: AnimeFuenteDao, fichas: AnimeFichaDao, raw: AnilistFichaRaw?, at: Long, decisions: DecisionStore): List<AnimeFuente?> {
         val before = series.fichas.map { (fuente, slug) -> fuentes.get(fuente, slug) }
+        // El registro va antes que las filas: la guardia de [fuentes] ya tiene que ver esta decisión.
+        record(series, if (same) Veredicto.SI else Veredicto.NO, at, decisions)
         fuentes.put(series.fichas.map { (fuente, slug) ->
             if (same) AnimeFuente(fuente, slug, series.anilistId, AnimeFuente.APLICADO, AnimeFuente.USUARIO, "manual", 1.0, at)
             else AnimeFuente(fuente, slug, null, AnimeFuente.SIN_RESULTADO, AnimeFuente.AUTO, "rechazado", 0.0, at)
         })
-        record(series, if (same) Veredicto.SI else Veredicto.NO, at, decisions)
         if (same && raw != null) fichas.put(listOf(raw.toFicha(at, fichas.get(raw.id)?.es)))
         return before
     }
@@ -424,10 +427,11 @@ internal object AnilistReview {
      * registro queda «deshecho» sobre ese anime, para que el deshacer también viaje a los demás equipos.
      */
     fun undo(series: PendingSeries, before: List<AnimeFuente?>, fuentes: AnimeFuenteDao, at: Long, decisions: DecisionStore) {
+        // Primero el «deshecho»: si no, la guardia seguiría viendo el «no» y descartaría la duda que se restaura.
+        record(series, Veredicto.DESHECHO, at, decisions)
         fuentes.put(series.fichas.mapIndexed { i, (fuente, slug) ->
             before.getOrNull(i) ?: AnimeFuente(fuente, slug, series.anilistId, AnimeFuente.PENDIENTE, AnimeFuente.AUTO, series.nivel, series.score, at)
         })
-        record(series, Veredicto.DESHECHO, at, decisions)
     }
 }
 

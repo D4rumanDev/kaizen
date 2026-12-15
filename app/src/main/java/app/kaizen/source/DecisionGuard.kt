@@ -1,0 +1,41 @@
+package app.kaizen.source
+
+/**
+ * Guardia única de las escrituras automáticas de enlaces con AniList: pasa por ella todo lo que `AnimeFuenteStore` guarda con origen
+ * automático (emparejado, adopciones, semilla, restauración de copias, enlaces recibidos…), sin que cada escritor tenga que saberlo.
+ * Lo que decide el usuario (origen usuario) no pasa por ella.
+ *
+ * - Un anime que el usuario rechazó para esa ficha se descarta.
+ * - Un enlace aplicado a una ficha con algún «no» vigente, o «por decidir» sin decisión vigente, se degrada a duda: sale en la revisión y no se aplica solo.
+ *   Si el anime es el que el usuario ya confirmó para esa ficha, pasa tal cual.
+ */
+internal class DecisionGuard(private val decisions: DecisionStore) {
+    /** La fila tal como puede guardarse, o null si hay que descartarla. */
+    fun filter(row: AnimeFuente): AnimeFuente? = filterAll(listOf(row)).firstOrNull()
+
+    /** Como [filter] para varias filas; lee las decisiones una sola vez por ficha. */
+    fun filterAll(rows: List<AnimeFuente>): List<AnimeFuente> {
+        val seen = HashMap<Pair<String, String>, Verdict>()
+        return rows.mapNotNull { row ->
+            if (row.origen != AnimeFuente.AUTO) return@mapNotNull row
+            val v = seen.getOrPut(row.fuente to row.slug) { verdict(row.fuente, row.slug) }
+            when {
+                row.anilistId != null && row.anilistId in v.rejected -> null
+                row.estado == AnimeFuente.APLICADO && row.anilistId != v.link && v.blocksApply -> row.copy(estado = AnimeFuente.PENDIENTE)
+                else -> row
+            }
+        }
+    }
+
+    /** Los animes que el usuario rechazó para esta ficha (los que [AnilistReview.pending] no vuelve a preguntar). */
+    fun rejected(fuente: String, slug: String): Set<Long> = DecisionRules.effective(decisions.forFicha(fuente, slug)).rejected
+
+    private class Verdict(val link: Long?, val rejected: Set<Long>, val blocksApply: Boolean)
+
+    private fun verdict(fuente: String, slug: String): Verdict {
+        val e = DecisionRules.effective(decisions.forFicha(fuente, slug))
+        // «Por decidir» solo cuenta mientras no haya decisión vigente: al decidir (sí o no) la marca deja de pesar, y si se deshace vuelve sola.
+        val undecided = decisions.needsDecision(fuente, slug) && e.link == null && e.rejected.isEmpty()
+        return Verdict(e.link, e.rejected, e.rejected.isNotEmpty() || undecided)
+    }
+}

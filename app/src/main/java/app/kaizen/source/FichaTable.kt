@@ -112,7 +112,8 @@ internal class SeriesIdStore(
 /** Los enlaces con AniList ([AnimeFuenteDao]) sobre la tabla [FichaRow]. Un enlace de una ficha que aún no tiene fila crea la ficha con su id de ficha. */
 internal class AnimeFuenteStore(
     private val dao: FichaDao,
-    private val inTransaction: (() -> Unit) -> Unit
+    private val inTransaction: (() -> Unit) -> Unit,
+    private val guard: DecisionGuard
 ) : AnimeFuenteDao {
     override fun all() = dao.links()
 
@@ -127,11 +128,11 @@ internal class AnimeFuenteStore(
     override fun deleteAuto(fuente: String, slug: String) = dao.clearAutoLink(fuente, slug)
 
     override fun insertIfAbsent(rows: List<AnimeFuente>) = inTransaction {
-        rows.forEach { ensureFicha(it); dao.setLinkIfAbsent(it.fuente, it.slug, it.anilistId, it.estado, it.origen, it.nivel, it.puntuacion, it.fecha) }
+        guard.filterAll(rows).forEach { ensureFicha(it); dao.setLinkIfAbsent(it.fuente, it.slug, it.anilistId, it.estado, it.origen, it.nivel, it.puntuacion, it.fecha) }
     }
 
     override fun put(rows: List<AnimeFuente>) = inTransaction {
-        rows.forEach { ensureFicha(it); dao.setLink(it.fuente, it.slug, it.anilistId, it.estado, it.origen, it.nivel, it.puntuacion, it.fecha) }
+        guard.filterAll(rows).forEach { ensureFicha(it); dao.setLink(it.fuente, it.slug, it.anilistId, it.estado, it.origen, it.nivel, it.puntuacion, it.fecha) }
     }
 
     private fun ensureFicha(row: AnimeFuente) {

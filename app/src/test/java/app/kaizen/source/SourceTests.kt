@@ -5170,7 +5170,7 @@ class FichaResueltaTest {
 /** La tabla única `Ficha`: el libro de ids y los enlaces con AniList sobre las mismas filas, sin perder nada de uno al escribir el otro. */
 class FichaStoreTest {
     /** `Ficha` en memoria, con la misma semántica que las consultas de [FichaDao]. */
-    private class FakeFichaDao : FichaDao() {
+    internal class FakeFichaDao : FichaDao() {
         val rows = linkedMapOf<Pair<String, String>, FichaRow>()
 
         override fun allMap() = rows.values.map { SeriesMap(it.fuente, it.slug, it.seriesId) }
@@ -5204,7 +5204,7 @@ class FichaStoreTest {
 
     private fun stores(dao: FakeFichaDao): Pair<SeriesIdStore, AnimeFuenteStore> {
         val ids = SeriesIdStore(dao, { it() })
-        return ids to AnimeFuenteStore(dao) { it() }
+        return ids to AnimeFuenteStore(dao, { it() }, DecisionGuard(DecisionStore(FakeDecisionRowDao()) { it() }))
     }
 
     // ---- libro de ids ----

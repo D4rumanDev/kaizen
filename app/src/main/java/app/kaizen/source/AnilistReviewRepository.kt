@@ -29,7 +29,8 @@ internal object AnilistReviewRepository {
             links.put(adopted)
             rows = links.all().associateBy { it.fuente to it.slug }
         }
-        onlyActive(AnilistReview.pending(work) { f, s -> rows[f to s] }, activeSourceIds()).also {
+        val guard = DecisionGuard(UserDB.INSTANCE.decisionStore())
+        onlyActive(AnilistReview.pending(work, guard::rejected) { f, s -> rows[f to s] }, activeSourceIds()).also {
             DebugLog.detail("Medición") { "Series por revisar: ${work.size} series, ${rows.size} filas, ${it.size} pendientes, ${(System.nanoTime() - start) / 1_000_000} ms" }
         }
     }
