@@ -468,13 +468,13 @@ object KaizenSettings {
     /** Sincronizar también con la copia diaria. */
     var syncAuto: Boolean by booleanPref("kaizen_sync_auto", true)
 
-    /** Sincronizar también los ajustes de comportamiento y la disposición (ver `SettingsShare`), y lo último que se sincronizó: contenido y hora del último cambio. */
     /**
      * Aplicar a los enlaces con AniList las decisiones recibidas de otros equipos (ver `DecisionApply`). Apagado de fábrica y solo local (no viaja con los ajustes): solo `DecisionApply.enable` lo enciende, con la
-     * copia verificada confirmada (la orden por ADB que lo llama está pendiente, T014). Apagado, la sincronización sube lo propio y guarda lo recibido, pero no cambia ningún enlace.
+     * copia verificada confirmada (la orden por ADB `DECISIONS enable`). Apagado, la sincronización sube lo propio y guarda lo recibido, pero no cambia ningún enlace.
      */
     var decisionsApply: Boolean by booleanPref("kaizen_decisions_apply", false)
 
+    /** Sincronizar también los ajustes de comportamiento y la disposición (ver `SettingsShare`), y lo último que se sincronizó: contenido y hora del último cambio. */
     var syncSettings: Boolean by booleanPref("kaizen_sync_settings", true)
     var settingsDigest: String? by stringPref("kaizen_settings_digest", null)
     var settingsChangedAt: Long by longPref("kaizen_settings_changed_at", 0L)

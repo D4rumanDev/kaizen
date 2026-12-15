@@ -108,3 +108,10 @@ Plan y tareas: [plan](../plans/decisiones-dudas-entre-equipos.md). Registro de s
 - `ship.js push` (sin --audited): rango comprobado, sin datos sensibles, `:app:testDebugUnitTest :app:assembleTv` en verde
 - `code_graph.py dead`: 0 candidatos. `unused`: dos restos míos sin uso en producción, eliminados: `DecisionStore.clearNeedsDecision` (y su consulta) y `DecisionGuard.filter` (queda `filterAll`); plan actualizado a la firma real
 - falta: auditoría independiente del rango completo con el SHA de `ship.js push`
+
+## T016 auditoría — 2026-12-15
+- auditoría independiente del rango completo (`auditor-bee`, por lectura del parche `push-b6e052042.patch`): APROBADO CON RESERVAS, sin bloqueantes. Confirma: la migración solo añade tabla e índice y copia «sí»; los «no» antiguos solo se borran con `DECISIONS clean --ez confirm true`; el fichero nuevo no lo lee ni borra `AnilistShare`; `decisionsApply` solo se enciende con `DECISIONS enable --ez confirm true` y no viaja; sin IPs, correos ni secretos; todo el parche encaja con el alcance; `9.json` coincide con las entidades.
+- reservas corregidas: KDoc huérfano de `syncSettings` recolocado y comentario de `decisionsApply` actualizado; `index.md` sin la contradicción «aprobada/sin aprobar».
+- reservas aceptadas/anotadas: `--ez confirm true` es una declaración del llamador (el código no ve la copia); la guardia degrada enlaces automáticos aunque el interruptor esté apagado (diseño documentado); migración sin probar con `MigrationTestHelper`; carrera en el fichero de decisiones y oscilación con `AnilistShare` (ya anotadas).
+- no verificado por el auditor: SHA del rango, compilación y pruebas (las del autor: verdes), finales de línea.
+- como los cambios posteriores alteran el SHA del rango, `ship.js push` pedirá repetir la comprobación antes de publicar.
