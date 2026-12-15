@@ -1456,3 +1456,7 @@ Al unificar la documentación, los párrafos fechados de §3.G de `architecture.
 - Ahora los tres usan `AnimeSources.openAnime(url, alternatives = false)`: copia si la serie ya no cambia, web solo si falta o está en emisión (ahí vuelven los episodios), y lo pedido se guarda. Sin tabla nueva ni migración.
 - Se mantiene el número de episodios con su plazo propio (`Timings.episodes`) por encima. Los datos extra de `WebFicha` (formato, idMal, nombres, duración) se siguen leyendo del registro.
 - Sin pruebas nuevas (cableado de estáticos; la política de caducidad ya tiene las suyas). Pendiente medir con `tools/tv.js calls` el efecto en peticiones.
+
+## 2026-12-15: `Catalog.episodeCount` y `Catalog.facts` comparten una sola consulta
+
+- Refactor (mismo comportamiento): las dos funciones repetían la misma secuencia (fuente activa, memoria de 10 min, fallo reciente, tres a la vez con tiempo máximo, recordar resultado o fallo). Ahora es `Catalog.consulted`, con una `Memo` por tipo de dato: −8 líneas netas y un solo sitio donde cambiar el orden. No es una optimización de tiempo; la de red está en la entrada anterior.

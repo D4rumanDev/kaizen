@@ -108,8 +108,10 @@ object Catalog {
         return dao.allEntries().map { it to foldTitleUncached(it.name) }.also { foldedCache = count to it }
     }
 
-    // Episodios publicados por ficha ya consultados: el selector y la fila de series unidas los piden una y otra vez.
-    private val episodeCache = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, Pair<Int, Long>>()
+    /** Lo ya consultado de cada ficha con su hora: el selector y la fila de series unidas lo piden una y otra vez. */
+    private class Memo<T : Any> { val values = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, Pair<T, Long>>() }
+    private val episodeCache = Memo<Int>()
+    private val factsCache = Memo<SourceFacts>()
     private val EPISODE_CACHE = 10.minutes
     private val episodeGate = kotlinx.coroutines.sync.Semaphore(3)
     // Fichas que no respondieron: no se reintentan al momento (cada fila visible volvería a esperar el tiempo máximo).
@@ -119,44 +121,34 @@ object Catalog {
     /** Si [sourceId] está marcada en Configuración: una web desactivada no se consulta para nada que no sea abrir a mano una ficha suya. */
     fun isActive(sourceId: String): Boolean = AnimeSources.selected.any { it.id == sourceId }
 
-    /** Cuántos episodios tiene publicados la ficha [slug] de [sourceId] (lo que lista su fuente); null si no responde a tiempo o si la fuente está desactivada (no se le pide nada). */
-    suspend fun episodeCount(sourceId: String, slug: String): Int? {
+    /**
+     * Lo que se consulta de una ficha, con un solo orden: fuente desactivada → null; lo reciente en [memo]; un fallo de hace menos de [EPISODE_RETRY] → null; y si no, [load]
+     * (como mucho tres a la vez y [EPISODES_TIMEOUT] cada una). Un resultado se recuerda; que no responda, también, para no esperar otra vez.
+     */
+    private suspend fun <T : Any> consulted(sourceId: String, slug: String, memo: Memo<T>, load: suspend () -> T?): T? {
         if (!isActive(sourceId)) return null
-        episodeCache[sourceId to slug]?.let { (count, at) -> if (System.currentTimeMillis() - at < EPISODE_CACHE.inWholeMilliseconds) return count }
-        episodeFailures[sourceId to slug]?.let { if (System.currentTimeMillis() - it < EPISODE_RETRY.inWholeMilliseconds) return null }
-        val source = AnimeSources.of(sourceId)
-        val count = episodeGate.withPermit {
-            withTimeoutOrNull(EPISODES_TIMEOUT) {
-                runCatchingCoop { SourceCache.episodes(source, slug) }.getOrNull()
-            }
-        }
-        if (count == null) episodeFailures[sourceId to slug] = System.currentTimeMillis() else episodeFailures.remove(sourceId to slug)
-        return count?.also { episodeCache[sourceId to slug] = it to System.currentTimeMillis() }
+        val key = sourceId to slug
+        val now = System.currentTimeMillis()
+        memo.values[key]?.let { (value, at) -> if (now - at < EPISODE_CACHE.inWholeMilliseconds) return value }
+        episodeFailures[key]?.let { if (now - it < EPISODE_RETRY.inWholeMilliseconds) return null }
+        val value = episodeGate.withPermit { withTimeoutOrNull(EPISODES_TIMEOUT) { runCatchingCoop { load() }.getOrNull() } }
+        if (value == null) episodeFailures[key] = System.currentTimeMillis() else episodeFailures.remove(key)
+        return value?.also { memo.values[key] = it to System.currentTimeMillis() }
     }
+
+    /** Cuántos episodios tiene publicados la ficha [slug] de [sourceId] (lo que lista su fuente); null si no responde a tiempo o si la fuente está desactivada (no se le pide nada). */
+    suspend fun episodeCount(sourceId: String, slug: String): Int? = consulted(sourceId, slug, episodeCache) { SourceCache.episodes(AnimeSources.of(sourceId), slug) }
 
     /** Lo que la ficha de una fuente dice de la serie, para compararlo con AniList: episodios, si sigue en emisión, géneros (slugs) y estudio. */
     class SourceFacts(val episodes: Int?, val airing: Boolean, val genres: List<String>, val studio: String?, val year: Int?, val formato: String? = null, val idMal: Long? = null, val names: List<String> = emptyList(), val duration: Int? = null)
 
-    private val factsCache = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, Pair<SourceFacts, Long>>()
-
     /** Los datos de la ficha [slug] de [sourceId] (de la copia guardada si la serie ya no cambia; si no, una petición con el mismo ritmo y límite que [episodeCount]); null si no responde a tiempo. */
-    suspend fun facts(sourceId: String, slug: String): SourceFacts? {
-        if (!isActive(sourceId)) return null
-        factsCache[sourceId to slug]?.let { (facts, at) -> if (System.currentTimeMillis() - at < EPISODE_CACHE.inWholeMilliseconds) return facts }
-        episodeFailures[sourceId to slug]?.let { if (System.currentTimeMillis() - it < EPISODE_RETRY.inWholeMilliseconds) return null }
-        val source = AnimeSources.of(sourceId)
-        val series = episodeGate.withPermit {
-            withTimeoutOrNull(EPISODES_TIMEOUT) {
-                // Por el mismo camino que abrir la ficha: una serie finalizada y completa sale de la copia guardada sin pedir nada (ver FichaPolicy); la demás, de la web, y se guarda.
-                runCatchingCoop { AnimeSources.openAnime(source.animeUrl(slug), alternatives = false) }.getOrNull()
-            }
-        }
-        if (series == null) { episodeFailures[sourceId to slug] = System.currentTimeMillis(); return null }
-        episodeFailures.remove(sourceId to slug)
-        // Lo que dice la web de la ficha que acaba de abrirse (formato, idMal…): del mismo registro que se guardó al abrirla.
+    suspend fun facts(sourceId: String, slug: String): SourceFacts? = consulted(sourceId, slug, factsCache) {
+        // Por el mismo camino que abrir la ficha: una serie finalizada y completa sale de la copia guardada sin pedir nada (ver FichaPolicy); la demás, de la web, y se guarda.
+        val series = AnimeSources.openAnime(AnimeSources.of(sourceId).animeUrl(slug), alternatives = false) ?: return@consulted null
+        // Lo que dice la web de la ficha (formato, idMal…): del mismo registro que se guardó al abrirla.
         val web = runCatching { FichaData.get(app.kaizen.database.CatalogDB.INSTANCE.webFichaDao(), sourceId, slug) }.getOrNull()
-        return SourceFacts(series.chapters.size.takeIf { it > 0 }, series.state == 1, series.genres.map { it.slug }, series.studio, series.year, web?.formato, web?.idMal, web?.let { w -> w.nombres.filter { it != w.romaji } }.orEmpty(), web?.duracion)
-            .also { factsCache[sourceId to slug] = it to System.currentTimeMillis() }
+        SourceFacts(series.chapters.size.takeIf { it > 0 }, series.state == 1, series.genres.map { it.slug }, series.studio, series.year, web?.formato, web?.idMal, web?.let { w -> w.nombres.filter { it != w.romaji } }.orEmpty(), web?.duracion)
     }
 
     /**
