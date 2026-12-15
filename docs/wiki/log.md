@@ -14,6 +14,14 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 
 ---
 
+## 2026-12-15: los «no» de las dudas de AniList viajan entre equipos (spec aprobada, T001 a T014 hechas; falta cerrar y probar en equipos)
+
+- **Problema:** el «sí» a una duda de AniList ya viajaba entre equipos; el «no» no (era una fila de usuario sin anime) y hay 193 en la Shield, 30 en la tele y 10 en la tablet. Spec: `sdd/specs/decisiones-dudas-entre-equipos.md` (28 criterios, aprobada el 15-dic).
+- **Diseño:** tabla `DecisionRow` (UserDB 9, migración 8→9 que copia los «sí» del usuario con `fiable = 0`); fichero compartido propio `kaizen-anilist-decisiones.json.gz` (las versiones antiguas lo ignoran); gana la decisión más reciente (empate: «deshecho» > «no» > «sí»); `DecisionGuard` en `AnimeFuenteStore` (único punto de escritura automática: el anime rechazado queda como «rechazado» y un aplicado automático sobre una ficha con «no» o «por decidir» pasa a duda); `DecisionApply` con interruptor local `decisionsApply` apagado de fábrica; `OldRejections` elimina los «no» antiguos solo con copia confirmada; orden `DECISIONS` por ADB.
+- **Desviación aceptada:** no se usan las lápidas de `Removals` (caducan a los 90 días y se indexan por ficha); registrada en `sdd/decisions.md`.
+- **Revisiones independientes (`auditor-bee`):** spec, plan, T004, T010, T012 y T014: sin bloqueantes; las reservas de T010 y T012 se corrigieron (la guardia ya no deja la ficha sin fila y bloquea los pares sin decidir). Anotadas sin cambio: oscilación posible con `AnilistShare` si otro equipo conserva un aplicado de usuario sobre un «deshecho» (solo con el interruptor encendido), `regroup()` fallido sin reintento, `restoreMissing` sin llamadores (no cablear sin filtrar «no» antiguos).
+- **Estado:** commits locales hasta `36e9719` (sin push); instalada en la Shield (interruptor apagado, nada aplicado, nada borrado). Informe de verificación: `sdd/verifications/decisiones-dudas-entre-equipos-2026-12-15.md`.
+
 ## 2026-12-15: el icono de «visto» fallaba tras salir de la app y volver a abrirla
 
 - **Causa (probada con registros y con prueba):** `AppExit.exit` (Atrás dos veces) hace `AppScope.coroutineContext.cancelChildren()` y deja el proceso vivo. `SeenChapters.all` era un `stateIn(AppScope, Eagerly)`: su recolección moría con esa cancelación y nadie la volvía a arrancar, así que los capítulos vistos después de salir y volver no entraban en el conjunto de las tarjetas. El arreglo del 8-dic (`Eagerly` en vez de `WhileSubscribed`) cerró un hueco distinto y dejó este permanente.
