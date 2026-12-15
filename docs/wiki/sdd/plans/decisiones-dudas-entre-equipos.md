@@ -91,7 +91,7 @@ DecisionRecord(fuente, slug, anilistId, veredicto: SI|NO|DESHECHO, fecha: Long, 
   `vista` es local: no se exporta ni se reenvía, y no se cambia una vez fijada
   invariantes: fecha ≥ 0; fiable = false si fecha = 0; fecha efectiva = min(fecha, vista)
 
-DecisionRules.effective(records: List<DecisionRecord>, now: Long) -> Effective
+DecisionRules.effective(records: List<DecisionRecord>) -> Effective   // sin `now`: la hora de vista (`vista`) ya acota las fechas futuras
   Effective = {
     link: anilistId?                      // el «sí» vigente de la ficha, si lo hay
     rejected: Set<anilistId>              // «no» vigentes
@@ -262,7 +262,7 @@ Ordenados por daño posible.
 **T005, T007, T009, T011 y T013 (tareas de prueba) — Consumes:** las firmas de las tareas de implementación que las siguen (T006, T008, T010, T012 y T014, más `DecisionRules` de T002 y `DecisionStore` de T004). Escriben contra esas firmas exactas y deben fallar solo porque el cuerpo aún no existe; una prueba y su implementación van al mismo trabajador.
 
 **T002 — Interfaces**
-- Produces: `DecisionRecord(fuente: String, slug: String, anilistId: Long, veredicto: Veredicto /* SI|NO|DESHECHO */, fecha: Long, fiable: Boolean, vista: Long)`; `DecisionRules.effective(records: List<DecisionRecord>, now: Long): Effective`; `Effective(link: Long?, rejected: Set<Long>, undecided: List<Contested>)`. Orden: (fiable, min(fecha, vista)); a igualdad `DESHECHO` > `NO` > `SI`.
+- Produces: `DecisionRecord(fuente: String, slug: String, anilistId: Long, veredicto: Veredicto /* SI|NO|DESHECHO */, fecha: Long, fiable: Boolean, vista: Long)`; `DecisionRules.effective(records: List<DecisionRecord>): Effective`; `Effective(link: Long?, rejected: Set<Long>, undecided: List<Contested>)`. Orden: (fiable, min(fecha, vista)); a igualdad `DESHECHO` > `NO` > `SI`.
 
 **T004 — Interfaces**
 - Consumes: `DecisionRecord` (T002); `UserDB` versión 8 con `MIGRATION_7_8` y `MIGRATION_7_8_SQL` como modelo.
