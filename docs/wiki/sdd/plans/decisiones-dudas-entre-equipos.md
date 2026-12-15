@@ -17,17 +17,18 @@ status: draft
 ## 0. Restricciones globales (literales, valen para toda tarea)
 
 - **Ningún dato de ningún equipo se toca sin su validación expresa.** Instalar en un equipo, activar la aplicación de decisiones recibidas y eliminar los «no» antiguos son tres actos distintos, cada uno con copia verificada previa, recuento previo y una orden propia del usuario (spec, criterios 18 y 20; reglas del usuario, §2).
-- **Cada commit deja `:app:assembleTv` y `:app:testDebugUnitTest` en verde.** Hasta el commit de conmutación (T6) el código nuevo no cambia lo que hace la app.
+- **Cada commit deja `:app:assembleTv` y `:app:testDebugUnitTest` en verde.** Hasta T6 la app solo cambia de comportamiento donde ya existan registros de decisión propios; los ajenos no cambian ningún enlace hasta que se encienda el interruptor (T6).
 - **El fichero de enlaces actual (`kaizen-anilist-enlaces.json.gz`, versión 1) no cambia de formato ni de contenido.** Las versiones anteriores siguen sincronizando favoritos, vistos y «sí» por él (criterios 9 y 15).
 - **Las decisiones nuevas viajan en un fichero propio: `kaizen-anilist-decisiones.json.gz`** (versión 1 de su propio formato). Un nombre que ninguna versión anterior lee, reescribe ni borra.
 - **Clave de una decisión: ficha (`fuente`, `slug`) + anime (`anilistId`).** Veredictos: `si`, `no`, `deshecho`. Valen los ids de ficha ya existentes (`FichaId`, igual en todos los equipos).
-- **La fecha de una decisión es la del momento en que se tomó y no se re-estampa nunca** al reenviarla (criterio 14). La hora de recepción se fija una sola vez y solo se usa para comparar cuando la fecha viene del futuro (más allá del reloj del que recibe).
-- **Resolución de conflictos (spec, Behaviour y criterios 3, 4, 16, 17, 27):** por ficha y anime; gana la fecha más reciente; empate «sí» contra «no»: gana «no»; empate «deshecho» contra decisión: gana «deshecho»; dos decisiones contrarias sobre la misma ficha y el mismo anime, sin fecha fiable ninguna: la ficha vuelve a ser duda y no se pisa ninguna. Una fecha es **fiable** solo si la grabó una versión nueva al decidir; las de filas existentes antes de actualizar y las de fecha 0 no lo son.
+- **La fecha de una decisión es la del momento en que se tomó y no se re-estampa nunca** al reenviarla (criterio 14). Cada equipo guarda además, **una sola vez y solo en local**, la hora en que vio por primera vez esa decisión (`vista`); la **fecha efectiva** es la fecha si no supera `vista` y `vista` si la supera. Límite aceptado: dos equipos pueden fijar `vista` distintas para una fecha futura y resolver de forma distinta hasta que otra decisión posterior las iguale (se anota en §7).
+- **Resolución de conflictos (spec, Behaviour y criterios 3, 4, 16, 17, 27):** por ficha y anime; se ordena por (fiable, fecha efectiva): una decisión con fecha fiable gana siempre a una sin ella y, entre iguales, la más reciente; empate «sí» contra «no»: gana «no»; empate «deshecho» contra decisión: gana «deshecho»; dos decisiones contrarias sobre la misma ficha y el mismo anime, sin fecha fiable ninguna: la ficha vuelve a ser duda y no se pisa ninguna. Una fecha es **fiable** solo si la grabó una versión nueva al decidir; las de filas existentes antes de actualizar y las de fecha 0 no lo son.
 - **«Deshecho» no caduca** (criterio 28). No se usan las lápidas de `Removals` para esto: caducan a los 90 días (`MAX_AGE`) y se indexan por ficha, no por ficha y anime. Desviación declarada de la decisión del 1-dic («no se crea un mecanismo nuevo»); se apunta en `decisions.md`.
-- **Los escritores automáticos nunca aplican nada sobre un anime rechazado ni sobre una ficha marcada «por decidir»** (criterios 19 y 20). Lista cerrada de escritores en §2.
+- **Ningún escritor automático aplica un anime rechazado ni nada sobre una ficha con «no» o marcada «por decidir»** (criterios 19 y 20): lo garantiza **un único punto de paso** por el que pasa toda escritura de enlaces con origen automático (§2), no una lista de escritores.
 - **Migración de Room 8 → 9 sin perder ningún dato** (criterio 26); se verifica con `tools/audit/check_migration.py` y se exporta el esquema nuevo.
 - **Nada de datos propios en el repositorio** (IPs, usuario, claves). Los recuentos medidos se citan, las copias de `backups/` no se versionan.
 - **Los «no» antiguos no viajan, nunca**; ni siquiera como «por decidir».
+- **Un «no» nuevo no deja en la ficha una fila de usuario sin anime** (esa es la forma del «no» antiguo y bloquea al emparejado): la decisión vive en el registro y la fila de enlace queda como automática «sin resultado, rechazado» para que el emparejado pueda proponer otro anime.
 
 ## 1. Contexto y restricciones
 
@@ -80,14 +81,15 @@ status: draft
 
 **El «sí» sigue por el camino de siempre y además deja registro.** Así las versiones anteriores lo reciben por el fichero de enlaces y las nuevas por el de decisiones, que manda donde hay conflicto (criterio 22).
 
-**Lista cerrada de escritores automáticos** que `DecisionGuard` debe controlar (verificada leyendo el código; la tarea T5 la cierra con una búsqueda en todo el repositorio): el emparejado (`AnilistSync`), `AnilistReview.accept`, `AnilistReview.adoptions` y `JoinRules.completions`, `AnilistShare.linksToTake`, y la semilla de arranque (`AnilistSeed`). Una prueba por escritor.
+**Un único punto de paso en lugar de una lista de escritores.** Toda escritura de enlaces con origen automático (`put`, `insertIfAbsent`) pasa por `AnimeFuenteStore`; ahí se aplica `DecisionGuard`. Así quedan cubiertos los escritores que el auditor encontró y los que aún no existan: el emparejado (`AnilistSync`), `AnilistReview.accept`, `adoptions` y `discard`, `JoinRules.completions`, `AnilistShare.linksToTake`, `AnilistSeed.seedIfEmpty`, **`CatalogBuilder.saveSeedLinks`** y **`AnilistLinksBackups.restoreMissing`** (sin llamadores hoy, pero resucitaría «no» antiguos limpiados). Las escrituras con origen usuario (`decide`, `undo`, `DecisionApply`) no pasan por la guardia. La tarea T5 lo prueba con una escritura automática de cada tipo contra una ficha rechazada y con una búsqueda en el repositorio de cualquier otro acceso a la tabla de enlaces.
 
 ## 3. Interfaces y contratos
 
 ```text
-DecisionRecord(fuente, slug, anilistId, veredicto: SI|NO|DESHECHO, fecha: Long, fiable: Boolean)
-  clave = (fuente, slug, anilistId)
-  invariantes: fecha ≥ 0; fiable = false si fecha = 0
+DecisionRecord(fuente, slug, anilistId, veredicto: SI|NO|DESHECHO, fecha: Long, fiable: Boolean, vista: Long)
+  clave = (fuente, slug, anilistId, veredicto): los lados contrarios de una misma ficha y anime conviven
+  `vista` es local: no se exporta ni se reenvía, y no se cambia una vez fijada
+  invariantes: fecha ≥ 0; fiable = false si fecha = 0; fecha efectiva = min(fecha, vista)
 
 DecisionRules.effective(records: List<DecisionRecord>, now: Long) -> Effective
   Effective = {
@@ -95,36 +97,40 @@ DecisionRules.effective(records: List<DecisionRecord>, now: Long) -> Effective
     rejected: Set<anilistId>              // «no» vigentes
     undecided: List<Contested>            // pares contrarios, mismo anime, sin fecha fiable: vuelven a ser duda
   }
-  - por clave: gana la fecha más reciente; empate: DESHECHO > NO > SI
-  - fecha > now: cuenta como `now` (nunca más tarde que el reloj de quien compara); lo guardado no cambia
+  - por (ficha, anime): orden (fiable, fecha efectiva) y, a igualdad, DESHECHO > NO > SI
+  - `undecided`: solo si ambos lados contrarios son no fiables (red de seguridad del criterio 16; con los «no» antiguos sin viajar no ocurre en uso normal, y se prueba solo en la unidad pura)
   - dos «sí» a animes distintos: el más reciente es el vigente (criterio 17)
   - idempotente y sin efectos laterales
 
 DecisionStore.put(records) / all() / forFicha(fuente, slug)
-  - put no re-estampa fechas ni rebaja `fiable`
+  - put no re-estampa fechas ni rebaja `fiable`; fija `vista` solo la primera vez que ve la decisión
   - marca «por decidir» (REVISAR, sin anime, solo local): setNeedsDecision(fichas) / needsDecision(ficha)
 
 DecisionShare.run(store: RemoteStore, local: DecisionStore, now) -> Result
-  - lee el fichero (si no hay o es ilegible: solo sube lo propio, no falla)
+  - fichero ausente: se crea con lo propio. Error de lectura, fichero corrupto o versión desconocida: **no se escribe nada** y se registra (no se sobrescribe lo ajeno ante un fallo transitorio)
   - une por clave; escribe solo si lo local trae una clave o una fecha que el servidor no tiene
   - tras escribir no relee: si otro equipo escribió a la vez y se perdió algo, la próxima sincronización lo vuelve a subir (criterio 23)
   - los «deshecho» no se purgan nunca; ni las decisiones de fichas que este equipo no conoce (criterio 25)
   - formato: versión propia; rechaza ficheros con versión desconocida sin tocarlos
 
 DecisionApply.plan(effective por ficha, enlaces actuales) -> Plan(cambios, series que cambian de grupo)
-DecisionApply.execute(plan)  // solo con el interruptor activo
-  - «no» a X sobre una ficha con X aplicado por emparejado: se quita el enlace (queda por decidir si hay otro candidato)
+DecisionApply.execute(plan)  // solo con el interruptor activo; relee cada fila dentro de la transacción y salta (y anota) la que cambió desde que se planeó
+  - «no» a X sobre una ficha con X aplicado: se quita el enlace y la fila queda automática «rechazado»; si el emparejado propone otro anime Y, sale como duda
+  - «deshecho» de un «sí» o de un «no» sobre X: la ficha pasa a duda de X (fila automática pendiente, nivel «deshecho», con puntuación mínima de duda); el receptor no necesita saber qué había antes
+  - se levanta la marca «por decidir» de una ficha cuando el usuario decide en ella o llega una decisión efectiva (sí o no) sobre ella
   - «sí» a X sobre una ficha con otro enlace: queda con X, origen usuario, aunque hubiera uno automático al mismo anime (criterio 22)
   - cambios que reagrupan: después `CatalogBuilder.regroup()`; favoritos, vistos y progreso son de la ficha y la siguen (criterio 13)
   - ficha que este equipo no tiene: la decisión queda guardada y se aplica cuando llegue (criterio 11)
 
-DecisionGuard.mayApply(ficha, anilistId) -> Boolean
-  - false si hay «no» vigente sobre ese anime en la ficha, o la ficha está «por decidir», o hay «sí» del usuario a otro anime
-  - los candidatos rechazados no salen en `pending()`; los demás salen y nunca los aplica un escritor automático
+DecisionGuard.filter(row: AnimeFuente) -> AnimeFuente?   // solo para filas con origen automático
+  - null (se descarta) si el anime está rechazado para esa ficha
+  - APLICADO pasa a PENDIENTE si la ficha tiene algún «no» vigente o está «por decidir»: sale como duda y nunca se aplica solo
+  - cualquier otra fila pasa sin cambio
+  - los candidatos rechazados no salen en `pending()`
 
 OldRejections.preview() -> Count                       // solo cuenta, no escribe
 OldRejections.clean(backupConfirmed: Boolean) -> Count // sin copia confirmada lanza error y no hace nada
-  - «no» antiguo = fila `SIN_RESULTADO`, origen usuario, anime nulo, sin registro «no» propio de esa ficha
+  - «no» antiguo = fila `SIN_RESULTADO`, origen usuario, anime nulo (la forma que ya no escribe ningún «no» nuevo)
   - transacción única; repetirla no duplica ni pierde; no toca «sí» ni enlaces automáticos
 ```
 
@@ -140,7 +146,7 @@ OldRejections.clean(backupConfirmed: Boolean) -> Count // sin copia confirmada l
 3. Los «no» antiguos **no** se copian: no guardan el anime y se eliminan aparte, con orden expresa.
 4. Sentencias aparte (como `MIGRATION_7_8_SQL`) para probarlas con SQLite sin Android.
 
-**Flujo al decidir:** `decide(sí|no)` → fila de enlace como hoy (por serie) y `DecisionRecord` por cada ficha de la serie, con fecha de ahora y `fiable = 1`. `undo` → vuelve la fila anterior como hoy y escribe `DESHECHO` sobre cada (ficha, anime) de esa decisión, con la fecha de ahora.
+**Flujo al decidir:** `decide(sí)` → fila de enlace como hoy (por serie) y un `DecisionRecord` por cada ficha de la serie, con fecha de ahora y `fiable = 1`. `decide(no)` → **no** deja fila de usuario: fila automática «rechazado» por ficha, más el `DecisionRecord` con el anime rechazado. `undo` → vuelve la fila anterior como hoy y escribe `DESHECHO` sobre cada (ficha, anime) de esa decisión, con la fecha de ahora.
 
 **Flujo al sincronizar** (`SyncManager.now`, tras `AnilistShare.run`, en su propio `runCatchingCoop`):
 1. `DecisionShare.run` une lo local con el fichero compartido y sube lo que falte.
@@ -156,7 +162,7 @@ Dos mallas: puras (rápidas, deciden el comportamiento) y de convergencia (2 o 3
 
 | Criterios | Nivel | Qué afirma | Qué se simula |
 | --- | --- | --- | --- |
-| 3, 4, 14, 16, 17, 27, 28, 12 | Unitaria sobre `DecisionRules` | Gana la fecha; empates (`DESHECHO` > `NO` > `SI`); fecha futura cuenta como `now`; contrario sin fecha fiable devuelve duda; «deshecho» no caduca pasados 90 días; un «no» a Y no choca con un «sí» a X. | Reloj como parámetro |
+| 3, 4, 14, 16, 17, 27, 28 | Unitaria sobre `DecisionRules` | Gana la fecha; empates (`DESHECHO` > `NO` > `SI`); fecha futura cuenta como `now`; contrario sin fecha fiable devuelve duda; «deshecho» no caduca pasados 90 días; un «no» a Y no choca con un «sí» a X. | Reloj como parámetro |
 | 1, 2, 5, 6, 10, 22 | Convergencia (2 equipos) | Un «no» o «sí» en A llega a B; deshacer llega; repetir no escribe nada; el «sí» sobre un automático al mismo anime consta como usuario. | `RemoteStore` en memoria, `AnimeFuenteDao` en memoria |
 | 7, 8 | Convergencia | Descartes automáticos y dudas pendientes no se exportan. | Ídem |
 | 9, 15 | Compatibilidad | Un equipo con el `AnilistShare` actual (la versión anterior real, sin cambios) sincroniza con una carpeta que ya tiene `kaizen-anilist-decisiones.json.gz`: ni falla, ni lo toca, ni pierde sus «sí»; y un equipo nuevo tras esa reescritura no ha perdido nada. | La clase real actual |
@@ -167,7 +173,9 @@ Dos mallas: puras (rápidas, deciden el comportamiento) y de convergencia (2 o 3
 | 20, 24 | Unitaria sobre `OldRejections` | Sin copia confirmada no hace nada; con ella elimina solo «no» antiguos; los «sí» y los automáticos quedan; la ficha queda «por decidir» y ningún escritor automático la aplica; un «no» antiguo recreado por una versión anterior no viaja y no se elimina solo. | DAO en memoria |
 | 23 | Convergencia | A y B escriben a la vez el fichero compartido; tras una sincronización más ambos tienen las dos decisiones. | `RemoteStore` que simula la carrera |
 | 26 | Migración | `check_migration.py` sobre una copia de una base real: mismas cifras en `FichaRow` y todos los «sí» presentes en `DecisionRow` con `fiable = 0`. | SQLite sin Android |
-| Escritores | Una prueba por escritor automático de §2 | Ninguno aplica un anime rechazado ni sobre una ficha «por decidir» (criterios 19 y 20). | DAO en memoria |
+| 12 | Convergencia | Tras cualquier sincronización de 2 y 3 equipos con decisiones, deshaceres y caducidades de 90 días, ningún «sí» ni decisión desaparece salvo por una más reciente, un deshacer, la limpieza o un contrario sin fecha fiable. | Reloj y `RemoteStore` simulados |
+| 19, 20 | Unitaria sobre `AnimeFuenteStore` con guardia | Cada tipo de escritura automática contra una ficha rechazada o «por decidir»: se descarta el rechazado, `APLICADO` pasa a `PENDIENTE`, y el candidato distinto sale en `pending()`; la marca se levanta al decidir. | DAO en memoria |
+| Receptor de «deshecho» | Convergencia | B recibe el deshacer de A sin conocer lo que había antes: la ficha vuelve a ser duda del anime deshecho. | Ídem |
 
 **Evidencia real (no es prueba unitaria):** en cada equipo, con orden del usuario, copia previa verificada, `preview()` y comparación de «Dudas de AniList» antes y después con `audit.py pending`; la salida y el recuento quedan en `docs/wiki/sdd/verifications/decisiones-dudas-entre-equipos-<fecha>.md`. La restauración de la copia se prueba antes en una copia desechable (criterio 20, «recuperable»).
 
@@ -195,8 +203,10 @@ Ordenados por daño posible.
 2. **Eliminar los «no» antiguos borra datos del usuario.** *Impacto:* alto. *Mitigación:* solo con `backupConfirmed`, transacción única, repetible, copia que los contiene (193 en la Shield, 30 en la tele, 10 en la tableta), prueba de restauración en copia desechable antes. Orden expresa aparte de la activación.
 3. **Un escritor automático que se nos escape aplica un anime rechazado.** *Disparador:* una ruta nueva que escriba enlaces sin pasar por `DecisionGuard`. *Mitigación:* una sola función, una prueba por escritor y una búsqueda de `AnimeFuenteDao.put` / `insertIfAbsent` en revisión; la prueba de arquitectura falla si aparece un escritor nuevo sin guardia (tarea T5).
 4. **La migración de Room falla en un equipo con datos reales** (la tele es Android 9, ARM32). *Mitigación:* sentencias de migración aparte y probadas con SQLite, copia verificada antes de instalar, instalación primero en la Shield.
-5. **Relojes desfasados.** *Mitigación:* fecha futura cuenta como `now` al comparar (criterio 14); queda el límite que la spec acepta (reloj atrasado puede perder). Se descarta la regla de Lamport de las reglas de unión porque un sello Lamport propagaría fechas futuras, que el criterio 14 manda acotar.
+5. **Relojes desfasados.** *Mitigación:* fecha efectiva = min(fecha, `vista`) (criterio 14); queda el límite que la spec acepta (reloj atrasado puede perder) y otro propio del diseño: dos equipos fijan `vista` distintas para una fecha futura y pueden resolver distinto hasta que una decisión posterior las iguala. Se descarta la regla de Lamport de las uniones portables (`decisions.md`, 28-nov) porque un sello Lamport propagaría fechas futuras, que el criterio 14 manda acotar; se registra la desviación en `decisions.md`.
 6. **Dos equipos escriben el fichero compartido a la vez.** *Mitigación:* convergencia por reescritura en la siguiente sincronización (criterio 23); no hay bloqueo entre equipos y no se añade.
+9. **Volver a un APK anterior sobre una base ya migrada a la versión 9 hace que Room falle** (no hay migración hacia atrás ni borrado destructivo). *Mitigación:* la vuelta atrás es restaurar la copia de la base del usuario anterior a la instalación; se dice en el informe de verificación y no se instala en otro equipo hasta probarlo en la Shield.
+10. **Fichero compartido corrupto o de otra versión.** *Mitigación:* no se escribe ni se reescribe; se registra y el usuario decide (criterio 9).
 7. **El fichero de decisiones crece** (los «deshecho» no se purgan). *Impacto:* bajo (decenas o cientos de filas, comprimidas). *Mitigación:* se mide en la verificación; si molesta, otra especificación.
 8. **El interruptor se enciende sin querer** o se olvida apagado. *Mitigación:* solo por ADB con confirmación, `preview` obligatorio antes, y se anota en el informe de verificación cuándo se encendió en cada equipo.
 
@@ -209,5 +219,7 @@ Ordenados por daño posible.
 
 - Registro de decisiones nuevo, por ficha y anime, en lugar de ampliar las filas de enlace.
 - Fichero compartido nuevo, en lugar de una versión 2 del de enlaces.
+- Un único punto de paso (`AnimeFuenteStore`) para la guardia de escrituras automáticas, en lugar de una lista de escritores; el «no» nuevo no deja fila de usuario.
+- Orden (fiable, fecha efectiva) y `vista` local fijada una vez para acotar fechas futuras.
 - «Deshecho» como veredicto del registro, sin caducidad, en lugar de las lápidas de `Removals`.
 - Interruptor de aplicación apagado por defecto y encendido solo por orden expresa.
