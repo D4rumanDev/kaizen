@@ -97,3 +97,9 @@ Plan y tareas: [plan](../plans/decisiones-dudas-entre-equipos.md). Registro de s
 - controls: tests ✅ build ✅
 - nada se ha ejecutado en ningún equipo: ni `enable` ni `clean`
 - risk: tier 2 (borrado de datos del usuario) — revisión de `auditor-bee` en curso
+
+## T014 revisión — 2026-12-15
+- revisión `auditor-bee`: aprobado con recomendaciones, sin bloqueantes (por lectura; no compiló ni ejecutó pruebas). Confirma: `enable` y `clean` solo se alcanzan con `--ez confirm true` (y `require` dentro); la consulta `clearOldRejection` y el filtro de Kotlin son el mismo predicado y no tocan un «no» nuevo (auto/«rechazado») ni filas automáticas; `clean` es una transacción de Room, en IO; la ficha «por decidir» queda protegida por la guardia; `AnilistShare` solo exporta/importa APLICADOS, así que el «no» antiguo no viaja.
+- anotado para el procedimiento de la limpieza real (T018/T019): antes de `clean`, comparar el recuento `noAntiguos` de `DECISIONS status` con las filas de usuario «sin_resultado» sin anime del `anilist-links.json.gz` bajado a `backups/tv-<fecha>`; la copia útil es la bajada al PC (otro BACKUP sustituye el `.gz` de la TV); «no se probó a restaurarla» (tv.js) → probar la restauración en copia desechable antes (criterio 20).
+- anotado: `AnilistLinksBackups.restoreMissing` (sin llamadores hoy) recrearía «no» antiguos desde una copia vieja si se cablea: no cablearla sin filtrarlos; la marca «por decidir» es permanente y solo pesa sin decisión vigente (deshacer la reactiva; intencionado).
+- huecos de pruebas, sin cambio: `AdbControlReceiver.decisions`, la consulta SQL contra Room en memoria (el DAO falso la reimplementa), fallo a mitad de `clean`, ciclo completo matcher→duda→decidir. Se cubren con la verificación real (T017+) y la integración Room instrumentada pendiente.
