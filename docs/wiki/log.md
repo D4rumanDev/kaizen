@@ -14,6 +14,12 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 
 ---
 
+## 2026-12-15: dudas de AniList sin botón «Emparejar ahora» y sin títulos recortados
+
+- **Qué:** se quita el botón (y `AnilistSyncRunner.startNow`); `MatchStatus.text` solo informa. Las filas de la comparación usan letra de 15 sp y dejan 3 líneas al título y 2 a «Otros nombres» y «Géneros».
+- **Hallazgo:** una duda cuya ficha no está en el catálogo (`pickOfFicha` null: «Sin imagen») nunca se resuelve sola ni se colorea, aunque el parecido sea 100 % (`AnilistAutoReview.judge`: veredicto solo con `local != null`). Resuelto abajo.
+- **Arreglo (mismo día):** sin ficha en el catálogo la duda ya enseña y compara la carátula de la propia ficha (`Catalog.coversOfFichas`) y se resuelve sola solo con parecido 100 % (año y episodios iguales); nunca se descarta sola (`AnilistAutoReview.verdictOf`, 2 pruebas). Falta medir en la TV con `tv.js anilist-auto` y averiguar por qué faltan fichas de AnimeGratis en el catálogo.
+
 ## 2026-12-15: estado del emparejado y botón «Emparejar ahora» en las dudas de AniList
 
 - **Qué:** la pantalla de dudas enseña arriba lo que hace el emparejado en segundo plano (el texto de «Ahora» de Configuración › Biblioteca: «Emparejando… N de M», «En pausa: reproduciendo», «Al día») y, solo cuando está dormido entre pasadas, un botón «Emparejar ahora» (`AnilistSyncRunner.startNow`). Apagado, dice dónde encenderlo. Lógica del texto en `MatchStatus` (5 pruebas).

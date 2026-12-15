@@ -77,9 +77,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -141,9 +139,6 @@ internal class ReviewSession(scope: CoroutineScope, load: suspend () -> Result<L
 /** Cuántas series por delante se adelantan en segundo plano. */
 private const val PREFETCH_AHEAD = 2
 
-/** Cuánto se enseña «Arrancando el emparejado…» si la pasada no llega a mostrar actividad. */
-private val LAUNCH_NOTICE = 5.seconds
-
 /**
  * «AniList: dudosas»: una a una, los datos de la serie de tus fuentes y los del anime que AniList propone, en paralelo y coloreados según
  * coincidan (título, año, episodios); tú dices si es el mismo. Se puede deshacer la última decisión.
@@ -185,19 +180,11 @@ internal fun PendingTab(onClose: () -> Unit) {
     }
 }
 
-/** El emparejado en segundo plano, a la vista de quien revisa las dudas: lo que hace ahora y, si está dormido, un botón para lanzarlo. */
+/** El emparejado en segundo plano, a la vista de quien revisa las dudas: lo que hace ahora (solo se lee; se lanza solo cada 12 horas). */
 @Composable
 private fun MatchStatusBar() {
     val activity by AnilistSyncRunner.activity.collectAsStateWithLifecycle()
-    var launched by remember { mutableStateOf(false) }
-    if (activity.isNotEmpty()) launched = false
-    // Si la pasada no tenía nada que hacer, la actividad no llega a cambiar: el aviso no puede quedarse para siempre.
-    LaunchedEffect(launched) { if (launched) { delay(LAUNCH_NOTICE); launched = false } }
-    val state = MatchStatus.of(KaizenSettings.anilistSync, activity, launched)
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(state.text, color = White70, fontSize = Text14, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (state.canStart) KaizenButton("Emparejar ahora", onClick = { launched = true; AnilistSyncRunner.startNow() })
-    }
+    Text(MatchStatus.text(KaizenSettings.anilistSync, activity), color = White70, fontSize = Text14, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
@@ -224,7 +211,9 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
     val focus = rememberAutoFocus()
     val scope = rememberCoroutineScope()
     val first = series.fichas.first()
-    val local by produceState<Catalog.Pick?>(null, first) { value = runCatchingCoop { Catalog.pickOfFicha(first.first, first.second) }.getOrNull() }
+    // null = aún no se ha mirado en el catálogo; Result con null = no está (su veredicto es más estricto, ver AnilistAutoReview.verdictOf).
+    val localLooked by produceState<Result<Catalog.Pick?>?>(null, first) { value = runCatchingCoop { Catalog.pickOfFicha(first.first, first.second) } }
+    val local = localLooked?.getOrNull()
     // Lo que dice la ficha de cada fuente (una puede ir con retraso o no responder): se juntan los datos de las que respondan.
     // Solo las webs activas: una desactivada no se consulta para esta comparación.
     val activeIds = AnimeSources.selected.map { it.id }.toSet()
@@ -233,7 +222,7 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
         value = true to found.filterNotNull()
     }
     // Lo que dicen las webs, juntado en un solo sitio (LocalFacts) que comparten esta pantalla y la revisión por ADB.
-    val lf = LocalFacts.of(local, facts.first, facts.second)
+    val lf = LocalFacts.of(local, facts.first && localLooked != null, facts.second)
     // Una petición a AniList por serie que se mira (con el ritmo de AniList): el candidato no está descargado hasta que se decide.
     val asked by produceState<Result<AnilistFichaRaw?>?>(null, series.anilistId) { value = runCatchingCoop { AnilistReview.candidate(series.anilistId) }.onFailure(::logError) }
     val raw = asked?.getOrNull()
@@ -251,9 +240,8 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
     // La carátula se compara aparte (hay que bajar las imágenes); se guarda con su candidato para no usar la de la serie anterior.
     val context = LocalContext.current
     val coverFound by produceState<Pair<FichaData, CoverMatch.Result>?>(null, local, candidate) {
-        val picked = local ?: return@produceState
         val anime = candidate ?: return@produceState
-        value = anime to CoverMatch.measure(context, picked.covers, anime.portada)
+        value = anime to CoverMatch.measure(context, local?.covers ?: Catalog.coversOfFichas(series.fichas), anime.portada)
     }
     val coverResult = coverFound?.takeIf { it.first === candidate }?.second
     val cover = coverResult?.match
@@ -296,7 +284,7 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
             Legend(MatchLegend)
         }
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(COMPARE_GAP)) {
-            Cover(local?.covers.orEmpty(), Modifier.size(PreviewPosterWidth, PreviewPosterHeight).clip(PreviewPosterShape))
+            Cover(local?.covers ?: Catalog.coversOfFichas(series.fichas), Modifier.size(PreviewPosterWidth, PreviewPosterHeight).clip(PreviewPosterShape))
             // Filas apretadas: con el título en dos líneas, diez filas a 8 dp de separación no caben en el alto de la TV y los botones tapaban las últimas (Estado, Estudio, Géneros).
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 // La cabecera dice de qué web (o webs) es lo que se compara y con qué anime de AniList; el slug no se enseña (sale del título) ni hace falta una fila de «Fuente».
@@ -335,7 +323,7 @@ private fun ComparisonTable(series: PendingSeries, localName: String, facts: Loc
     val localNames = lf.names
     val localYear = lf.year
     CompareRow("", series.fichas.map { (source, _) -> AnimeSources.of(source).name }.distinct().joinToString(", ").ifEmpty { "En tus fuentes" }, "AniList #${series.anilistId}", Match.UNKNOWN, header = true)
-    CompareRow("Título", localName, if (loading) "…" else (candidate?.romaji ?: candidate?.english ?: candidate?.native ?: "—"), AnilistCompare.title(localName, candidate), lines = 2)
+    CompareRow("Título", localName, if (loading) "…" else (candidate?.romaji ?: candidate?.english ?: candidate?.native ?: "—"), AnilistCompare.title(localName, candidate), lines = 3)
     CompareRow("Año", localYear?.toString() ?: "—", candidate?.anio?.toString() ?: if (loading) "…" else "—", compared.year)
     CompareRow(
         "Episodios", if (!episodes.first) "…" else episodes.second?.toString() ?: "—",
@@ -356,7 +344,7 @@ private fun ComparisonTable(series: PendingSeries, localName: String, facts: Loc
     CompareRow("Estudio", localStudio ?: "—", candidate?.estudio ?: "—", compared.studio)
     // Otros nombres de la web (inglés, sinónimos…): si alguno es uno de AniList lo confirma y cuenta como coincidencia; si no hay ninguno, no resta.
     if (localNames.isNotEmpty()) CompareRow("Otros nombres", localNames.take(2).joinToString(" · "), compared.sharedName ?: candidate?.nombres?.filter { it != candidate.romaji }?.take(2)?.joinToString(" · ")?.ifEmpty { null } ?: if (loading) "…" else "—",
-        if (compared.sharedName != null) Match.SAME else Match.UNKNOWN)
+        if (compared.sharedName != null) Match.SAME else Match.UNKNOWN, lines = 2)
     CompareRow("Géneros", localGenres.joinToString(", ").ifEmpty { "—" }, candidate?.generos?.take(5)?.joinToString(", ")?.ifEmpty { null } ?: "—", compared.genres, lines = 2)
     if (noAnswer) Text(appString(R.string.ui_anilist_sin_respuesta_saltar), color = StatusWarn, fontSize = Text14)
 }
@@ -426,10 +414,10 @@ private fun CompareRow(label: String, local: String, remote: String, match: Matc
     }
     val weight = if (header) FontWeight.Bold else FontWeight.Normal
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
-        // Una línea por fila (el título y los géneros pueden ocupar dos, algo apretadas): la etiqueta con ancho propio y los valores recortados con «…».
+        // Una línea por fila salvo el título (tres), los otros nombres y los géneros (dos): un título cortado con «…» deja dudas. La etiqueta con ancho propio.
         Text(label, color = White70, fontSize = Text16, maxLines = 1, softWrap = false, modifier = Modifier.width(128.dp))
         for (value in listOf(local, remote)) {
-            Text(value, color = color, fontSize = Text16, lineHeight = if (lines > 1) Text20 else TextUnit.Unspecified, fontWeight = weight, maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(value, color = color, fontSize = Text15, lineHeight = if (lines > 1) Text18 else TextUnit.Unspecified, fontWeight = weight, maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         }
     }
 }

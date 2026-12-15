@@ -85,4 +85,22 @@ class AnilistAutoReviewTest {
         assertNull(judgement.verdict)
         assertNull(judgement.compared.auto)
     }
+
+    private fun compared(overall: Double?, auto: AnilistCompare.Auto?) = AnilistCompare.Compared(
+        12, Match.SAME, Match.SAME, Match.SAME, Match.SAME, Match.SAME, Match.SAME, Match.SAME, null, overall, auto
+    )
+
+    @Test
+    fun `en el catalogo el veredicto es el de la comparacion`() {
+        assertEquals(AnilistCompare.Auto.ACCEPT, AnilistAutoReview.verdictOf(true, compared(0.9, AnilistCompare.Auto.ACCEPT)))
+        assertEquals(AnilistCompare.Auto.REJECT, AnilistAutoReview.verdictOf(true, compared(0.3, AnilistCompare.Auto.REJECT)))
+    }
+
+    @Test
+    fun `fuera del catalogo solo se acepta lo perfecto y nunca se descarta`() {
+        assertEquals(AnilistCompare.Auto.ACCEPT, AnilistAutoReview.verdictOf(false, compared(1.0, AnilistCompare.Auto.ACCEPT)))
+        assertEquals(AnilistCompare.Auto.ASK, AnilistAutoReview.verdictOf(false, compared(0.95, AnilistCompare.Auto.ACCEPT)))
+        assertEquals(AnilistCompare.Auto.ASK, AnilistAutoReview.verdictOf(false, compared(0.3, AnilistCompare.Auto.REJECT)))
+        assertNull(AnilistAutoReview.verdictOf(false, compared(null, null)))
+    }
 }

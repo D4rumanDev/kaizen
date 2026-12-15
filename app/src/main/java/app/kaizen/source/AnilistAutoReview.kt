@@ -72,13 +72,23 @@ internal enum class AutoOutcome {
 }
 
 internal object AnilistAutoReview {
+    /**
+     * El veredicto de [compared]. Con la serie en el catálogo, el que dice la comparación. Sin ella (su nombre sale del slug y no hay carátula guardada) solo se acepta lo perfecto:
+     * parecido 100 % con año y episodios iguales (lo exige [AnilistCompare.auto]); nunca se descarta sola, lo decide una persona.
+     */
+    fun verdictOf(inCatalog: Boolean, compared: AnilistCompare.Compared): AnilistCompare.Auto? {
+        val auto = compared.auto ?: return null
+        if (inCatalog) return auto
+        return if (auto == AnilistCompare.Auto.ACCEPT && (compared.overall ?: 0.0) >= 1.0 - 1e-9) auto else AnilistCompare.Auto.ASK
+    }
+
     /** Único sitio donde se compara una serie dudosa con su candidato; la pantalla pinta el resultado y ADB lo aplica. */
     fun judge(first: Pair<String, String>, local: Catalog.Pick?, facts: LocalFacts, candidate: FichaData?, cover: Match = Match.UNKNOWN, coverPenalty: Double = 0.0): Judgement {
         val localName = local?.name ?: titleFromSlug(first.second)
         val titleScore = AnilistCompare.titleScore(localName, candidate)
         val discard = local != null && candidate != null && titleScore != null && titleScore < AnilistMatcher.DUDOSO_FROM
         val compared = AnilistCompare.compare(candidate, titleScore, facts.year, facts.episodes, facts.genres, facts.airing, facts.studio, facts.format ?: AnilistCompare.titleFormat(localName), facts.mal, facts.names, facts.duration, AnilistCompare.titleSimilarity(localName, candidate), AnilistCompare.titleSimilarity(localName, candidate, capped = false), cover, coverPenalty)
-        return Judgement(localName, titleScore, compared, discard, if (local != null && facts.done) compared.auto else null)
+        return Judgement(localName, titleScore, compared, discard, if (facts.done) verdictOf(local != null, compared) else null)
     }
 }
 
@@ -175,7 +185,7 @@ internal object AnilistAutoRunner {
         if (facts.isEmpty()) return AutoOutcome.NO_DATA
         val raw = AnilistReview.candidate(series.anilistId) ?: return AutoOutcome.NO_DATA
         val candidate = FichaData.ofAnilistJson(raw.json)
-        val cover = CoverMatch.measure(app.kaizen.App.context, local?.covers.orEmpty(), candidate?.portada)
+        val cover = CoverMatch.measure(app.kaizen.App.context, local?.covers ?: Catalog.coversOfFichas(series.fichas), candidate?.portada)
         val judgement = AnilistAutoReview.judge(first, local, LocalFacts.of(local, true, facts), candidate, cover.match, cover.penalty)
         val at = System.currentTimeMillis()
         // El detalle de cada decisión, para medir reglas nuevas con las series reales (el registro es de la TV y no sale de ella).
