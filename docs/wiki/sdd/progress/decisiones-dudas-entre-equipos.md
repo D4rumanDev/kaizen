@@ -46,3 +46,12 @@ Plan y tareas: [plan](../plans/decisiones-dudas-entre-equipos.md). Registro de s
 - files: `source/DecisionShare.kt`, `source/DecisionStore.kt`, `source/DecisionShareTest.kt`, `source/DecisionTestSupport.kt` (nuevo, comparte el DAO falso y una carpeta en memoria)
 - risk: nivel 1 (previsión manual)
 - controls: tests ✅ (suite completa) · build ✅ · security ✅ (solo datos; el fichero se valida y se rechaza si viene dañado) · traceability ✅ (AC1, AC5–AC12, AC15, AC23–AC25)
+
+## T007/T008 — 2026-12-15
+- status: complete
+- red: 5 pruebas de `AnilistReviewTest` fallaron por aserción (el «no» seguía como fila de usuario; sin registros de sí/no/deshecho)
+- green: `:app:testDebugUnitTest :app:assembleTv` BUILD SUCCESSFUL
+- cambio: `AnilistReview.decide/undo` reciben `DecisionStore`; «sí» anota SI por ficha; «no» deja fila AUTO «rechazado» sin anime y anota NO; `undo` anota DESHECHO; el repositorio pasa `UserDB.INSTANCE.decisionStore()`
+- files: AnilistReview.kt, AnilistReviewRepository.kt, SourceTests.kt
+- risk: tier 1 (previsión manual, sin `rsc risk`)
+- controls: tests ✅ build ✅ trazabilidad ✅ (criterios del «no» viajero y del deshacer)

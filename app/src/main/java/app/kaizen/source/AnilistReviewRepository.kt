@@ -52,7 +52,7 @@ internal object AnilistReviewRepository {
 
     /** Enlaza o separa la serie con el anime propuesto; devuelve lo que había antes de cada ficha para poder deshacerlo. */
     fun decide(series: PendingSeries, same: Boolean, raw: AnilistFichaRaw?, at: Long = System.currentTimeMillis()): List<AnimeFuente?> =
-        AnilistReview.decide(series, same, links, fichas, raw, at)
+        AnilistReview.decide(series, same, links, fichas, raw, at, UserDB.INSTANCE.decisionStore())
 
     /** Da la propuesta por buena sin preguntar (ya hay pruebas de sobra). */
     fun accept(series: PendingSeries, score: Double, raw: AnilistFichaRaw, at: Long = System.currentTimeMillis()) =
@@ -62,7 +62,7 @@ internal object AnilistReviewRepository {
     fun discard(series: PendingSeries, at: Long = System.currentTimeMillis()) = AnilistReview.discard(series, links, at)
 
     /** Deja cada ficha como estaba ([before]) antes de decidir. */
-    fun undo(series: PendingSeries, before: List<AnimeFuente?>, at: Long = System.currentTimeMillis()) = AnilistReview.undo(series, before, links, at)
+    fun undo(series: PendingSeries, before: List<AnimeFuente?>, at: Long = System.currentTimeMillis()) = AnilistReview.undo(series, before, links, at, UserDB.INSTANCE.decisionStore())
 
     /** Fichas con enlace aplicado y su anime de AniList: lo que usa la comprobación de las series unidas. Solo las de fuentes activas ([activeOnly]): no se enseñan las uniones de una desactivada. */
     fun appliedLinks(activeOnly: Boolean = true): Map<Pair<String, String>, Long> {

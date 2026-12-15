@@ -1064,23 +1064,72 @@ class AnilistReviewTest {
     }
 
     private val pending = PendingSeries(listOf("a" to "uno", "b" to "uno"), 11, "dudoso", 0.8, 0)
+    private val decisions = DecisionStore(FakeDecisionRowDao()) { it() }
     private val raw = AnilistFichaRaw(11, 5, """{"id":11}""", "Uno", null, null, 2020, "TV", 70, "FINISHED")
 
     @Test
     fun `decir que es el mismo enlaza todas las fichas como decision del usuario y guarda la ficha`() {
         val fuentes = Fuentes(); val fichas = Fichas()
-        AnilistReview.decide(pending, true, fuentes, fichas, raw, 99L)
+        AnilistReview.decide(pending, true, fuentes, fichas, raw, 99L, decisions)
         assertTrue(fuentes.saved.values.all { it.estado == AnimeFuente.APLICADO && it.origen == AnimeFuente.USUARIO && it.anilistId == 11L })
         assertEquals(2, fuentes.saved.size)
         assertEquals("""{"id":11}""", fichas.saved.getValue(11).jsonText())
     }
 
     @Test
-    fun `decir que no es deja sin resultado como decision del usuario y no guarda ficha`() {
+    fun `decir que no deja cada ficha sin enlace como rechazada, sin fila de usuario, y no guarda ficha`() {
         val fuentes = Fuentes(); val fichas = Fichas()
-        AnilistReview.decide(pending, false, fuentes, fichas, raw, 99L)
-        assertTrue(fuentes.saved.values.all { it.estado == AnimeFuente.SIN_RESULTADO && it.origen == AnimeFuente.USUARIO && it.anilistId == null })
+        AnilistReview.decide(pending, false, fuentes, fichas, raw, 99L, decisions)
+        assertTrue(fuentes.saved.values.all { it.estado == AnimeFuente.SIN_RESULTADO && it.origen == AnimeFuente.AUTO && it.nivel == "rechazado" && it.anilistId == null })
+        assertEquals(2, fuentes.saved.size)
         assertNull(fichas.saved[11])
+    }
+
+    @Test
+    fun `decir que si deja un registro de sí por cada ficha con su fecha`() {
+        val fuentes = Fuentes(); val fichas = Fichas()
+        AnilistReview.decide(pending, true, fuentes, fichas, raw, 99L, decisions)
+        assertEquals(setOf("uno" to "a", "uno" to "b"), decisions.all().map { it.slug to it.fuente }.toSet())
+        assertTrue(decisions.all().all { it.veredicto == Veredicto.SI && it.anilistId == 11L && it.fecha == 99L && it.fiable && it.vista == 99L })
+        assertEquals(11L, DecisionRules.effective(decisions.forFicha("a", "uno")).link)
+    }
+
+    @Test
+    fun `decir que no deja un registro de no con el anime rechazado por cada ficha`() {
+        val fuentes = Fuentes(); val fichas = Fichas()
+        AnilistReview.decide(pending, false, fuentes, fichas, raw, 99L, decisions)
+        assertEquals(2, decisions.all().size)
+        assertTrue(decisions.all().all { it.veredicto == Veredicto.NO && it.anilistId == 11L && it.fecha == 99L && it.fiable })
+        assertEquals(setOf(11L), DecisionRules.effective(decisions.forFicha("b", "uno")).rejected)
+    }
+
+    @Test
+    fun `deshacer un no deja un registro de deshecho y la duda vuelve`() {
+        val fuentes = Fuentes(); val fichas = Fichas()
+        fuentes.saved["a" to "uno"] = row("a", "uno", 11, AnimeFuente.PENDIENTE, 0.8)
+        val before = AnilistReview.decide(pending, false, fuentes, fichas, raw, 99L, decisions)
+        AnilistReview.undo(pending, before, fuentes, 100L, decisions)
+        assertEquals(AnimeFuente.PENDIENTE, fuentes.saved.getValue("a" to "uno").estado)
+        assertTrue(DecisionRules.effective(decisions.forFicha("a", "uno")).rejected.isEmpty())
+        assertTrue(decisions.all().any { it.veredicto == Veredicto.DESHECHO && it.fecha == 100L && it.anilistId == 11L })
+    }
+
+    @Test
+    fun `deshacer un si deja un registro de deshecho y la ficha pierde su enlace vigente`() {
+        val fuentes = Fuentes(); val fichas = Fichas()
+        val before = AnilistReview.decide(pending, true, fuentes, fichas, raw, 99L, decisions)
+        AnilistReview.undo(pending, before, fuentes, 100L, decisions)
+        assertNull(DecisionRules.effective(decisions.forFicha("a", "uno")).link)
+    }
+
+    @Test
+    fun `un si posterior a un no sobre el mismo anime lo sustituye`() {
+        val fuentes = Fuentes(); val fichas = Fichas()
+        AnilistReview.decide(pending, false, fuentes, fichas, raw, 99L, decisions)
+        AnilistReview.decide(pending, true, fuentes, fichas, raw, 150L, decisions)
+        val e = DecisionRules.effective(decisions.forFicha("a", "uno"))
+        assertEquals(11L, e.link)
+        assertTrue(e.rejected.isEmpty())
     }
 
     @Test
@@ -1088,9 +1137,9 @@ class AnilistReviewTest {
         val fuentes = Fuentes(); val fichas = Fichas()
         // Antes: una ficha con el candidato dudoso y otra sin fila.
         fuentes.saved["a" to "uno"] = row("a", "uno", 11, AnimeFuente.PENDIENTE, 0.8)
-        val before = AnilistReview.decide(pending, true, fuentes, fichas, raw, 99L)
+        val before = AnilistReview.decide(pending, true, fuentes, fichas, raw, 99L, decisions)
         assertEquals(listOf(fuentes.saved["a" to "uno"]?.estado), listOf(AnimeFuente.APLICADO))
-        AnilistReview.undo(pending, before, fuentes, 100L)
+        AnilistReview.undo(pending, before, fuentes, 100L, decisions)
         assertEquals(AnimeFuente.PENDIENTE, fuentes.saved.getValue("a" to "uno").estado)
         assertEquals(AnimeFuente.AUTO, fuentes.saved.getValue("a" to "uno").origen)
         // La que no tenía fila vuelve a ser candidato dudoso del mismo anime.

@@ -384,16 +384,18 @@ internal object AnilistReview {
     }
 
     /**
-     * Guarda la decisión del usuario para todas las fichas de la serie: [same] la enlaza con el candidato (y guarda su ficha ya, si se
-     * descargó para compararlo); si no, queda «sin resultado». En los dos casos `origen = usuario`. Devuelve lo que había antes en cada
-     * ficha, para poder deshacerlo con [undo].
+     * Guarda la decisión del usuario para todas las fichas de la serie y la anota en el registro [decisions] (el que viaja entre equipos).
+     * «Sí» ([same]): enlaza con el candidato (y guarda su ficha ya, si se descargó para compararlo) como `origen = usuario`. «No»: la ficha
+     * queda sin enlace como «rechazado» automático (el rechazo vive en el registro, ligado a ese anime, no en una fila de usuario sin anime).
+     * Devuelve lo que había antes en cada ficha, para poder deshacerlo con [undo].
      */
-    fun decide(series: PendingSeries, same: Boolean, fuentes: AnimeFuenteDao, fichas: AnimeFichaDao, raw: AnilistFichaRaw?, at: Long): List<AnimeFuente?> {
+    fun decide(series: PendingSeries, same: Boolean, fuentes: AnimeFuenteDao, fichas: AnimeFichaDao, raw: AnilistFichaRaw?, at: Long, decisions: DecisionStore): List<AnimeFuente?> {
         val before = series.fichas.map { (fuente, slug) -> fuentes.get(fuente, slug) }
         fuentes.put(series.fichas.map { (fuente, slug) ->
             if (same) AnimeFuente(fuente, slug, series.anilistId, AnimeFuente.APLICADO, AnimeFuente.USUARIO, "manual", 1.0, at)
-            else AnimeFuente(fuente, slug, null, AnimeFuente.SIN_RESULTADO, AnimeFuente.USUARIO, "manual", 0.0, at)
+            else AnimeFuente(fuente, slug, null, AnimeFuente.SIN_RESULTADO, AnimeFuente.AUTO, "rechazado", 0.0, at)
         })
+        record(series, if (same) Veredicto.SI else Veredicto.NO, at, decisions)
         if (same && raw != null) fichas.put(listOf(raw.toFicha(at, fichas.get(raw.id)?.es)))
         return before
     }
@@ -412,11 +414,20 @@ internal object AnilistReview {
         fuentes.put(notDecidedByUser(series.fichas, fuentes::get).map { (fuente, slug) -> AnimeFuente(fuente, slug, null, AnimeFuente.SIN_RESULTADO, AnimeFuente.AUTO, "descartado", 0.0, at) })
     }
 
-    /** Deshace [decide]: cada ficha vuelve a lo que tenía ([before]); la que no tenía fila vuelve a quedar como candidato dudoso. */
-    fun undo(series: PendingSeries, before: List<AnimeFuente?>, fuentes: AnimeFuenteDao, at: Long) {
+    /** Anota [veredicto] sobre el anime de la serie para cada una de sus fichas; lo que decide el usuario ahora es fiable y se ve en el momento. */
+    private fun record(series: PendingSeries, veredicto: Veredicto, at: Long, decisions: DecisionStore) {
+        decisions.put(series.fichas.map { (fuente, slug) -> DecisionRecord(fuente, slug, series.anilistId, veredicto, at, fiable = true, vista = at) })
+    }
+
+    /**
+     * Deshace [decide]: cada ficha vuelve a lo que tenía ([before]); la que no tenía fila vuelve a quedar como candidato dudoso. En el
+     * registro queda «deshecho» sobre ese anime, para que el deshacer también viaje a los demás equipos.
+     */
+    fun undo(series: PendingSeries, before: List<AnimeFuente?>, fuentes: AnimeFuenteDao, at: Long, decisions: DecisionStore) {
         fuentes.put(series.fichas.mapIndexed { i, (fuente, slug) ->
             before.getOrNull(i) ?: AnimeFuente(fuente, slug, series.anilistId, AnimeFuente.PENDIENTE, AnimeFuente.AUTO, series.nivel, series.score, at)
         })
+        record(series, Veredicto.DESHECHO, at, decisions)
     }
 }
 
