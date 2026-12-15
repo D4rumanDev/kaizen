@@ -325,7 +325,7 @@ private fun ComparisonTable(series: PendingSeries, localName: String, facts: Loc
     val localNames = lf.names
     val localYear = lf.year
     CompareRow("", series.fichas.map { (source, _) -> AnimeSources.of(source).name }.distinct().joinToString(", ").ifEmpty { "En tus fuentes" }, "AniList #${series.anilistId}", Match.UNKNOWN, header = true)
-    CompareRow("Título", localName, if (loading) "…" else (candidate?.romaji ?: candidate?.english ?: candidate?.native ?: "—"), AnilistCompare.title(localName, candidate), lines = 3)
+    CompareRow("Título", localName, if (loading) "…" else (candidate?.romaji ?: candidate?.english ?: candidate?.native ?: "—"), AnilistCompare.title(localName, candidate), lines = 4)
     CompareRow("Año", localYear?.toString() ?: "—", candidate?.anio?.toString() ?: if (loading) "…" else "—", compared.year)
     CompareRow(
         "Episodios", if (!episodes.first) "…" else episodes.second?.toString() ?: "—",
@@ -416,7 +416,7 @@ private fun CompareRow(label: String, local: String, remote: String, match: Matc
     }
     val weight = if (header) FontWeight.Bold else FontWeight.Normal
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
-        // Una línea por fila salvo el título (tres), los otros nombres y los géneros (dos): un título cortado con «…» deja dudas. La etiqueta con ancho propio.
+        // Una línea por fila salvo el título (cuatro), los otros nombres y los géneros (dos): un título cortado con «…» deja dudas. La etiqueta con ancho propio.
         Text(label, color = White70, fontSize = Text16, maxLines = 1, softWrap = false, modifier = Modifier.width(128.dp))
         for (value in listOf(local, remote)) {
             Text(value, color = color, fontSize = Text15, lineHeight = if (lines > 1) Text18 else TextUnit.Unspecified, fontWeight = weight, maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
