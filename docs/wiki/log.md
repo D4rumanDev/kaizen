@@ -20,7 +20,8 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 - **Evidencia (TV, 15-dic):** 113 anotaciones de «Tarjeta desfasada», todas en un solo proceso (arrancado el 12-dic 13:40, 37 ráfagas, la primera a las 19,9 h); los otros 13 procesos, ninguna. `el conjunto lo contiene` fue false en las 113; el registro estaba en la base con el mismo id de serie en 106. Casi todos capítulos 10-12 (los más recientes).
 - **Arreglo:** `SeenChapters.scope` propio (`SupervisorJob`, nunca cancelado) y `SeenChapters.follow` para probarlo. Pruebas en `SeenChaptersTest` (3; una reproduce el congelado con `AppScope`).
 - **Herramienta:** `tools/stale-cards.py` (documentada en `tools/README.md`).
-- **Estado:** pruebas unitarias y suite completa en verde; **sin instalar en la TV, sin commit**. Pendiente de verificación en la TV (ver `pendientes.md`).
+- **Salida de la app:** `AppExit` (todo en un solo archivo) ahora vacía la cola de progreso, espera a que se destruya la pantalla y **mata el proceso**; `AppExitTest` (3).
+- **Estado:** commit local `91eddb6` (sin push), auditado (sin bloqueantes), copia previa `backups/tv-2026-12-15` e instalado en la Shield (sin FATAL ni ANR; 310 favoritos y 6961 vistos intactos). **Pendiente de verificación con el mando:** salir con Atrás dos veces (la app debe cerrarse del todo), volver a abrir, ver un capítulo y comprobar que lleva el check; y que el progreso sigue.
 
 ## 2026-12-12: Ayuda para Smart TV y actualización de la documentación del proyecto
 
