@@ -13,10 +13,10 @@ Lo que queda por hacer o decidir; lo hecho va a [log.md](log.md) y se borra de a
 
 El 1-dic se limpió esta lista (la réplica a Basic Memory quedó al día: 25 de 25 documentos, sin error) (ver la entrada de ese día en el log): lo obsoleto del reagrupado antiguo, lo ya hecho de la 6.3.x y lo instalado el 29-nov salieron de aquí. Lo anterior al 27-nov está en `backups/docs-20261127-antes/pendientes.md`.
 
-## Decisiones de las dudas entre equipos (15-dic, T001 a T014 hechas, sin push)
+## Decisiones de las dudas entre equipos (15-dic, publicado en `origin/main` `adf7a2a`; Shield con la aplicación encendida y los 193 «no» antiguos limpiados)
 
-- Falta T016 (cierre: pruebas, compilación, `ship.js check` y auditoría de todo el lote) y el push, con orden expresa.
-- Shield: probar a mano la duda «no» y «deshacer»; después, con orden expresa, `DECISIONS status`, `enable` y `clean` (copia verificada, `noAntiguos` igual al de la copia bajada y restauración probada antes). Tele y tablet: por su sesión, tras leer su nota de reglas. Detalle en el informe de verificación.
+- Shield: probar a mano la duda «no» y «deshacer» con el mando; comprobar en la siguiente sincronización que sube `kaizen-anilist-decisiones.json.gz` (el registro de hoy trae un `E02` de SMB: la carpeta no respondía).
+- Tele y tablet: instalar por su propia sesión (nota de reglas leída), copia verificada, `tv.js decisions` (hay que apuntar su dispositivo), `enable` y `clean` con orden expresa. Detalle en el informe de verificación.
 - Anotado: `restoreMissing` sin cablear sin filtrar «no» antiguos; `regroup()` fallido sin reintento; prueba instrumentada de la migración 8→9 con `MigrationTestHelper`.
 
 ## Marcador del parecido (11-dic, `3934779` en `main`, sin push; instalado en la Shield)

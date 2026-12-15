@@ -21,6 +21,7 @@
  *   node tools/tv.js anilist-auto [--start [--apply] [--limit N]]  (revisa sin pantalla las series dudosas con AniList: sin --apply solo cuenta cuántas se aceptarían, descartarían o preguntarían; con --apply --confirm guarda los enlaces claros, tras hacer la app una copia; sin --confirm la app solo dice qué haría)
  *   node tools/tv.js store  (los ficheros de preferencias de la app: clase, claves y tamaño, sin valores)
  *   node tools/tv.js calls [--day AAAA-MM-DD] [--urls]  (peticiones reales a cada web en un día, separando el uso del segundo plano; para saber si saturamos una fuente)
+ *   node tools/tv.js decisions [status|enable|disable|clean] [--confirm]  (decisiones sobre las dudas de AniList: sin operación, estado; `enable` y `clean` solo con --confirm, que declara que hay copia verificada)
  *   node tools/tv.js warp [--evaluate]     (estado del túnel WARP solo para Kaizen; con --evaluate aplica ahora el modo elegido; el modo se cambia con «setting warp_modo»)
  *   node tools/tv.js errors | bypass       (resumen de errores de la sesión por número E01…; estado del bypass de Cloudflare)
  *   node tools/tv.js clear-cache | clear-log | reset-settings [--confirm]  (lo que hacen sus botones de Configuración; sin --confirm la app solo dice qué haría)
@@ -273,7 +274,7 @@ if (COMMAND === 'ficha') {
   process.exit(0);
 }
 // «settings» / «setting NOMBRE [VALOR]» / «laliga» / «image-misses [--clear]»: ajustes y comprobaciones de la app por ADB (acciones SETTINGS, SETTING_GET, SETTING_SET, LALIGA, IMAGE_MISSES).
-if (['settings', 'setting', 'laliga', 'image-misses', 'sources', 'errors', 'bypass', 'warp', 'anilist-auto', 'calls', 'store', 'clear-cache', 'clear-log', 'reset-settings'].includes(COMMAND)) {
+if (['settings', 'setting', 'laliga', 'image-misses', 'sources', 'errors', 'bypass', 'warp', 'anilist-auto', 'decisions', 'calls', 'store', 'clear-cache', 'clear-log', 'reset-settings'].includes(COMMAND)) {
   const NAME_OK = /^[a-z0-9_]{1,40}$/;
   const VALUE_OK = /^[A-Za-z0-9 ._()-]{0,40}$/;
   let action;
@@ -288,6 +289,13 @@ if (['settings', 'setting', 'laliga', 'image-misses', 'sources', 'errors', 'bypa
     // anilist-auto -> cómo va; --start -> empieza (solo cuenta); --start --apply -> guarda de verdad; --limit N acota las series.
     action = 'ANILIST_AUTO';
     if (process.argv.includes('--start')) extras = ['--ez', 'start', 'true', ...(process.argv.includes('--apply') ? ['--ez', 'apply', 'true', ...(process.argv.includes('--confirm') ? ['--ez', 'confirm', 'true'] : [])] : []), '--ei', 'limit', String(Math.max(1, Math.floor(Number(arg('--limit', '5000'))) || 5000))];
+  }
+  else if (COMMAND === 'decisions') {
+    // decisions [status|enable|disable|clean] [--confirm]: sin operación, estado. `enable` y `clean` sin --confirm no hacen nada (--confirm declara que hay copia verificada).
+    action = 'DECISIONS';
+    const op = process.argv[3] && !process.argv[3].startsWith('--') ? process.argv[3] : 'status';
+    if (!['status', 'enable', 'disable', 'clean'].includes(op)) fail('decisions', 'uso: node tools/tv.js decisions [status|enable|disable|clean] [--confirm]');
+    extras = ['--es', 'op', `'${op}'`, ...(process.argv.includes('--confirm') ? ['--ez', 'confirm', 'true'] : [])];
   }
   else if (COMMAND === 'warp') { action = 'WARP'; if (process.argv.includes('--evaluate')) extras = ['--ez', 'evaluate', 'true']; }
   else if (COMMAND === 'sources') {
@@ -504,7 +512,7 @@ if (COMMAND === 'series') {
   }
   process.exit(0);
 }
-if (COMMAND !== 'deploy') fail('uso', 'node tools/tv.js deploy | logcat | clear-logcat | logs | awake on|off|status | open | series | settings | setting | laliga | image-misses | sources | errors | bypass | warp | anilist-auto | calls | store | clear-cache | clear-log | reset-settings');
+if (COMMAND !== 'deploy') fail('uso', 'node tools/tv.js deploy | logcat | clear-logcat | logs | awake on|off|status | open | series | settings | setting | laliga | image-misses | sources | errors | bypass | warp | anilist-auto | decisions | calls | store | clear-cache | clear-log | reset-settings');
 
 console.log(`[tv] dispositivo ${device}`);
 let r = run('adb', ['connect', device]);
