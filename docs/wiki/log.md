@@ -14,6 +14,15 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 
 ---
 
+## 2026-12-15: dudas de AniList: «quedan N», marcador compacto y limpieza de marcas «por decidir»
+
+- **Causa de las series que volvían:** `DecisionGuard` degrada a duda todo enlace automático en una ficha con un «No» vigente o una marca «por decidir» (la deja `decisions clean`); la pantalla las daba por aceptadas y reaparecían en cada apertura. Ahora se preguntan (`AnilistReviewRepository.canAutoApply`). La cabecera dice «quedan N» (antes «n de total», con el total fijo).
+- **Marcador de parecido compacto** (48 dp): nota, barra y resumen; con el foco se despliega hacia arriba con las restas.
+- **Latina de una serie ya enlazada** («x-latino», mismo anime) se enlaza sola desde 60 % (`JoinRules.DUB_FROM`).
+- **ADB nuevo:** `tv.js decisions id N` (solo lectura: decisiones, filas, otras decisiones y marcas de un anime) y `decisions unmark N [--confirm]` (quita la marca «por decidir» de las fichas de ese anime sin ningún «No» propio).
+- **Limpieza hecha (validada por el usuario, copia previa `backups/tv-2026-12-15-1937`, auditada):** marca quitada de #6165 (animeav1, animeflv, jkanime, monoschinos `white-album-2nd-season`; animegratis `white-album-2nda-temporada`), #20750 (animegratis `maken-ki-tsuu-pwatakushigoto`) y #21777 (jkanime `musaigen-no-phantom-world-special`). Los «Sí» del usuario quedaron intactos.
+- **Límite:** la copia no guarda las marcas «por decidir», así que no se restauran desde ella; tampoco viajan por la carpeta de red (`DecisionStore.all()` las excluye) ni vuelven con una restauración de otro equipo. Para reponerlas a mano habría que añadir una operación `mark`.
+
 ## 2026-12-15: dudas de AniList sin botón «Emparejar ahora» y sin títulos recortados
 
 - **Qué:** se quita el botón (y `AnilistSyncRunner.startNow`); `MatchStatus.text` solo informa. Las filas de la comparación usan letra de 15 sp y dejan 3 líneas al título y 2 a «Otros nombres» y «Géneros».
