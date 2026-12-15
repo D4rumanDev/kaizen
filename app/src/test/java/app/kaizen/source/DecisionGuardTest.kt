@@ -15,25 +15,41 @@ class DecisionGuardTest {
     private fun decision(v: Veredicto, id: Long, fecha: Long = 10L, f: String = "a", s: String = "uno") = DecisionRecord(f, s, id, v, fecha, fiable = true, vista = fecha)
 
     @Test
-    fun `una escritura automatica del anime rechazado se descarta`() {
+    fun `una escritura automatica del anime rechazado queda como rechazado sin anime`() {
         decisions.put(listOf(decision(Veredicto.NO, 7)))
         store.put(listOf(auto(7, AnimeFuente.APLICADO)))
-        assertNull(store.get("a", "uno"))
-        assertTrue(dao.rows.isEmpty())
+        assertRejectedRow()
+    }
+
+    private fun assertRejectedRow(s: String = "uno") {
+        val row = store.get("a", s)!!
+        assertEquals(AnimeFuente.SIN_RESULTADO, row.estado)
+        assertEquals(AnimeFuente.AUTO, row.origen)
+        assertEquals("rechazado", row.nivel)
+        assertNull(row.anilistId)
     }
 
     @Test
-    fun `tambien se descarta una fila pendiente del anime rechazado`() {
+    fun `borrar el automatico y volver a insertar el rechazado no deja la ficha sin fila`() {
+        decisions.put(listOf(decision(Veredicto.NO, 7)))
+        store.put(listOf(auto(null, AnimeFuente.SIN_RESULTADO)))
+        store.deleteAuto("a", "uno")
+        store.insertIfAbsent(listOf(auto(7, AnimeFuente.PENDIENTE)))
+        assertRejectedRow()
+    }
+
+    @Test
+    fun `tambien una fila pendiente del anime rechazado queda como rechazado`() {
         decisions.put(listOf(decision(Veredicto.NO, 7)))
         store.put(listOf(auto(7, AnimeFuente.PENDIENTE)))
-        assertNull(store.get("a", "uno"))
+        assertRejectedRow()
     }
 
     @Test
     fun `insertIfAbsent tambien pasa por la guardia (semilla y restauracion)`() {
         decisions.put(listOf(decision(Veredicto.NO, 7)))
         store.insertIfAbsent(listOf(auto(7, AnimeFuente.APLICADO), auto(8, AnimeFuente.APLICADO, s = "dos")))
-        assertNull(store.get("a", "uno"))
+        assertRejectedRow()
         assertEquals(AnimeFuente.APLICADO, store.get("a", "dos")?.estado)
     }
 

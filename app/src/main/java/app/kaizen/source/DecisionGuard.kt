@@ -5,22 +5,23 @@ package app.kaizen.source
  * automático (emparejado, adopciones, semilla, restauración de copias, enlaces recibidos…), sin que cada escritor tenga que saberlo.
  * Lo que decide el usuario (origen usuario) no pasa por ella.
  *
- * - Un anime que el usuario rechazó para esa ficha se descarta.
+ * - Un anime que el usuario rechazó para esa ficha no se guarda: la fila queda «sin resultado» automática, nivel «rechazado» (como la que deja un «no»),
+ *   para que la ficha no quede sin fila y el emparejado no la vuelva a buscar en cada pasada.
  * - Un enlace aplicado a una ficha con algún «no» vigente, o «por decidir» sin decisión vigente, se degrada a duda: sale en la revisión y no se aplica solo.
  *   Si el anime es el que el usuario ya confirmó para esa ficha, pasa tal cual.
  */
 internal class DecisionGuard(private val decisions: DecisionStore) {
-    /** La fila tal como puede guardarse, o null si hay que descartarla. */
-    fun filter(row: AnimeFuente): AnimeFuente? = filterAll(listOf(row)).firstOrNull()
+    /** La fila tal como puede guardarse. */
+    fun filter(row: AnimeFuente): AnimeFuente = filterAll(listOf(row)).first()
 
     /** Como [filter] para varias filas; lee las decisiones una sola vez por ficha. */
     fun filterAll(rows: List<AnimeFuente>): List<AnimeFuente> {
         val seen = HashMap<Pair<String, String>, Verdict>()
-        return rows.mapNotNull { row ->
-            if (row.origen != AnimeFuente.AUTO) return@mapNotNull row
+        return rows.map { row ->
+            if (row.origen != AnimeFuente.AUTO) return@map row
             val v = seen.getOrPut(row.fuente to row.slug) { verdict(row.fuente, row.slug) }
             when {
-                row.anilistId != null && row.anilistId in v.rejected -> null
+                row.anilistId != null && row.anilistId in v.rejected -> row.copy(anilistId = null, estado = AnimeFuente.SIN_RESULTADO, nivel = "rechazado", puntuacion = 0.0)
                 row.estado == AnimeFuente.APLICADO && row.anilistId != v.link && v.blocksApply -> row.copy(estado = AnimeFuente.PENDIENTE)
                 else -> row
             }
@@ -35,7 +36,7 @@ internal class DecisionGuard(private val decisions: DecisionStore) {
     private fun verdict(fuente: String, slug: String): Verdict {
         val e = DecisionRules.effective(decisions.forFicha(fuente, slug))
         // «Por decidir» solo cuenta mientras no haya decisión vigente: al decidir (sí o no) la marca deja de pesar, y si se deshace vuelve sola.
-        val undecided = decisions.needsDecision(fuente, slug) && e.link == null && e.rejected.isEmpty()
-        return Verdict(e.link, e.rejected, e.rejected.isNotEmpty() || undecided)
+        val blocks = e.rejected.isNotEmpty() || (e.link == null && decisions.needsDecision(fuente, slug))
+        return Verdict(e.link, e.rejected, blocks)
     }
 }

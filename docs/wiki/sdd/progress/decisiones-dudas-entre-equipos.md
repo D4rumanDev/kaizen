@@ -65,3 +65,10 @@ Plan y tareas: [plan](../plans/decisiones-dudas-entre-equipos.md). Registro de s
 - decisión: la marca «por decidir» no se borra al decidir; pesa solo mientras no haya decisión vigente (así `undo` la reactiva sola)
 - files: DecisionGuard.kt, FichaTable.kt, UserDB.kt, AnilistReview.kt, AnilistReviewRepository.kt, DecisionGuardTest.kt, SourceTests.kt
 - risk: tier 2 (escritura de enlaces) — revisión de `auditor-bee` en curso
+
+## T010 revisión — 2026-12-15
+- revisión `auditor-bee`: aprobado con reservas, sin bloqueantes (lectura del árbol; no pudo usar git ni compilar)
+- R1 corregida: la guardia ya no devuelve null; un anime rechazado queda como fila AUTO «sin resultado» nivel «rechazado» sin anime (si no, `deleteAuto`+`insertIfAbsent` del emparejado dejaba la ficha sin fila y se repetía la búsqueda). Prueba nueva del flujo borrar+insertar. Plan: «descarta» pasa a «deja como rechazado».
+- R3 mitigada a medias: `needsDecision` solo se consulta si no hay ya «no» ni «sí» vigente. Sin medir; el coste por ficha sigue (2 consultas indexadas).
+- R2 (AnilistShare borra lo local antes de que la guardia pueda cambiar lo recibido; filas AUTO regenerables; `linksIn` puede contar de más) y N3–N6 (fichas nuevas de una serie, adopciones con una ficha rechazada, puntuación baja degradada, `setLink` sin comprobar origen, re-estampado en emparejado): anotados, sin cambio.
+- controls: tests ✅ build ✅
