@@ -27,6 +27,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Duration.Companion.minutes
@@ -244,6 +245,7 @@ internal class CatalogBuildCore(
         val PAGE_DELAY = 300.milliseconds                  // pausa entre páginas: no saturar al servidor
         val RETRY_PAGE = 2.seconds               // primera espera tras un fallo de página (se duplica)
         const val PAGE_ATTEMPTS = 6                     // intentos por página antes de dar la fuente por caída
+        val RESUME_TTL = 2.hours                       // cuánto vale lo traído de un recorrido cortado
         const val MAX_PAGES = 2000                      // tope por fuente (protege de listas que no terminan)
         val RETRY_DELAY = 10.minutes         // espera antes de reintentar una fuente caída
         const val MAX_PARALLEL_WALKS = 2                // fuentes que se recorren a la vez
@@ -414,6 +416,7 @@ internal class CatalogBuildCore(
             dao.clearEntries()
         }
         states.clear()
+        resumes.clear()
         retries.set(0)
     }
 
@@ -635,12 +638,31 @@ internal class CatalogBuildCore(
         return items.distinctBy { it.slug }
     }
 
+    /** Lo ya traído de un recorrido que se cortó a mitad, para seguir desde ahí y no empezar de cero. */
+    private class Resume(val items: List<SeriesSummary>, val cursor: String?, val at: Long)
+
+    private val resumes = java.util.concurrent.ConcurrentHashMap<String, Resume>()
+
+    /**
+     * Recorre las páginas de [query]. Si una página falla tras todos los reintentos (una web que pide verificación a mitad, por
+     * ejemplo), lo traído se guarda en memoria con su cursor y el siguiente intento sigue desde ahí; el error se propaga igual
+     * (la fuente no queda como recorrida y el catálogo no se toca con un listado a medias). Lo guardado caduca a las [RESUME_TTL].
+     */
     private suspend fun walkPages(source: AnimeSource, query: SearchQuery): List<SeriesSummary> {
-        val items = mutableListOf<SeriesSummary>()
-        var cursor: String? = null
+        val key = "${source.id}|$query"
+        val saved = resumes.remove(key)?.takeIf { clock() - it.at < RESUME_TTL.inWholeMilliseconds }
+        val items = saved?.items.orEmpty().toMutableList()
+        var cursor: String? = saved?.cursor
         var pages = 0
         do {
-            val page = pageWithRetry(source, cursor, query)
+            val page = try {
+                pageWithRetry(source, cursor, query)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (items.isNotEmpty()) resumes[key] = Resume(items.toList(), cursor, clock())
+                throw e
+            }
             items += page.items
             cursor = page.next
             pages++

@@ -2672,6 +2672,29 @@ class CatalogBuildCoreTest {
     }
 
     @Test
+    fun `un recorrido cortado a mitad sigue donde se quedo y no pide otra vez las paginas traidas`() = runTest {
+        val av1 = FakeSource("av1", listOf("a", "b", "c", "d", "e", "f", "g", "h"))
+        val h = harness(av1)
+        // La web deja de contestar tras dos páginas (pide verificación).
+        av1.onPage = { if (av1.pageCalls > 2) av1.failing = true }
+
+        h.core.ensureFresh()
+
+        // Nada a medias en el catálogo y la fuente no queda como recorrida.
+        assertEquals(0, h.dao.entries.size)
+        assertEquals(SourceState.NEVER, h.states["av1"])
+        val callsAfterCut = av1.pageCalls
+
+        av1.onPage = {}
+        av1.failing = false
+        h.core.ensureFresh()
+
+        assertEquals(setOf("a", "b", "c", "d", "e", "f", "g", "h"), h.dao.entries.values.map { it.name }.toSet())
+        // Solo las dos páginas que faltaban: las dos primeras (4 series) no se piden otra vez.
+        assertEquals(2, av1.pageCalls - callsAfterCut)
+    }
+
+    @Test
     fun `el catalogo descargado se escribe con la base vacia, sin pedir nada a las webs, y no pisa uno existente`() = runTest {
         val av1 = FakeSource("av1", listOf("naruto"))
         val jk = FakeSource("jk", listOf("naruto"))
