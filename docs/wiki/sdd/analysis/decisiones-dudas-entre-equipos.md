@@ -14,7 +14,7 @@ slug: decisiones-dudas-entre-equipos
 
 ## Veredicto
 
-**GATE: BLOCKED** — 0 críticos, **3 altos**, 5 medios, 3 bajos. Los tres altos se resuelven con texto (plan y tareas), no con código, y ninguno cambia el diseño.
+**Primera lectura: GATE: BLOCKED** (0 críticos, 3 altos, 5 medios, 3 bajos). **Tras las correcciones (commit `b646a12`): GATE: PASS** (0 críticos, 0 altos; queda 1 medio aceptado, F4). Ver «Reanálisis» al final.
 
 ## Mapa de cobertura (criterio → plan → tareas)
 
@@ -77,6 +77,22 @@ Sin deriva: todo lo del plan y las tareas traza a un criterio, salvo lo señalad
 | F5 a F9 | `tasks` | Dependencia T010 → T008; bloques *Consumes* en las pruebas; casos nombrados de AC14 y AC28; done-check de hilo en T004 y T012. |
 
 Con tres altos, no se pasa a `implement`. Corregidos, se repite `analyze` (barato) antes de la primera línea de código.
+
+## Reanálisis tras las correcciones
+
+| # | Estado | Cómo quedó |
+| --- | --- | --- |
+| F1 | cerrado | El usuario aceptó la desviación el 15-dic («si»); registrada en `decisions.md` y citada en el plan §0. |
+| F2 | cerrado | Plan §3: `undecided` quita el enlace aplicado y deja la ficha como duda; prueba añadida a T011. Ya no es código sin uso. |
+| F3 | cerrado | `DecisionApply.enable(backupConfirmed)` lanza si es `false`; prueba en T011, done-check en T012 y T014. |
+| F4 | **medio, aceptado** | T014 empieza leyendo el canal ADB y para y pregunta si no hay uno reutilizable. No bloquea T001 a T013. |
+| F5 | cerrado | T010 depende ahora de T008 y T009. |
+| F6 | cerrado | Las tareas de prueba declaran que escriben contra las firmas de su implementación y van con ella en el mismo trabajador. |
+| F7, F8 | cerrado | Casos nombrados en T005 (reenvío sin re-estampar; «deshecho» tras más de 90 días con equipo atrasado). |
+| F9 | cerrado | T004 y T012 exigen el acceso a la base por `Dispatchers.IO`. |
+| F10, F11, F12 | aceptados | Sin cambio. |
+
+**GATE: PASS.** Se puede pasar a `implement` empezando por T001. Lo único que queda por resolver antes de T014 es F4.
 
 ```json result-envelope
 {
