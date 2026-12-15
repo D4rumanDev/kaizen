@@ -75,7 +75,7 @@ internal class AnilistClient(private val post: suspend (String) -> String) : Ani
         if (ids.isEmpty()) return emptyList()
         val variables = JsonObject().also { v -> v.add("ids", JsonArray().also { a -> ids.forEach(a::add) }) }
         val data = request("query (\$ids: [Int]) { Page(perPage: ${ids.size}) { media(id_in: \$ids, type: ANIME) { $FICHA_FIELDS } } }", variables)
-        return data?.get("Page").asObjectOrNull()?.get("media")?.takeIf { it.isJsonArray }?.asJsonArray.orEmpty().mapNotNull { it.asObjectOrNull()?.let(::raw) }
+        return data?.get("Page").asObjectOrNull()?.get("media")?.takeIf { it.isJsonArray }?.asJsonArray.orEmpty().mapNotNull { it.asObjectOrNull()?.let { media -> raw(media) } }
     }
 
     override suspend fun byMal(ids: List<Long>): Map<Long, AnilistMatcher.Candidate> {
@@ -139,19 +139,22 @@ internal class AnilistClient(private val post: suspend (String) -> String) : Ani
         )
     }
 
-    private fun raw(media: JsonObject): AnilistFichaRaw? {
-        val id = media.long("id") ?: return null
-        val title = media.get("title").asObjectOrNull()
-        return AnilistFichaRaw(
-            id, media.long("idMal"), media.toString(),
-            title?.string("romaji"), title?.string("english"), title?.string("native"),
-            media.int("seasonYear") ?: media.get("startDate").asObjectOrNull()?.int("year"),
-            media.string("format"), media.int("averageScore"), media.string("status")
-        )
-    }
-
 
     companion object {
+        /** La ficha a partir de su JSON de AniList (el de la respuesta o el guardado en el catálogo); null si no es un objeto con `id`. */
+        fun rawOf(json: String): AnilistFichaRaw? = runCatching { JsonParser.parseString(json).asJsonObject }.getOrNull()?.let { raw(it) }
+
+        private fun raw(media: JsonObject): AnilistFichaRaw? {
+            val id = media.long("id") ?: return null
+            val title = media.get("title").asObjectOrNull()
+            return AnilistFichaRaw(
+                id, media.long("idMal"), media.toString(),
+                title?.string("romaji"), title?.string("english"), title?.string("native"),
+                media.int("seasonYear") ?: media.get("startDate").asObjectOrNull()?.int("year"),
+                media.string("format"), media.int("averageScore"), media.string("status")
+            )
+        }
+
         /** Versión de la consulta de ficha: si se amplía, se sube y se vuelven a pedir las fichas ya guardadas. */
         const val FICHA_VERSION = 1
         private const val PER_SEARCH = 8

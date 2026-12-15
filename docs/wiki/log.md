@@ -1442,3 +1442,10 @@ Al unificar la documentación, los párrafos fechados de §3.G de `architecture.
 - Tras cada pasada entera, `AnilistSyncRunner.reviewDoubts` llama a `AnilistAutoRunner.sweep`: el mismo juicio que la pantalla de dudas (acepta y descarta las claras, deja las dudosas) sin copia previa, porque escribe lo mismo que la pantalla al abrir cada duda. Se detiene si se reproduce, se apaga el emparejado o cae la red; la franja de estado muestra «Revisando dudas… N de M». Así la cola de «¿Es el mismo anime?» es la real.
 - La franja de estado de las dudas ya no lleva margen propio: queda alineada con el título.
 - Nuevo `node tools/tv.js shot`: captura la pantalla actual de la Shield en `backups/capturas/`.
+
+## 2026-12-15: el candidato de una duda sale del catálogo antes que de AniList
+
+- `AnilistReview.candidate` mira primero la memoria, luego la ficha ya descargada en el catálogo (si es de la consulta `FICHA_VERSION` de hoy y se lee) y solo si falta la pide a AniList; lo pedido se guarda en el catálogo. La pantalla de dudas, la precarga y el barrido de fondo usan el mismo camino. `AnilistClient.rawOf(json)` reconstruye la ficha desde el JSON guardado.
+- Efecto a vigilar: las fichas de los candidatos dudosos ahora también quedan en el catálogo, y el emparejado pedirá su texto en español a Animeoteca como al resto de fichas descargadas.
+- Siguen sin guardarse (peticiones a las webs en cada duda): episodios, géneros, estudio, año y formato de la ficha de la fuente, y el cálculo de la carátula. Propuesta pendiente: tabla local de juicios (migración UserDB v10), no hecha.
+- Pruebas: `AnilistCandidateTest` (6; mutante «ignorar el catálogo» detectado).

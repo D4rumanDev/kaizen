@@ -368,9 +368,22 @@ internal object AnilistReview {
         fichas.filter { (f, s) -> row(f, s)?.origen != AnimeFuente.USUARIO }
 
     /** El anime candidato tal como lo da AniList (una petición, con el ritmo de [AnilistHttp]); null si no lo da. */
-    suspend fun candidate(anilistId: Long): AnilistFichaRaw? {
+    suspend fun candidate(anilistId: Long): AnilistFichaRaw? = candidate(
+        anilistId,
+        stored = { runCatching { app.kaizen.database.CatalogDB.INSTANCE.animeFichaDao().get(it) }.getOrNull() },
+        fetch = { AnilistClient(AnilistHttp::post).fichas(listOf(it)).firstOrNull() },
+        save = { raw, at -> runCatching { app.kaizen.database.CatalogDB.INSTANCE.animeFichaDao().let { dao -> dao.put(listOf(raw.toFicha(at, dao.get(raw.id)?.es))) } }.onFailure { app.kaizen.commons.logError(it) } }
+    )
+
+    /**
+     * El orden de búsqueda de [candidate]: la memoria, el catálogo ([stored]: la ficha ya descargada, si es de la consulta de hoy) y, solo si no está, AniList ([fetch]); lo pedido se guarda
+     * en el catálogo ([save]) para no pedirlo otra vez, ni aquí ni en otra pasada.
+     */
+    internal suspend fun candidate(anilistId: Long, stored: (Long) -> AnimeFicha?, fetch: suspend (Long) -> AnilistFichaRaw?, save: (AnilistFichaRaw, Long) -> Unit, now: () -> Long = System::currentTimeMillis): AnilistFichaRaw? {
         candidates[anilistId]?.let { return it }
-        return AnilistClient(AnilistHttp::post).fichas(listOf(anilistId)).firstOrNull()?.also {
+        val found = stored(anilistId)?.takeIf { it.consulta == AnilistClient.FICHA_VERSION }?.let { AnilistClient.rawOf(it.jsonText()) }
+            ?: fetch(anilistId)?.also { save(it, now()) }
+        return found?.also {
             // Pocas a la vez: son las de la serie que se mira y las que se adelantan (ver [prefetch]).
             if (candidates.size >= MAX_CANDIDATES) candidates.clear()
             candidates[anilistId] = it
