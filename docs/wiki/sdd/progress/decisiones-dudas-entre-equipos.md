@@ -82,3 +82,9 @@ Plan y tareas: [plan](../plans/decisiones-dudas-entre-equipos.md). Registro de s
 - no probado en unidad: el reagrupado real (`regroup`, AC13) se apoya en las pruebas existentes de `CatalogBuilder`/`UserRows`; aquí solo se prueba que el plan lo pide. La orden por ADB para encender el interruptor es T014 (aún no existe: el interruptor no se puede encender).
 - files: DecisionApply.kt, KaizenSettings.kt, SyncManager.kt, DecisionApplyTest.kt, DecisionTestSupport.kt
 - risk: tier 2 — revisión de `auditor-bee` en curso
+
+## T012 revisión — 2026-12-15
+- revisión `auditor-bee`: aprobado con recomendaciones, sin bloqueantes (por lectura; no ejecutó pruebas). Confirma: con el interruptor apagado ninguna ruta cambia enlaces ni reagrupa; `decisionsApply` no viaja (ni `SettingsShare`, ni `SettingsBackup`, `allowBackup=false`) y solo `enable` la enciende; transacción de Room e hilo IO correctos.
+- corregido: la guardia también bloquea `aplicado` automático sobre un par sin decidir (si no, el emparejado lo reaplicaba y `DecisionApply` lo degradaba en cada sincronización); pruebas de repetición tras «contrario» y «deshecho» y de «sí» ganador sobre par sin decidir; comentario de `decisionsApply` corregido (la orden por ADB es T014).
+- anotado, sin cambio: oscilación posible con `AnilistShare` cuando otro equipo conserva un APLICADO de usuario sobre un «deshecho» (converge con todos los interruptores encendidos; solo reagrupa si el interruptor está encendido); si `regroup()` falla la siguiente pasada no lo reintenta; falta prueba Share→Apply→Share y de pasar por la guardia real en `DecisionApplyTest`; AC13 sin prueba propia de favoritos y vistos; el rollback de Room no se prueba.
+- controls: tests ✅ build ✅

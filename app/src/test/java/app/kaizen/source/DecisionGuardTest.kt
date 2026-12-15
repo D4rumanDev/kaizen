@@ -78,6 +78,13 @@ class DecisionGuardTest {
     }
 
     @Test
+    fun `un par si y no sin fecha fiable no se aplica solo`() {
+        decisions.put(listOf(DecisionRecord("a", "uno", 7, Veredicto.SI, 10L, false, 10L), DecisionRecord("a", "uno", 7, Veredicto.NO, 12L, false, 12L)))
+        store.put(listOf(auto(7, AnimeFuente.APLICADO)))
+        assertEquals(AnimeFuente.PENDIENTE, store.get("a", "uno")?.estado)
+    }
+
+    @Test
     fun `con un si vigente y un no a otro anime el enlace confirmado se conserva`() {
         decisions.put(listOf(decision(Veredicto.SI, 8, 20L), decision(Veredicto.NO, 7, 10L)))
         store.put(listOf(auto(8, AnimeFuente.APLICADO)))

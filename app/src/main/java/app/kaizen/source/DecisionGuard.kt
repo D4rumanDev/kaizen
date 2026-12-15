@@ -22,7 +22,7 @@ internal class DecisionGuard(private val decisions: DecisionStore) {
             val v = seen.getOrPut(row.fuente to row.slug) { verdict(row.fuente, row.slug) }
             when {
                 row.anilistId != null && row.anilistId in v.rejected -> row.copy(anilistId = null, estado = AnimeFuente.SIN_RESULTADO, nivel = "rechazado", puntuacion = 0.0)
-                row.estado == AnimeFuente.APLICADO && row.anilistId != v.link && v.blocksApply -> row.copy(estado = AnimeFuente.PENDIENTE)
+                row.estado == AnimeFuente.APLICADO && row.anilistId != v.link && (v.blocksApply || row.anilistId in v.undecided) -> row.copy(estado = AnimeFuente.PENDIENTE)
                 else -> row
             }
         }
@@ -31,12 +31,13 @@ internal class DecisionGuard(private val decisions: DecisionStore) {
     /** Los animes que el usuario rechazó para esta ficha (los que [AnilistReview.pending] no vuelve a preguntar). */
     fun rejected(fuente: String, slug: String): Set<Long> = DecisionRules.effective(decisions.forFicha(fuente, slug)).rejected
 
-    private class Verdict(val link: Long?, val rejected: Set<Long>, val blocksApply: Boolean)
+    /** [undecided]: animes con un «sí» y un «no» contrarios sin fecha fiable; no se aplican solos (si no, [DecisionApply] los volvería a degradar en cada sincronización). */
+    private class Verdict(val link: Long?, val rejected: Set<Long>, val blocksApply: Boolean, val undecided: Set<Long>)
 
     private fun verdict(fuente: String, slug: String): Verdict {
         val e = DecisionRules.effective(decisions.forFicha(fuente, slug))
         // «Por decidir» solo cuenta mientras no haya decisión vigente: al decidir (sí o no) la marca deja de pesar, y si se deshace vuelve sola.
         val blocks = e.rejected.isNotEmpty() || (e.link == null && decisions.needsDecision(fuente, slug))
-        return Verdict(e.link, e.rejected, blocks)
+        return Verdict(e.link, e.rejected, blocks, e.undecided.mapTo(HashSet()) { it.anilistId })
     }
 }

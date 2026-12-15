@@ -142,4 +142,25 @@ class DecisionApplyTest {
         DecisionApply.enable(true) { value = it }
         assertEquals(true, value)
     }
+
+    @Test
+    fun `repetir tras un contrario o un deshecho no cambia nada mas`() {
+        links.put(listOf(row(7, AnimeFuente.APLICADO, AnimeFuente.USUARIO), row(8, AnimeFuente.APLICADO, AnimeFuente.USUARIO, "dos")))
+        decisions.put(listOf(
+            dec(Veredicto.SI, 7, 10L, fiable = false), dec(Veredicto.NO, 7, 12L, fiable = false),
+            dec(Veredicto.SI, 8, 10L, s = "dos"), dec(Veredicto.DESHECHO, 8, 20L, s = "dos")))
+        assertEquals(2, run().applied)
+        links.puts = 0
+        val again = run()
+        assertEquals(0, again.planned); assertEquals(0, links.puts); assertFalse(again.regroup)
+    }
+
+    @Test
+    fun `un si ganador a otro anime sobre un par sin decidir termina aplicado`() {
+        links.put(listOf(row(7, AnimeFuente.APLICADO, AnimeFuente.USUARIO)))
+        decisions.put(listOf(dec(Veredicto.SI, 7, 10L, fiable = false), dec(Veredicto.NO, 7, 12L, fiable = false), dec(Veredicto.SI, 9, 30L)))
+        run(); run()
+        assertEquals(9L, now()?.anilistId); assertEquals(AnimeFuente.APLICADO, now()?.estado)
+        assertEquals(0, run().planned)
+    }
 }
