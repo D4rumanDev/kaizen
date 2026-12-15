@@ -66,13 +66,11 @@ class DecisionStoreTest {
     }
 
     @Test
-    fun `la marca por decidir no es una decision y se puede quitar`() {
+    fun `la marca por decidir no es una decision`() {
         store.setNeedsDecision(listOf("animeav1" to "x"))
         assertTrue(store.needsDecision("animeav1", "x"))
         assertTrue(store.all().isEmpty())
         assertTrue(store.forFicha("animeav1", "x").isEmpty())
-        store.clearNeedsDecision("animeav1", "x")
-        assertFalse(store.needsDecision("animeav1", "x"))
     }
 
     @Test

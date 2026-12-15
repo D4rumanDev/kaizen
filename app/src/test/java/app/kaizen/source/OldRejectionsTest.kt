@@ -53,7 +53,7 @@ class OldRejectionsTest {
         seed()
         OldRejections.clean(links, decisions, remove, tx, backupConfirmed = true)
         assertTrue(decisions.needsDecision("a", "n1")); assertTrue(decisions.needsDecision("a", "n2"))
-        val guarded = DecisionGuard(decisions).filter(AnimeFuente("a", "n1", 9, AnimeFuente.APLICADO, AnimeFuente.AUTO, "seguro", 0.95, 6L))
+        val guarded = DecisionGuard(decisions).filterAll(listOf(AnimeFuente("a", "n1", 9, AnimeFuente.APLICADO, AnimeFuente.AUTO, "seguro", 0.95, 6L))).single()
         assertEquals(AnimeFuente.PENDIENTE, guarded.estado)
         assertFalse(decisions.needsDecision("a", "si"))
     }

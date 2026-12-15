@@ -11,10 +11,7 @@ package app.kaizen.source
  *   Si el anime es el que el usuario ya confirmó para esa ficha, pasa tal cual.
  */
 internal class DecisionGuard(private val decisions: DecisionStore) {
-    /** La fila tal como puede guardarse. */
-    fun filter(row: AnimeFuente): AnimeFuente = filterAll(listOf(row)).first()
-
-    /** Como [filter] para varias filas; lee las decisiones una sola vez por ficha. */
+    /** Las filas tal como pueden guardarse (una por fila de entrada, en el mismo orden); lee las decisiones una sola vez por ficha. */
     fun filterAll(rows: List<AnimeFuente>): List<AnimeFuente> {
         val seen = HashMap<Pair<String, String>, Verdict>()
         return rows.map { row ->

@@ -12,7 +12,6 @@ internal class FakeDecisionRowDao : DecisionRowDao {
     override fun get(fuente: String, slug: String, anilistId: Long, veredicto: String) = rows[listOf(fuente, slug, anilistId, veredicto)]
     override fun put(row: DecisionRow) { puts++; rows[key(row)] = row }
     override fun needsDecision(fuente: String, slug: String) = rows.values.any { it.fuente == fuente && it.slug == slug && it.veredicto == DecisionStore.REVISAR }
-    override fun clearNeedsDecision(fuente: String, slug: String) { rows.values.removeAll { it.fuente == fuente && it.slug == slug && it.veredicto == DecisionStore.REVISAR } }
 }
 
 /** Una carpeta compartida en memoria. [writes] cuenta las escrituras; [failReads] simula un fallo de lectura; [staleRead] devuelve una lectura anterior (otro equipo escribió después). */

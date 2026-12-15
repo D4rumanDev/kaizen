@@ -123,8 +123,8 @@ DecisionApply.execute(plan)  // solo con el interruptor activo; relee cada fila 
   - cambios que reagrupan: después `CatalogBuilder.regroup()`; favoritos, vistos y progreso son de la ficha y la siguen (criterio 13)
   - ficha que este equipo no tiene: la decisión queda guardada y se aplica cuando llegue (criterio 11)
 
-DecisionGuard.filter(row: AnimeFuente) -> AnimeFuente?   // solo para filas con origen automático
-  - null (se descarta) si el anime está rechazado para esa ficha
+DecisionGuard.filterAll(rows: List<AnimeFuente>) -> List<AnimeFuente>   // solo cambia las filas con origen automático (cambio del 15-dic: antes `filter(row): AnimeFuente?` con null = descartar)
+  - el anime rechazado para esa ficha queda como fila automática «sin resultado», nivel «rechazado», sin anime (antes se descartaba)
   - APLICADO pasa a PENDIENTE si la ficha tiene algún «no» vigente o está «por decidir»: sale como duda y nunca se aplica solo
   - cualquier otra fila pasa sin cambio
   - los candidatos rechazados no salen en `pending()`
@@ -274,7 +274,7 @@ Ordenados por daño posible.
 
 **T010 — Interfaces**
 - Consumes: `DecisionStore.forFicha`, `needsDecision`.
-- Produces: `DecisionGuard.filter(row: AnimeFuente): AnimeFuente?` aplicado dentro de `AnimeFuenteStore.put` e `insertIfAbsent` solo a filas con origen `AUTO`; `null` = descartar; `APLICADO` → `PENDIENTE` en fichas con «no» o «por decidir».
+- Produces: `DecisionGuard.filterAll(rows: List<AnimeFuente>): List<AnimeFuente>` aplicado dentro de `AnimeFuenteStore.put` e `insertIfAbsent` solo a filas con origen `AUTO`; el anime rechazado queda como «rechazado» sin anime; `APLICADO` → `PENDIENTE` en fichas con «no» o «por decidir».
 
 **T012 — Interfaces**
 - Consumes: `DecisionRules.effective`, `DecisionStore`, `AnimeFuenteDao`, `CatalogBuilder.regroup()`.
