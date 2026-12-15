@@ -21,9 +21,9 @@ import app.kaizen.pojos.av1.RecordDao
  */
 @Database(
     entities = [
-        FavoriteAV1::class, Record::class, app.kaizen.source.FichaRow::class
+        FavoriteAV1::class, Record::class, app.kaizen.source.FichaRow::class, app.kaizen.source.DecisionRow::class
     ],
-    version = 8
+    version = 9
 )
 abstract class UserDB : RoomDatabase() {
     abstract fun favoriteAV1DAO(): FavoriteAV1Dao
@@ -33,9 +33,14 @@ abstract class UserDB : RoomDatabase() {
     /** Las fichas con su serie y su enlace con AniList, y las uniones: son datos del usuario, no caché del catálogo. Lo usan [seriesIdDao] y [animeFuenteDao]. */
     abstract fun fichaDao(): app.kaizen.source.FichaDao
 
+    /** Las decisiones del usuario sobre las dudas de AniList (ver [app.kaizen.source.DecisionStore]). */
+    internal abstract fun decisionRowDao(): app.kaizen.source.DecisionRowDao
+
     private fun inTransaction(body: () -> Unit) = runInTransaction(Runnable { body() })
 
     private val seriesStore by lazy { app.kaizen.source.SeriesIdStore(fichaDao(), ::inTransaction) }
+
+    private val decisionStore by lazy { app.kaizen.source.DecisionStore(decisionRowDao(), ::inTransaction) }
 
     private val fuenteStore by lazy { app.kaizen.source.AnimeFuenteStore(fichaDao(), ::inTransaction) }
 
@@ -48,11 +53,14 @@ abstract class UserDB : RoomDatabase() {
     /** A qué anime de AniList pertenece cada ficha de una fuente (lo que decide el sistema y, por encima, lo que decide el usuario). */
     fun animeFuenteDao(): app.kaizen.source.AnimeFuenteDao = fuenteStore
 
+    /** Las decisiones del usuario sobre las dudas de AniList, por ficha y anime. */
+    internal fun decisionStore(): app.kaizen.source.DecisionStore = decisionStore
+
     companion object {
         val INSTANCE: UserDB by lazy { init(App.context) }
 
         private fun init(context: Context): UserDB =
-            Room.databaseBuilder(context, UserDB::class.java, "user-db").addMigrations(MIGRATION_7_8).build()
+            Room.databaseBuilder(context, UserDB::class.java, "user-db").addMigrations(MIGRATION_7_8, MIGRATION_8_9).build()
 
         /**
          * 7 → 8: se quitan `SeriesRedirect` y `UserMigration`. Antes de borrar las uniones se pasa a su id vigente cualquier ficha, favorito o
@@ -77,5 +85,25 @@ abstract class UserDB : RoomDatabase() {
             add("DROP TABLE IF EXISTS SeriesRedirect")
             add("DROP TABLE IF EXISTS UserMigration")
         }
+
+        /**
+         * 8 → 9: tabla `DecisionRow` con las decisiones del usuario sobre las dudas de AniList. Se rellena con los «sí» que el usuario ya tenía aplicados (fecha no fiable: hasta
+         * ahora se guardaba la de recepción). Los «no» antiguos no se copian: no guardan qué anime rechazaron.
+         */
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                for (statement in MIGRATION_8_9_SQL) db.execSQL(statement)
+            }
+        }
+
+        /** Las sentencias de [MIGRATION_8_9], aparte para poder probarlas con SQLite sin Android (`tools/audit/check_migration.py`). */
+        val MIGRATION_8_9_SQL: List<String> = listOf(
+            "CREATE TABLE IF NOT EXISTS `DecisionRow` (`fuente` TEXT NOT NULL, `slug` TEXT NOT NULL, `anilistId` INTEGER NOT NULL, `veredicto` TEXT NOT NULL, " +
+                "`fecha` INTEGER NOT NULL, `fiable` INTEGER NOT NULL, `vista` INTEGER NOT NULL, PRIMARY KEY(`fuente`, `slug`, `anilistId`, `veredicto`))",
+            "CREATE INDEX IF NOT EXISTS `index_DecisionRow_fuente_slug` ON `DecisionRow` (`fuente`, `slug`)",
+            "INSERT OR IGNORE INTO DecisionRow (fuente, slug, anilistId, veredicto, fecha, fiable, vista) " +
+                "SELECT fuente, slug, anilistId, 'SI', COALESCE(fecha, 0), 0, COALESCE(fecha, 0) FROM Ficha " +
+                "WHERE origen = 'usuario' AND estado = 'aplicado' AND anilistId IS NOT NULL"
+        )
     }
 }

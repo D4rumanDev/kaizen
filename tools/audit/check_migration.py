@@ -99,6 +99,46 @@ def user_db():
         check(columns(conn, entity['tableName']) == columns(fresh, entity['tableName']), f'columnas de {entity["tableName"]} iguales al esquema 8')
 
 
+def user_db_8_9():
+    print('user-db 8 -> 9')
+    text = (DB_SRC / 'UserDB.kt').read_text(encoding='utf-8')
+    block = text[text.index('MIGRATION_8_9_SQL: List<String> = listOf('):]
+    block = block[:block.index('\n        )\n')]
+    sql = re.findall(r'"(.*?)"', re.sub(r'"\s*\+\s*\n\s*"', '', block))
+    check(len(sql) == 3, f'sentencias leídas: {len(sql)} (tabla, índice y relleno de los «sí»)')
+
+    conn = sqlite3.connect(':memory:')
+    create(conn, 'UserDB', 8)
+    ficha = lambda f, s, anilist, estado, origen, fecha: conn.execute(
+        'INSERT INTO Ficha (fuente, slug, seriesId, anilistId, estado, origen, nivel, puntuacion, fecha) VALUES (?,?,?,?,?,?,?,?,?)',
+        (f, s, 1, anilist, estado, origen, 'manual', 1.0, fecha))
+    ficha('a', 'si1', 100, 'aplicado', 'usuario', 5000)      # un «sí» del usuario: se copia
+    ficha('a', 'si2', 200, 'aplicado', 'usuario', 0)         # un «sí» con fecha 0: se copia con 0
+    ficha('a', 'auto', 300, 'aplicado', 'auto', 7000)        # un enlace automático: no es una decisión del usuario
+    ficha('a', 'noantiguo', None, 'sin_resultado', 'usuario', 6000)   # un «no» antiguo: no guarda el anime, no se copia
+    ficha('a', 'duda', 400, 'pendiente', 'auto', 8000)       # una duda: no se copia
+    ficha('a', 'sinenlace', None, None, None, None)
+    antes = {t: conn.execute(f'SELECT COUNT(*) FROM `{t}`').fetchone()[0] for t in tables(conn)}
+
+    for statement in sql:
+        conn.execute(statement)
+    rows = conn.execute('SELECT fuente, slug, anilistId, veredicto, fecha, fiable, vista FROM DecisionRow ORDER BY slug').fetchall()
+    check(rows == [('a', 'si1', 100, 'SI', 5000, 0, 5000), ('a', 'si2', 200, 'SI', 0, 0, 0)], f'solo los «sí» del usuario, con fecha no fiable: {rows}')
+    despues = {t: conn.execute(f'SELECT COUNT(*) FROM `{t}`').fetchone()[0] for t in antes}
+    check(despues == antes, f'ninguna fila de las tablas anteriores cambió: {despues}')
+    for statement in sql:
+        conn.execute(statement)
+    check(conn.execute('SELECT COUNT(*) FROM DecisionRow').fetchone()[0] == 2, 'repetir la migración no duplica nada')
+    expected = {e['tableName'] for e in schema('UserDB', 9)['entities']}
+    check(tables(conn) == expected, f'tablas = esquema 9 {sorted(expected)}')
+    for entity in schema('UserDB', 9)['entities']:
+        fresh = sqlite3.connect(':memory:')
+        fresh.execute(entity['createSql'].replace('${TABLE_NAME}', entity['tableName']))
+        check(columns(conn, entity['tableName']) == columns(fresh, entity['tableName']), f'columnas de {entity["tableName"]} iguales al esquema 9')
+    idx = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='DecisionRow'")}
+    check('index_DecisionRow_fuente_slug' in idx, 'índice por ficha creado')
+
+
 def cache_db():
     print('cache-db 15 -> 16')
     text = (DB_SRC / 'CacheDB.kt').read_text(encoding='utf-8')
@@ -121,6 +161,7 @@ if __name__ == '__main__':
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8')
     user_db()
+    user_db_8_9()
     cache_db()
     print('TODO CORRECTO' if not fallos else f'{len(fallos)} COMPROBACIONES FALLAN')
     sys.exit(1 if fallos else 0)
