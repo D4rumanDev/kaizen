@@ -214,6 +214,8 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
     // null = aún no se ha mirado en el catálogo; Result con null = no está (su veredicto es más estricto, ver AnilistAutoReview.verdictOf).
     val localLooked by produceState<Result<Catalog.Pick?>?>(null, first) { value = runCatchingCoop { Catalog.pickOfFicha(first.first, first.second) } }
     val local = localLooked?.getOrNull()
+    // La carátula de la propia ficha, para una serie que no está en el catálogo (se pide en segundo plano: toca la base de ids).
+    val fallbackCovers by produceState<List<String>>(emptyList(), series.fichas) { value = runCatchingCoop { Catalog.coversOfFichas(series.fichas) }.getOrDefault(emptyList()) }
     // Lo que dice la ficha de cada fuente (una puede ir con retraso o no responder): se juntan los datos de las que respondan.
     // Solo las webs activas: una desactivada no se consulta para esta comparación.
     val activeIds = AnimeSources.selected.map { it.id }.toSet()
@@ -284,7 +286,7 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
             Legend(MatchLegend)
         }
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(COMPARE_GAP)) {
-            Cover(local?.covers ?: Catalog.coversOfFichas(series.fichas), Modifier.size(PreviewPosterWidth, PreviewPosterHeight).clip(PreviewPosterShape))
+            Cover(local?.covers ?: fallbackCovers, Modifier.size(PreviewPosterWidth, PreviewPosterHeight).clip(PreviewPosterShape))
             // Filas apretadas: con el título en dos líneas, diez filas a 8 dp de separación no caben en el alto de la TV y los botones tapaban las últimas (Estado, Estudio, Géneros).
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 // La cabecera dice de qué web (o webs) es lo que se compara y con qué anime de AniList; el slug no se enseña (sale del título) ni hace falta una fila de «Fuente».

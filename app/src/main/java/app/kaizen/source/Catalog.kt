@@ -143,9 +143,10 @@ object Catalog {
     }
 
     /** La serie del catálogo a la que pertenece la ficha ([sourceId], [slug]), con su año y sus fuentes; null si el catálogo no la tiene. */
-    /** Las carátulas de las fichas [fichas] (fuente, slug) sin pasar por el catálogo: para una serie que aún no está en él. */
-    fun coversOfFichas(fichas: List<Pair<String, String>>): List<String> =
+    /** Las carátulas de las fichas [fichas] (fuente, slug) sin pasar por el catálogo: para una serie que aún no está en él. Consulta (y puede escribir) la base de ids: solo en segundo plano, nunca al dibujar. */
+    suspend fun coversOfFichas(fichas: List<Pair<String, String>>): List<String> = withContext(Dispatchers.IO) {
         fichas.take(3).map { (source, slug) -> AnimeSources.of(source).coverUrl(AnimeIds.forSlug(slug, source), slug) }
+    }
 
     suspend fun pickOfFicha(sourceId: String, slug: String): Pick? = withContext(Dispatchers.IO) {
         if (!isUsable()) return@withContext null
