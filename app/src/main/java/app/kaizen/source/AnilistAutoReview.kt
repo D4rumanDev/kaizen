@@ -192,8 +192,10 @@ internal object AnilistAutoRunner {
         val c = judgement.compared
         fun pct(value: Double?) = "%.0f".format((value ?: 0.0) * 100)
         DebugLog.info("AniList", "Detalle ${first.second} → #${series.anilistId}: título ${pct(judgement.titleScore)} % (sin bonos ${pct(c.similarity)} %) parecido ${pct(c.overall)} % año ${c.year.name} episodios ${c.episodes.name} formato ${c.format.name} estado ${c.status.name} estudio ${c.studio.name} géneros ${c.genres.name} mal ${c.mal.name} nombre ${if (c.sharedName != null) "SI" else "NO"} duración ${c.duration.name} carátula ${c.cover.name} resta ${pct(cover.penalty)} % veredicto ${judgement.verdict?.name ?: "-"} descarta ${judgement.discard}")
+        // Con un «no» vigente la guardia degradaría lo aceptado a duda y volvería a salir: se pregunta en vez de darla por resuelta.
+        val outcome = AutoOutcome.of(judgement.discard, judgement.verdict).let { if (it == AutoOutcome.ACCEPT && !withContext(Dispatchers.IO) { AnilistReviewRepository.canAutoApply(series) }) AutoOutcome.ASK else it }
         return AutoOutcome.resolve(
-            AutoOutcome.of(judgement.discard, judgement.verdict), apply,
+            outcome, apply,
             accept = { withContext(Dispatchers.IO) { AnilistReviewRepository.accept(series, judgement.titleScore ?: 0.0, raw, at) } },
             discard = { withContext(Dispatchers.IO) { AnilistReviewRepository.discard(series, at) } }
         ).also { if (it != AutoOutcome.ASK && apply) DebugLog.info("AniList", "Dudosa resuelta sola por ADB (${it.name}): ${first.second} → #${series.anilistId}") }

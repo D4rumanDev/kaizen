@@ -54,6 +54,16 @@ class DecisionGuardTest {
     }
 
     @Test
+    fun `degrades dice si aplicar solo un anime volveria a salir como duda`() {
+        val guard = DecisionGuard(decisions)
+        assertTrue(!guard.degrades("a", "uno", 8))            // sin decisiones: se puede aplicar
+        decisions.put(listOf(decision(Veredicto.NO, 7)))
+        assertTrue(guard.degrades("a", "uno", 7))             // el rechazado
+        assertTrue(guard.degrades("a", "uno", 8))             // otro anime en una ficha con un «no»
+        assertTrue(!guard.degrades("a", "dos", 8))            // otra ficha sin decisiones
+    }
+
+    @Test
     fun `otro anime en una ficha con un no sale como duda y no se aplica solo`() {
         decisions.put(listOf(decision(Veredicto.NO, 7)))
         store.put(listOf(auto(8, AnimeFuente.APLICADO)))

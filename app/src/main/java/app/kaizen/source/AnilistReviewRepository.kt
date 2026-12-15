@@ -56,6 +56,12 @@ internal object AnilistReviewRepository {
     fun decide(series: PendingSeries, same: Boolean, raw: AnilistFichaRaw?, at: Long = System.currentTimeMillis()): List<AnimeFuente?> =
         AnilistReview.decide(series, same, links, fichas, raw, at, UserDB.INSTANCE.decisionStore())
 
+    /** Si la guardia dejaría aplicar solo el candidato de [series] en todas sus fichas; si no (hay un «no» o un «por decidir»), se queda como duda y la decide una persona. */
+    fun canAutoApply(series: PendingSeries): Boolean {
+        val guard = DecisionGuard(UserDB.INSTANCE.decisionStore())
+        return series.fichas.none { (f, s) -> guard.degrades(f, s, series.anilistId) }
+    }
+
     /** Da la propuesta por buena sin preguntar (ya hay pruebas de sobra). */
     fun accept(series: PendingSeries, score: Double, raw: AnilistFichaRaw, at: Long = System.currentTimeMillis()) =
         AnilistReview.accept(series, score, links, fichas, raw, at)

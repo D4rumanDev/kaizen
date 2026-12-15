@@ -25,6 +25,12 @@ internal class DecisionGuard(private val decisions: DecisionStore) {
         }
     }
 
+    /** Si un enlace automático de la ficha con [anilistId] se degradaría a duda al guardarlo (ver [filterAll]): darlo por resuelto sin preguntar no serviría, volvería a salir. */
+    fun degrades(fuente: String, slug: String, anilistId: Long): Boolean {
+        val v = verdict(fuente, slug)
+        return anilistId in v.rejected || (anilistId != v.link && (v.blocksApply || anilistId in v.undecided))
+    }
+
     /** Los animes que el usuario rechazó para esta ficha (los que [AnilistReview.pending] no vuelve a preguntar). */
     fun rejected(fuente: String, slug: String): Set<Long> = DecisionRules.effective(decisions.forFicha(fuente, slug)).rejected
 

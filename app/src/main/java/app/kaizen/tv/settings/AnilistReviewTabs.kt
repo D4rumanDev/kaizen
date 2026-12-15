@@ -266,6 +266,8 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
     LaunchedEffect(verdict) {
         if (verdict == null || verdict == AnilistCompare.Auto.ASK) return@LaunchedEffect
         if (verdict == AnilistCompare.Auto.ACCEPT && raw == null) return@LaunchedEffect
+        // Con un «no» vigente la guardia degradaría lo aceptado a duda y volvería a salir en cada apertura: se pregunta.
+        if (verdict == AnilistCompare.Auto.ACCEPT && !withContext(Dispatchers.IO) { runCatchingCoop { AnilistReviewRepository.canAutoApply(series) }.getOrDefault(true) }) return@LaunchedEffect
         if (!claim()) return@LaunchedEffect
         // Antes de escribir: si el diálogo se cierra a medias, el catálogo se reagrupa igualmente.
         if (verdict == AnilistCompare.Auto.ACCEPT) onAutoStarted()
@@ -282,7 +284,7 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
     val loading = asked == null
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("¿Es el mismo anime?  ·  ${index + 1} de $total", color = Color.White, fontSize = Text20, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("¿Es el mismo anime?  ·  quedan ${total - index}", color = Color.White, fontSize = Text20, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Legend(MatchLegend)
         }
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(COMPARE_GAP)) {
