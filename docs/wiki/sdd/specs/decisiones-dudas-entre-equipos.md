@@ -6,12 +6,12 @@ tags: [sdd, spec, anilist, dudas, sincronizacion]
 timestamp: 2026-12-15T10:45:00Z
 topic: sdd
 slug: decisiones-dudas-entre-equipos
-status: draft
+status: approved
 ---
 
 # Spec — Las decisiones sobre las dudas de AniList viajan entre equipos
 
-> Slug: `decisiones-dudas-entre-equipos` · Status: **borrador, sin aprobar** · Creada: 2026-12-15 · El usuario preguntó si las dudas de AniList no deberían ser iguales en la Shield, la tele y la tableta, y pidió sincronizarlas. Tras la investigación (solo lectura) respondió «si» a empezar la especificación con tres recomendaciones como punto de partida (ver *Points to clarify*: aún no son decisiones confirmadas una a una).
+> Slug: `decisiones-dudas-entre-equipos` · Status: **aprobada por el usuario el 15-dic-2026** · Creada: 2026-12-15 · El usuario preguntó si las dudas de AniList no deberían ser iguales en la Shield, la tele y la tableta, y pidió sincronizarlas. Tras la investigación (solo lectura) respondió «si» a empezar la especificación con tres recomendaciones como punto de partida (ver *Points to clarify*: aún no son decisiones confirmadas una a una).
 
 ## Problem & why
 
@@ -170,6 +170,7 @@ Antes de redactar busqué el argumento más fuerte contra construirlo: que el co
 - 2026-12-15 — auditoría independiente (NO APROBADO, 3 bloqueantes): corregidos B1 (criterio 12 con sus excepciones), B2 (criterio 20 observable) y la nota sobre lápidas. **B3 resuelto:** el origen sí viaja, pero `linksToTake` no toma el «sí» si ya hay un enlace automático aplicado; es la causa de los 88 (criterio 22 nuevo). También pendientes: «fecha fiable» (16), reenvío de fechas (14), versión del fichero compartido y varios «no» por ficha (esquema nuevo).
 - 2026-12-15 — `clarify` cierra los huecos de la auditoría sin preguntar (sin decisión nueva del usuario): fecha fiable definida, fechas no re-estampadas, decisiones nuevas sin romper versiones anteriores, migración, escrituras simultáneas, ficha ausente sin caducidad, criterio 18 dividido y criterios 23 a 26. Todo queda como suposición vetable.
 - 2026-12-15 — segunda revisión independiente (APROBABLE CON RESERVAS): corregidas la contradicción del criterio 20 (ahora por equipo y por puntos), el área no formulable (pasa a fuera de alcance), la granularidad por anime del 16, el empate deshacer/decisión y los 90 días (criterios 27 y 28), la fecha de recepción fijada una vez y los criterios 2 y 13.
+- 2026-12-15 — **aprobada** por el usuario («si») sobre el texto de 28 criterios, tras dos revisiones independientes. La eliminación real de datos en cada equipo sigue necesitando su validación expresa en ese momento.
 - 2026-12-15 — revisión propia antes de aprobar: añadidos los efectos sobre favoritos y vistos al cambiar la agrupación, los relojes desfasados, las versiones anteriores que reescriben lo compartido, la primera sincronización masiva y el recuento previo sin aplicar (criterios 13 a 17). La aprobación condicional del usuario («si no hay nada que pueda producir un error») queda pendiente de que confirme el documento revisado.
 - 2026-12-15 — medida también con la tableta; confirmados por el usuario deshacer viaja, decisión por ficha y la decisión recibida conserva su origen. Falta su aprobación expresa de la especificación.
 - 2026-12-15 — medida con la tele (copias del mismo día); confirmados por el usuario el empate (gana «no») y las dos suposiciones de base; añadidas dos preguntas (origen de la decisión recibida; tableta sin medir) y el hallazgo de la fecha de recepción.
