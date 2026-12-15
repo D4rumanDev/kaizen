@@ -5188,6 +5188,11 @@ class FichaStoreTest {
             rows[fuente to slug]?.takeIf { it.origen == AnimeFuente.AUTO }?.let { rows[fuente to slug] = it.copy(anilistId = null, estado = null, origen = null, nivel = null, puntuacion = null, fecha = null) }
         }
 
+        override fun clearOldRejection(fuente: String, slug: String) {
+            rows[fuente to slug]?.takeIf { it.origen == AnimeFuente.USUARIO && it.estado == AnimeFuente.SIN_RESULTADO && it.anilistId == null }
+                ?.let { rows[fuente to slug] = it.copy(anilistId = null, estado = null, origen = null, nivel = null, puntuacion = null, fecha = null) }
+        }
+
         override fun setLink(fuente: String, slug: String, anilistId: Long?, estado: String, origen: String, nivel: String, puntuacion: Double, fecha: Long) {
             rows[fuente to slug]?.let { rows[fuente to slug] = it.copy(anilistId = anilistId, estado = estado, origen = origen, nivel = nivel, puntuacion = puntuacion, fecha = fecha) }
         }

@@ -27,6 +27,8 @@ import app.kaizen.database.UserDB
 import app.kaizen.source.AnilistAutoRunner
 import app.kaizen.source.AnimeSources
 import app.kaizen.source.CatalogBuilder
+import app.kaizen.source.DecisionApply
+import app.kaizen.source.OldRejections
 import app.kaizen.source.FichaExport
 import app.kaizen.source.FichaFill
 import app.kaizen.source.FichaResuelta
@@ -98,6 +100,7 @@ class AdbControlReceiver : BroadcastReceiver() {
         ACTION_SPLIT -> split(intent)
         ACTION_IMPORT -> import(intent)
         ACTION_REMOVE -> remove(intent)
+        ACTION_DECISIONS -> decisions(intent)
         else -> status()
     }
 
@@ -324,6 +327,29 @@ class AdbControlReceiver : BroadcastReceiver() {
         return ok(if (apply) "Quitado: $found de ${keys.size} claves" else "Sin quitar (falta --ez confirm true): existen $found de ${keys.size} claves")
     }
 
+    /**
+     * Las decisiones sobre las dudas de AniList (`--es op status|enable|disable|clean`; sin `op`, `status`). `status` solo cuenta. `enable` (aplicar a los enlaces lo que
+     * dicen las decisiones de otros equipos) y `clean` (eliminar los «no» antiguos y dejar esas fichas «por decidir») exigen `--ez confirm true`, que declara que ya hay una
+     * copia verificada; sin él no hacen nada. `disable` apaga la aplicación.
+     */
+    private suspend fun decisions(intent: Intent): Reply {
+        val db = UserDB.INSTANCE
+        val links = db.animeFuenteDao()
+        fun status() = "aplicar=${KaizenSettings.decisionsApply} decisiones=${db.decisionStore().all().size} noAntiguos=${OldRejections.preview(links)}"
+        return when (val op = intent.getStringExtra("op") ?: "status") {
+            "status" -> ok(status())
+            "disable" -> { KaizenSettings.decisionsApply = false; ok("Aplicación de decisiones apagada: ${status()}") }
+            "enable" -> if (!intent.confirmed()) fail("Sin encender (falta --ez confirm true, con la copia verificada hecha): ${status()}")
+                else { DecisionApply.enable(true) { KaizenSettings.decisionsApply = it }; ok("Aplicación de decisiones encendida: ${status()}") }
+            "clean" -> if (!intent.confirmed()) fail("Sin limpiar (falta --ez confirm true, con la copia verificada hecha): ${status()}")
+                else {
+                    val removed = OldRejections.clean(links, db.decisionStore(), db.fichaDao()::clearOldRejection, { body -> db.runInTransaction(Runnable { body() }) }, backupConfirmed = true)
+                    ok("«No» antiguos eliminados: $removed (esas fichas quedan por decidir): ${status()}")
+                }
+            else -> fail("Operación no válida: $op (status, enable, disable, clean)")
+        }
+    }
+
     /** Solo un fichero .json de la carpeta de copias, por su nombre: ninguna ruta. */
     private suspend fun import(intent: Intent): Reply {
         val name = intent.getStringExtra("file").orEmpty()
@@ -377,6 +403,7 @@ class AdbControlReceiver : BroadcastReceiver() {
         const val ACTION_IMPORT = "app.kaizen.action.IMPORT"
         const val ACTION_SPLIT = "app.kaizen.action.SPLIT"
         const val ACTION_REMOVE = "app.kaizen.action.REMOVE"
+        const val ACTION_DECISIONS = "app.kaizen.action.DECISIONS"
         const val ACTION_EXPORT_FICHAS = "app.kaizen.action.EXPORT_FICHAS"
         const val ACTION_FICHA_GET = "app.kaizen.action.FICHA_GET"
         const val ACTION_FILL_FICHAS = "app.kaizen.action.FILL_FICHAS"
@@ -397,7 +424,7 @@ class AdbControlReceiver : BroadcastReceiver() {
         const val ACTION_SETTINGS_RESET = "app.kaizen.action.SETTINGS_RESET"
         const val ACTION_IMAGE_MISSES = "app.kaizen.action.IMAGE_MISSES"
         private val ACTIONS = setOf(
-            ACTION_BACKUP, ACTION_STATUS, ACTION_WALK, ACTION_IMPORT, ACTION_SPLIT, ACTION_REMOVE, ACTION_EXPORT_FICHAS, ACTION_FICHA_GET, ACTION_FILL_FICHAS,
+            ACTION_BACKUP, ACTION_STATUS, ACTION_WALK, ACTION_IMPORT, ACTION_SPLIT, ACTION_REMOVE, ACTION_DECISIONS, ACTION_EXPORT_FICHAS, ACTION_FICHA_GET, ACTION_FILL_FICHAS,
             ACTION_SETTINGS, ACTION_SETTING_GET, ACTION_SETTING_SET, ACTION_LALIGA, ACTION_IMAGE_MISSES,
             ACTION_CALLS, ACTION_STORE, ACTION_ANILIST_AUTO, ACTION_WARP, ACTION_SOURCES, ACTION_SOURCES_CHECK, ACTION_ERRORS, ACTION_BYPASS, ACTION_CACHE_CLEAR, ACTION_LOG_CLEAR, ACTION_SETTINGS_RESET
         )

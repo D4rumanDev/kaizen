@@ -88,3 +88,12 @@ Plan y tareas: [plan](../plans/decisiones-dudas-entre-equipos.md). Registro de s
 - corregido: la guardia también bloquea `aplicado` automático sobre un par sin decidir (si no, el emparejado lo reaplicaba y `DecisionApply` lo degradaba en cada sincronización); pruebas de repetición tras «contrario» y «deshecho» y de «sí» ganador sobre par sin decidir; comentario de `decisionsApply` corregido (la orden por ADB es T014).
 - anotado, sin cambio: oscilación posible con `AnilistShare` cuando otro equipo conserva un APLICADO de usuario sobre un «deshecho» (converge con todos los interruptores encendidos; solo reagrupa si el interruptor está encendido); si `regroup()` falla la siguiente pasada no lo reintenta; falta prueba Share→Apply→Share y de pasar por la guardia real en `DecisionApplyTest`; AC13 sin prueba propia de favoritos y vistos; el rollback de Room no se prueba.
 - controls: tests ✅ build ✅
+
+## T013/T014 — 2026-12-15
+- status: complete (pendiente de revisión independiente, nivel 2)
+- red: 6 de 6 pruebas de `OldRejectionsTest` fallaron por aserción con el esqueleto vacío; green con la implementación
+- canal ADB: leído `AdbControlReceiver` (acción, permiso DUMP, «Control por ADB» activado, `--ez confirm true`): es el canal reutilizable; no hay pantalla ni ajuste visible nuevo
+- cambio: `OldRejections.preview/clean` (`clean` exige `backupConfirmed`, una transacción, elimina solo filas de usuario «sin resultado» sin anime, marca la ficha «por decidir»); consulta nueva `FichaDao.clearOldRejection`; acción `DECISIONS` (`op=status|enable|disable|clean`; `enable` y `clean` exigen `--ez confirm true`); documentada en `docs/wiki/control-por-adb.md` (26 acciones)
+- controls: tests ✅ build ✅
+- nada se ha ejecutado en ningún equipo: ni `enable` ni `clean`
+- risk: tier 2 (borrado de datos del usuario) — revisión de `auditor-bee` en curso

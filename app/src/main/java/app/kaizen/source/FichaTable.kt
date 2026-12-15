@@ -69,6 +69,10 @@ abstract class FichaDao {
     @Query("UPDATE Ficha SET anilistId = NULL, estado = NULL, origen = NULL, nivel = NULL, puntuacion = NULL, fecha = NULL WHERE fuente = :fuente AND slug = :slug AND origen = 'auto'")
     abstract fun clearAutoLink(fuente: String, slug: String)
 
+    /** Quita el «no» antiguo de la ficha: la fila de usuario «sin resultado» sin anime (la forma que ya no escribe ningún «no» nuevo). No toca nada más. */
+    @Query("UPDATE Ficha SET anilistId = NULL, estado = NULL, origen = NULL, nivel = NULL, puntuacion = NULL, fecha = NULL WHERE fuente = :fuente AND slug = :slug AND origen = 'usuario' AND estado = 'sin_resultado' AND anilistId IS NULL")
+    abstract fun clearOldRejection(fuente: String, slug: String)
+
     @Query("UPDATE Ficha SET anilistId = :anilistId, estado = :estado, origen = :origen, nivel = :nivel, puntuacion = :puntuacion, fecha = :fecha WHERE fuente = :fuente AND slug = :slug")
     abstract fun setLink(fuente: String, slug: String, anilistId: Long?, estado: String, origen: String, nivel: String, puntuacion: Double, fecha: Long)
 
