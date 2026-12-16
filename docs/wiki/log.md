@@ -14,6 +14,14 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 
 ---
 
+## 2026-12-16: factorización de la revisión de dudas (sin cambio de comportamiento)
+
+- `AnilistCompare.compare`: el parecido se calcula con una sola función local (`overall`) para lo que se enseña, lo que acepta y lo que descarta, y la cadena de decisión pasó a `AnilistCompare.verdict` (una función con nombre: `idMal` distinto o episodios lejanos → descarta; después `auto`; parecido bajo con un dato duro distinto → descarta; carátula igual → pregunta).
+- `AnilistReview.kt` (659 líneas) separado por responsabilidad: `AnilistCompare.kt` (comparar datos), `AnilistReview.kt` (operar sobre filas y decisiones), `AnilistLinkCheck.kt` (revisar enlaces guardados) y `JoinedCheck.kt` (cohesión de series unidas).
+- **Medido y descartado:** recordar `judge` con `remember` en la pantalla. Cuesta ≈135 µs en el PC (≈1 ms estimado en la Shield) por recomposición: despreciable frente a un fotograma de 16 ms.
+- Probado: suite completa y compilación; en la TV, sin crash ni ANR. Los totales del barrido ya no son comparables con los de antes (el usuario resolvía dudas a la vez y el emparejado volvió a correr: 708 decisiones frente a 595).
+
+
 ## 2026-12-16: emparejado y dudas comparten criterio, cada cosa en un solo sitio
 
 - **Revisado:** el parecido de nombres (`AnilistMatcher.wordSimilarity`/`similarity`) y la comparación de datos (`AnilistCompare.year/mal/episodes/format`) ya eran únicos; la pantalla de dudas y el barrido por ADB ya juzgaban con el mismo `AnilistAutoReview.judge`.
