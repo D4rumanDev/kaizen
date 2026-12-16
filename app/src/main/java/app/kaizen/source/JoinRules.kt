@@ -9,8 +9,8 @@ package app.kaizen.source
  */
 internal object JoinRules {
     /** Desde este parecido, un candidato que ya está enlazado en otra ficha de la serie, o que el usuario ya confirmó, se da por bueno sin volver a preguntar. */
-    // Como «probable» del matcher: con otra temporada el parecido no pasa de 0,75, así que esas siguen preguntándose.
-    const val CONFIRMED_FROM = 0.85
+    // Es el «probable» del matcher (una sola cifra): con otra temporada el parecido no pasa de 0,75, así que esas siguen preguntándose.
+    const val CONFIRMED_FROM = AnilistMatcher.PROBABLE_FROM
 
     /** Parecido mínimo para enlazar la versión latina de una serie ya enlazada ([isDubOf]): su título lleva «Latino» y suele no dar año, así que no llega a [CONFIRMED_FROM]. */
     const val DUB_FROM = 0.6

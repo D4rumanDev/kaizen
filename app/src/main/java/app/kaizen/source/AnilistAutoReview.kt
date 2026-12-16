@@ -72,6 +72,24 @@ internal enum class AutoOutcome {
 }
 
 internal object AnilistAutoReview {
+    /** Cuántas fichas de una serie se consultan como mucho para juntar sus datos. */
+    private const val MAX_FACTS = 4
+
+    /**
+     * Lo que dicen las fichas de las webs de [series]: solo las webs activas (una desactivada no se consulta) y a lo sumo [MAX_FACTS], las que no responden se omiten. Único
+     * sitio donde se juntan: la pantalla de dudas y el barrido por ADB comparan con los mismos datos.
+     */
+    suspend fun collectFacts(series: PendingSeries): List<Catalog.SourceFacts> {
+        val active = AnimeSources.selected.map { it.id }.toSet()
+        return coroutineScope {
+            series.fichas.filter { (source, _) -> source in active }.take(MAX_FACTS).map { (source, slug) -> async { runCatchingCoop { Catalog.facts(source, slug) }.getOrNull() } }.awaitAll()
+        }.filterNotNull()
+    }
+
+    /** La carátula de la web (la del catálogo o, sin ella, la de las propias fichas) frente a la del candidato: el mismo cálculo en la pantalla y en el barrido. */
+    suspend fun measureCover(local: Catalog.Pick?, fichas: List<Pair<String, String>>, candidate: FichaData?): CoverMatch.Result =
+        CoverMatch.measure(app.kaizen.App.context, local?.covers ?: Catalog.coversOfFichas(fichas), candidate?.portada)
+
     /**
      * El veredicto de [compared]. Con la serie en el catálogo, el que dice la comparación. Sin ella (su nombre sale del slug y no hay carátula guardada) solo se acepta lo perfecto:
      * parecido 100 % con año y episodios iguales (lo exige [AnilistCompare.auto]); se descarta solo con el rechazo de la comparación y al menos dos datos duros distintos
@@ -185,12 +203,12 @@ internal object AnilistAutoRunner {
     private suspend fun evaluate(series: PendingSeries, apply: Boolean): AutoOutcome {
         val first = series.fichas.first()
         val local = Catalog.pickOfFicha(first.first, first.second)
-        val facts = coroutineScope { series.fichas.take(4).map { (source, slug) -> async { runCatchingCoop { Catalog.facts(source, slug) }.getOrNull() } }.awaitAll() }.filterNotNull()
+        val facts = AnilistAutoReview.collectFacts(series)
         // Sin ninguna ficha de las webs no hay con qué comparar (la red cayó o las webs no respondieron): en la pantalla decide una persona, aquí no se decide solo.
         if (facts.isEmpty()) return AutoOutcome.NO_DATA
         val raw = AnilistReview.candidate(series.anilistId) ?: return AutoOutcome.NO_DATA
         val candidate = FichaData.ofAnilistJson(raw.json)
-        val cover = CoverMatch.measure(app.kaizen.App.context, local?.covers ?: Catalog.coversOfFichas(series.fichas), candidate?.portada)
+        val cover = AnilistAutoReview.measureCover(local, series.fichas, candidate)
         val judgement = AnilistAutoReview.judge(first, local, LocalFacts.of(local, true, facts), candidate, cover.match, cover.penalty)
         val at = System.currentTimeMillis()
         // El detalle de cada decisión, para medir reglas nuevas con las series reales (el registro es de la TV y no sale de ella).

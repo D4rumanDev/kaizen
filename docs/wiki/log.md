@@ -14,6 +14,15 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 
 ---
 
+## 2026-12-16: emparejado y dudas comparten criterio, cada cosa en un solo sitio
+
+- **Revisado:** el parecido de nombres (`AnilistMatcher.wordSimilarity`/`similarity`) y la comparación de datos (`AnilistCompare.year/mal/episodes/format`) ya eran únicos; la pantalla de dudas y el barrido por ADB ya juzgaban con el mismo `AnilistAutoReview.judge`.
+- **Divergencias encontradas y quitadas:** (1) la pantalla consultaba solo las webs activas y el barrido, todas (también las desactivadas): ahora ambos usan `AnilistAutoReview.collectFacts`; (2) la medición de la carátula estaba copiada en los dos: ahora `AnilistAutoReview.measureCover`; (3) `JoinRules.CONFIRMED_FROM` y `AnilistMatcher.PROBABLE_FROM` eran dos 0,85 sueltos: el primero ahora es el segundo; (4) `evidenceOf` (emparejado) contaba los datos duros distintos con su propia lista: ahora usa `AnilistCompare.hardDifferences`, la misma que la revisión.
+- **Diferencias que se quedan, a propósito:** el emparejado solo mira los episodios en series terminadas; las dudas descartan además por `idMal` distinto o episodios muy lejanos y miran la carátula. El emparejado decide el nivel por el nombre y las pruebas; las dudas parten de un parecido de 100 % que solo resta.
+- Sin cambio de comportamiento salvo el punto (1) en el barrido. Probado: tests y compilación OK; en la TV, el barrido da lo mismo que antes (descarta 2, pregunta 85, sin datos 2).
+- Pendiente fuera de la app: `tools/audit/match.py` es una copia en Python del criterio del matcher (se mantiene a mano).
+
+
 ## 2026-12-15: catálogo incompleto de AnimeGratis (medido con `tv.js catalog`)
 
 - Nueva operación ADB `catalog` (solo lectura): fichas del catálogo por fuente y fichas del libro que no están en él. animeav1, animeflv, animeflvar y jkanime: 0 fuera. **animegratis: 2 395 de 5 943 fuera** (catálogo 3 548). monoschinos y verani están desactivadas.

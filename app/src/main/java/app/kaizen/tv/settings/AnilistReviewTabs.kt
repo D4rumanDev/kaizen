@@ -40,7 +40,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -81,9 +80,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -220,12 +216,9 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
     val local = localLooked?.getOrNull()
     // La carátula de la propia ficha, para una serie que no está en el catálogo (se pide en segundo plano: toca la base de ids).
     val fallbackCovers by produceState<List<String>>(emptyList(), series.fichas) { value = runCatchingCoop { Catalog.coversOfFichas(series.fichas) }.getOrDefault(emptyList()) }
-    // Lo que dice la ficha de cada fuente (una puede ir con retraso o no responder): se juntan los datos de las que respondan.
-    // Solo las webs activas: una desactivada no se consulta para esta comparación.
-    val activeIds = AnimeSources.selected.map { it.id }.toSet()
+    // Lo que dice la ficha de cada fuente (una puede ir con retraso o no responder): se juntan los datos de las que respondan, con el mismo código que el barrido por ADB.
     val facts by produceState<Pair<Boolean, List<Catalog.SourceFacts>>>(false to emptyList(), series.fichas) {
-        val found = coroutineScope { series.fichas.filter { (source, _) -> source in activeIds }.take(4).map { (source, slug) -> async { runCatchingCoop { Catalog.facts(source, slug) }.getOrNull() } }.awaitAll() }
-        value = true to found.filterNotNull()
+        value = true to AnilistAutoReview.collectFacts(series)
     }
     // Lo que dicen las webs, juntado en un solo sitio (LocalFacts) que comparten esta pantalla y la revisión por ADB.
     val lf = LocalFacts.of(local, facts.first && localLooked != null, facts.second)
@@ -244,10 +237,9 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
     }
 
     // La carátula se compara aparte (hay que bajar las imágenes); se guarda con su candidato para no usar la de la serie anterior.
-    val context = LocalContext.current
     val coverFound by produceState<Pair<FichaData, CoverMatch.Result>?>(null, local, candidate) {
         val anime = candidate ?: return@produceState
-        value = anime to CoverMatch.measure(context, local?.covers ?: Catalog.coversOfFichas(series.fichas), anime.portada)
+        value = anime to AnilistAutoReview.measureCover(local, series.fichas, anime)
     }
     val coverResult = coverFound?.takeIf { it.first === candidate }?.second
     val cover = coverResult?.match

@@ -44,16 +44,14 @@ internal object AnilistMatcher {
      * [web] son los datos de la ficha guardada de la web; sin ellos, solo cuenta el año.
      */
     fun evidenceOf(localYear: Int?, web: FichaData?, candidate: Candidate): Evidence {
-        val strong = listOf(
-            AnilistCompare.year(localYear ?: web?.anio, candidate.year),
-            AnilistCompare.mal(web?.idMal, candidate.idMal),
-            if (web?.estado == "FINISHED") AnilistCompare.episodes(web.episodios, candidate.episodes) else app.kaizen.source.Match.UNKNOWN
-        )
+        val year = AnilistCompare.year(localYear ?: web?.anio, candidate.year)
+        val mal = AnilistCompare.mal(web?.idMal, candidate.idMal)
+        val episodes = if (web?.estado == "FINISHED") AnilistCompare.episodes(web.episodios, candidate.episodes) else app.kaizen.source.Match.UNKNOWN
         val format = AnilistCompare.format(web?.formato, candidate.format)
-        val all = strong + format
         return Evidence(
-            supports = strong.count { it == app.kaizen.source.Match.SAME || it == app.kaizen.source.Match.CLOSE },
-            contradicts = all.count { it == app.kaizen.source.Match.DIFFERENT }
+            supports = listOf(year, mal, episodes).count { it == app.kaizen.source.Match.SAME || it == app.kaizen.source.Match.CLOSE },
+            // Los mismos datos duros que cuenta la revisión de dudas para descartar ([AnilistCompare.hardDifferences]): una sola lista.
+            contradicts = AnilistCompare.hardDifferences(year, episodes, format, mal)
         )
     }
 
