@@ -186,3 +186,6 @@ __pycache__/
 /01-TOOLS/
 /02-DOCS/
 .superpowers
+
+# rsc local state (hooks, seals, logs) and managed skill links — machine-local
+.claude/commands/rsc-ship.md
