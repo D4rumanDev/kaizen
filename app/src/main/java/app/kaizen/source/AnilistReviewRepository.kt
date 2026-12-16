@@ -36,6 +36,16 @@ internal object AnilistReviewRepository {
         }
     }
 
+    /**
+     * Las fichas, de fuentes activas, que ya están enlazadas al anime que propone [series] y no son de ella: lo que ya se sabe de ese anime. Ordenadas por fuente y slug.
+     * Una desactivada no se enseña (como en [onlyActive]).
+     */
+    fun linkedTo(series: PendingSeries): List<Pair<String, String>> {
+        val own = series.fichas.toSet()
+        val active = activeSourceIds()
+        return links.appliedTo(series.anilistId).map { it.fuente to it.slug }.filter { it !in own && it.first in active }.distinct().sortedWith(compareBy({ it.first }, { it.second }))
+    }
+
     /** Los ids de las fuentes activas (marcadas en Configuración). */
     private fun activeSourceIds(): Set<String> = AnimeSources.selected.map { it.id }.toSet()
 

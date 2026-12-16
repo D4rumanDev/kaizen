@@ -19,6 +19,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -53,6 +54,7 @@ import app.kaizen.source.AnilistAutoReview
 import app.kaizen.source.AnilistSyncRunner
 import app.kaizen.commons.KaizenSettings
 import app.kaizen.source.AnilistCompare
+import app.kaizen.source.LinkedFicha
 import app.kaizen.source.LocalFacts
 import app.kaizen.source.FichaData
 import app.kaizen.source.AnilistFichaRaw
@@ -244,13 +246,16 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
     val coverResult = coverFound?.takeIf { it.first === candidate }?.second
     val cover = coverResult?.match
     // Todas las comparaciones y la decisión se calculan en un solo sitio (AnilistAutoReview.judge); aquí solo se pintan.
-    val judgement = AnilistAutoReview.judge(first, local, lf, candidate, cover ?: Match.UNKNOWN, coverResult?.penalty ?: 0.0)
+    // Las fichas que ya son ese anime en otras series: se enseñan y sus nombres cuentan como nombres del anime. Hasta que cargan no se resuelve nada solo (cambian el parecido).
+    val linkedLoaded by produceState<List<LinkedFicha>?>(null, series) { value = runCatchingCoop { AnilistAutoReview.collectLinked(series) }.onFailure(::logError).getOrDefault(emptyList()) }
+    val linked = linkedLoaded.orEmpty()
+    val judgement = AnilistAutoReview.judge(first, local, lf, candidate, cover ?: Match.UNKNOWN, coverResult?.penalty ?: 0.0, linked)
     val localName = judgement.localName
     val titleScore = judgement.titleScore
     // Un candidato que con el matcher de ahora ya no se parece al título (se guardó con uno anterior) no se pregunta: se descarta y se sigue.
-    LaunchedEffect(candidate, local) {
+    LaunchedEffect(candidate, local, linkedLoaded) {
         // Con el nombre de la serie ya cargado: antes se compararía con el del slug.
-        if (judgement.discard && claim()) {
+        if (judgement.discard && linkedLoaded != null && claim()) {
             withContext(Dispatchers.IO) { runCatchingCoop { AnilistReviewRepository.discard(series) }.onFailure(::logError) }
             onDiscard()
         }
@@ -258,7 +263,7 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
     val compared = judgement.compared
     // Con todos los datos delante: si es clarísimo que es el mismo anime (o que no) se resuelve sin preguntar y se sigue.
     // Sin la carátula comparada todavía no se resuelve: podría evitar un descarte o frenar una aceptación.
-    val verdict = judgement.verdict.takeIf { cover != null }
+    val verdict = judgement.verdict.takeIf { cover != null && linkedLoaded != null }
     // Un parecido que se aceptaría solo pero la guardia no deja aplicar (un «No» o un «por decidir» guardado): se dice por qué se pregunta.
     val heldBack by produceState(false, series, verdict) {
         value = verdict == AnilistCompare.Auto.ACCEPT && withContext(Dispatchers.IO) { runCatchingCoop { !AnilistReviewRepository.canAutoApply(series) }.getOrDefault(false) }
@@ -292,7 +297,7 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
             // Filas apretadas: con el título en dos líneas, diez filas a 8 dp de separación no caben en el alto de la TV y los botones tapaban las últimas (Estado, Estudio, Géneros).
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 // La cabecera dice de qué web (o webs) es lo que se compara y con qué anime de AniList; el slug no se enseña (sale del título) ni hace falta una fila de «Fuente».
-                ComparisonTable(series, localName, lf, candidate, compared, loading, noAnswer = asked != null && raw == null)
+                ComparisonTable(series, localName, lf, candidate, compared, loading, noAnswer = asked != null && raw == null, linked = linked, linkedMatch = judgement.linked)
             }
             Cover(listOfNotNull(candidate?.portada), Modifier.size(PreviewPosterWidth, PreviewPosterHeight).clip(PreviewPosterShape))
         }
@@ -310,12 +315,16 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
     }
 }
 
+/** Los nombres de las fichas ya enlazadas, cada uno con las webs que lo usan: «Nombre (AnimeAV1, AnimeFLV) · Otro nombre (JKAnime)»; «—» sin ninguna. */
+private fun linkedText(linked: List<LinkedFicha>): String =
+    linked.groupBy { it.name }.entries.joinToString(" · ") { (name, fichas) -> "$name (${fichas.map { AnimeSources.of(it.source).name }.distinct().joinToString(", ")})" }.ifEmpty { "—" }
+
 /**
  * Las filas que comparan lo que dice la web con lo que dice AniList (título, año, episodios, formato…). Solo pinta: lo que se compara ([compared]) y los datos de la web
  * ([facts]) llegan hechos. [noAnswer]: AniList no respondió para esta serie.
  */
 @Composable
-private fun ComparisonTable(series: PendingSeries, localName: String, facts: LocalFacts, candidate: FichaData?, compared: AnilistCompare.Compared, loading: Boolean, noAnswer: Boolean) {
+private fun ComparisonTable(series: PendingSeries, localName: String, facts: LocalFacts, candidate: FichaData?, compared: AnilistCompare.Compared, loading: Boolean, noAnswer: Boolean, linked: List<LinkedFicha>, linkedMatch: Match) {
     val lf = facts
     val episodes = lf.done to lf.episodes
     val aired = compared.aired
@@ -350,6 +359,8 @@ private fun ComparisonTable(series: PendingSeries, localName: String, facts: Loc
     if (localNames.isNotEmpty()) CompareRow("Otros nombres", localNames.take(2).joinToString(" · "), compared.sharedName ?: candidate?.nombres?.filter { it != candidate.romaji }?.take(2)?.joinToString(" · ")?.ifEmpty { null } ?: if (loading) "…" else "—",
         if (compared.sharedName != null) Match.SAME else Match.UNKNOWN, lines = 2)
     CompareRow("Géneros", localGenres.joinToString(", ").ifEmpty { "—" }, candidate?.generos?.take(5)?.joinToString(", ")?.ifEmpty { null } ?: "—", compared.genres, lines = 2)
+    // Las fichas que ya son ese anime en otras series (nombre y fuentes): sirve para ver de un vistazo si esta sería un duplicado.
+    CompareRow("Enlazadas", if (linked.isEmpty()) "—" else "Sin enlazar", linkedText(linked), linkedMatch, lines = 3)
     if (noAnswer) Text(appString(R.string.ui_anilist_sin_respuesta_saltar), color = StatusWarn, fontSize = Text14)
 }
 
@@ -372,6 +383,38 @@ private fun ResemblanceBlock(summary: AnilistCompare.Summary, sameCover: Boolean
     val colors = percent?.let { scoreColors(if (summary.partial) minOf(it, good - 1) else it, good, (AnilistCompare.REJECT_BELOW * 100).roundToInt()) }
     val (background, text) = colors ?: (White20 to Color.White)
     val shown = summary.percent?.takeIf { !noAnswer }
+    FoldPanel(
+        expanded = {
+            Row(Modifier.fillMaxWidth().height(DEDUCTIONS_HEIGHT).padding(start = 12.dp, end = 12.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val chip = Modifier.weight(1f).fillMaxHeight()
+                // Sin restas queda una sola ficha que lo dice: el panel no se queda hueco.
+                if (summary.deductions.isEmpty()) DeductionChip(if (noAnswer) "Sin dato" else if (shown == null) "…" else "Sin restas", null, "", missing = true, chip)
+                for ((name, amount) in summary.deductions) {
+                    DeductionChip(name.substringBefore(" · "), amount, name.substringAfter(" · ", ""), missing = name in summary.noData, chip)
+                }
+            }
+        }
+    ) {
+        Text("Parecido", color = Color.White, fontSize = Text14, fontWeight = FontWeight.Bold)
+        Chip(if (noAnswer) "—" else summary.parecido, background, text, FontWeight.Bold, fontSize = Text20, lineHeight = Text24)
+        CardProgressBar((shown ?: 0) / 100f, Modifier.weight(1f).clip(ShapeSm), height = 6.dp, color = colors?.first ?: White20)
+        // Lo que no coincide sale como una resta (al desplegar); que sea la misma imagen se dice aquí.
+        val restas = summary.deductions.size
+        // Si se aceptaría solo pero hay un «No» o un «por decidir» guardado, se dice: decide una persona.
+        if (heldBack) Text("Tienes un «No» o «por decidir» guardado: decide tú", color = StatusWarn, fontSize = Text14, maxLines = 1)
+        Text(
+            if (sameCover) "Carátula igual" else if (restas == 0) "Sin restas" else if (restas == 1) "1 resta" else "$restas restas",
+            color = if (sameCover) StatusOk else White70, fontSize = Text14, maxLines = 1
+        )
+    }
+}
+
+/**
+ * Un panel de una línea que, al ponerte encima con el mando (foco), se despliega hacia arriba con [expanded] sobre lo de encima, sin mover los botones ni encoger la tabla; al salir vuelve
+ * a cerrarse. [summary] es la línea que siempre se ve.
+ */
+@Composable
+private fun FoldPanel(expanded: @Composable () -> Unit, summary: @Composable RowScope.() -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth().height(RESEMBLANCE_HEIGHT)) {
         // Crece hacia arriba (alto sin límite, anclado abajo) para no mover los botones ni encoger la tabla.
@@ -380,29 +423,8 @@ private fun ResemblanceBlock(summary: AnilistCompare.Summary, sameCover: Boolean
                 .onFocusChanged { open = it.hasFocus }.focusable()
                 .then(if (open) Modifier.border(2.dp, Highlight, ShapeMd) else Modifier).panelSurface()
         ) {
-            if (open) {
-                Row(Modifier.fillMaxWidth().height(DEDUCTIONS_HEIGHT).padding(start = 12.dp, end = 12.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val chip = Modifier.weight(1f).fillMaxHeight()
-                    // Sin restas queda una sola ficha que lo dice: el panel no se queda hueco.
-                    if (summary.deductions.isEmpty()) DeductionChip(if (noAnswer) "Sin dato" else if (shown == null) "…" else "Sin restas", null, "", missing = true, chip)
-                    for ((name, amount) in summary.deductions) {
-                        DeductionChip(name.substringBefore(" · "), amount, name.substringAfter(" · ", ""), missing = name in summary.noData, chip)
-                    }
-                }
-            }
-            Row(Modifier.fillMaxWidth().height(RESEMBLANCE_HEIGHT).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Parecido", color = Color.White, fontSize = Text14, fontWeight = FontWeight.Bold)
-                Chip(if (noAnswer) "—" else summary.parecido, background, text, FontWeight.Bold, fontSize = Text20, lineHeight = Text24)
-                CardProgressBar((shown ?: 0) / 100f, Modifier.weight(1f).clip(ShapeSm), height = 6.dp, color = colors?.first ?: White20)
-                // Lo que no coincide sale como una resta (al desplegar); que sea la misma imagen se dice aquí.
-                val restas = summary.deductions.size
-                // Si se aceptaría solo pero hay un «No» o un «por decidir» guardado, se dice: decide una persona.
-                if (heldBack) Text("Tienes un «No» o «por decidir» guardado: decide tú", color = StatusWarn, fontSize = Text14, maxLines = 1)
-                Text(
-                    if (sameCover) "Carátula igual" else if (restas == 0) "Sin restas" else if (restas == 1) "1 resta" else "$restas restas",
-                    color = if (sameCover) StatusOk else White70, fontSize = Text14, maxLines = 1
-                )
-            }
+            if (open) expanded()
+            Row(Modifier.fillMaxWidth().height(RESEMBLANCE_HEIGHT).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically, content = summary)
         }
     }
 }

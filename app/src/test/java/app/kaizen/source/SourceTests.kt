@@ -5222,6 +5222,7 @@ class FichaStoreTest {
         override fun links() = rows.values.filter { it.estado != null }.map { it.toLink() }
         override fun link(fuente: String, slug: String) = rows[fuente to slug]?.takeIf { it.estado != null }?.toLink()
         override fun appliedIds() = rows.values.filter { it.estado == AnimeFuente.APLICADO }.mapNotNull { it.anilistId }.distinct()
+        override fun appliedTo(anilistId: Long) = rows.values.filter { it.estado == AnimeFuente.APLICADO && it.anilistId == anilistId }.map { it.toLink() }
         override fun countByState() = rows.values.mapNotNull { it.estado }.groupingBy { it }.eachCount().map { AnimeFuenteDao.StateCount(it.key, it.value) }
         override fun expireAuto() { rows.replaceAll { _, r -> if (r.origen == AnimeFuente.AUTO) r.copy(fecha = 0) else r } }
         override fun clearAutoLink(fuente: String, slug: String) {

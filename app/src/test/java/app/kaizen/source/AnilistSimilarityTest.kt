@@ -97,6 +97,30 @@ class AnilistSimilarityTest {
     }
 
     @Test
+    fun `el nombre de una ficha ya enlazada a ese anime vale como nombre suyo, con la misma regla de temporada`() {
+        val anime = FichaData.ofAnilistJson("""{"id":9,"title":{"romaji":"Alpha Bravo Charlie Delta Echo Foxtrot Golf"},"seasonYear":2020,"episodes":12,"status":"FINISHED"}""")!!
+        val facts = LocalFacts(true, episodes = 12, airing = false, genres = emptyList(), studio = null, format = null, mal = null, duration = null, names = emptyList(), year = 2020)
+        val web = "alpha-bravo"
+        val without = AnilistAutoReview.judge("web" to web, null, facts, anime).compared.similarity!!
+        // Una ficha ya enlazada a ese anime que se llama como la de la web: el nombre coincide del todo.
+        val withLinked = AnilistAutoReview.judge("web" to web, null, facts, anime, linked = listOf(LinkedFicha("otra", "alpha-bravo", "Alpha Bravo"))).compared.similarity!!
+        assertTrue("sin $without, con $withLinked", withLinked > without)
+        assertEquals(1.0, withLinked, 1e-9)
+        // Otra temporada no se cuela por el nombre de la primera: sigue restando.
+        val second = AnilistAutoReview.judge("web" to "alpha-bravo-2", null, facts, anime, linked = listOf(LinkedFicha("otra", "alpha-bravo", "Alpha Bravo"))).compared.similarity!!
+        assertTrue("segunda temporada $second", second < 1.0)
+    }
+
+    @Test
+    fun `el campo enlazadas confirma con un nombre igual o parecido y nunca es distinto`() {
+        assertEquals(Match.SAME, AnilistCompare.linked("Alpha Bravo", listOf("Alpha Bravo", "Otra cosa")))
+        assertEquals(Match.UNKNOWN, AnilistCompare.linked("Alpha Bravo", listOf("Zulu Yankee")))
+        assertEquals(Match.UNKNOWN, AnilistCompare.linked("Alpha Bravo", emptyList()))
+        // Otra temporada no confirma con el nombre de la primera.
+        assertTrue(AnilistCompare.linked("Alpha Bravo 2", listOf("Alpha Bravo")) != Match.SAME)
+    }
+
+    @Test
     fun `la version del emparejado no cambia`() {
         assertEquals(3, AnilistMatcher.VERSION)
     }

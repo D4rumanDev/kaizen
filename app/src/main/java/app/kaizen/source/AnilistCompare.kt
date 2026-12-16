@@ -5,19 +5,30 @@ internal enum class Match { SAME, CLOSE, DIFFERENT, UNKNOWN }
 
 /** Comparaciones de la revisión: cada una dice si el dato de las fuentes y el de AniList coinciden. */
 internal object AnilistCompare {
-    private fun matcherCandidate(candidate: FichaData): AnilistMatcher.Candidate? =
-        AnilistMatcher.Candidate(candidate.anilistId ?: return null, candidate.formato, candidate.romaji, candidate.english, candidate.native, candidate.sinonimos, candidate.anio)
+    /** El candidato para el matcher: sus nombres de AniList y, como sinónimos, los [extraNames] (los de las fichas ya enlazadas a ese anime): pasan por el mismo cálculo, con la misma regla de temporada. */
+    private fun matcherCandidate(candidate: FichaData, extraNames: List<String> = emptyList()): AnilistMatcher.Candidate? =
+        AnilistMatcher.Candidate(candidate.anilistId ?: return null, candidate.formato, candidate.romaji, candidate.english, candidate.native, candidate.sinonimos + extraNames, candidate.anio)
 
     /** El parecido del título de las fuentes con los de AniList (el del emparejado, con el matcher de ahora y sus bonos: para el nivel y el descarte); null sin datos. */
-    fun titleScore(local: String?, candidate: FichaData?): Double? {
+    fun titleScore(local: String?, candidate: FichaData?, extraNames: List<String> = emptyList()): Double? {
         if (local.isNullOrBlank() || candidate == null) return null
-        return AnilistMatcher.score(AnilistMatcher.normalize(local), matcherCandidate(candidate) ?: return null)
+        return AnilistMatcher.score(AnilistMatcher.normalize(local), matcherCandidate(candidate, extraNames) ?: return null)
     }
 
     /** El mismo parecido sin bonos y entre 0 y 1 ([AnilistMatcher.similarity]): el que se enseña y el que entra en [parecido]; null sin datos. */
-    fun titleSimilarity(local: String?, candidate: FichaData?, capped: Boolean = true): Double? {
+    fun titleSimilarity(local: String?, candidate: FichaData?, capped: Boolean = true, extraNames: List<String> = emptyList()): Double? {
         if (local.isNullOrBlank() || candidate == null) return null
-        return AnilistMatcher.similarity(AnilistMatcher.normalize(local), matcherCandidate(candidate) ?: return null, capped)
+        return AnilistMatcher.similarity(AnilistMatcher.normalize(local), matcherCandidate(candidate, extraNames) ?: return null, capped)
+    }
+
+    /**
+     * El nombre de la serie frente a los de las fichas ya enlazadas a ese anime ([linkedNames]): igual, parecido o sin dato. Es un campo más de la revisión (como los géneros): que no se
+     * parezca no resta ni es «distinto» (cada web nombra como quiere), solo no confirma. Con la misma regla de temporada que el resto ([AnilistMatcher.similarity]).
+     */
+    fun linked(local: String?, linkedNames: List<String>): Match {
+        if (local.isNullOrBlank() || linkedNames.isEmpty()) return Match.UNKNOWN
+        val similarity = AnilistMatcher.similarity(AnilistMatcher.normalize(local), AnilistMatcher.Candidate(-1L, null, null, null, null, linkedNames, null))
+        return when { similarity >= 0.95 -> Match.SAME; similarity >= 0.7 -> Match.CLOSE; else -> Match.UNKNOWN }
     }
 
     fun title(local: String?, candidate: FichaData?): Match {

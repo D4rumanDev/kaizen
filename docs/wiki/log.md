@@ -14,6 +14,15 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 
 ---
 
+## 2026-12-16: las fichas ya enlazadas al anime entran en la revisión de dudas
+
+- **Campo «Enlazadas»** en la tabla de la pantalla (como «Géneros»): los nombres de las fichas, de otras series y fuentes activas, que ya están enlazadas al anime que se propone, cada uno con las webs que lo usan; color según el nombre de la serie frente a ellos (`AnilistCompare.linked`: igual verde, parecido ámbar, otro gris; nunca rojo ni resta, como «nombre compartido»).
+- **Sus nombres cuentan como nombres del anime** en el parecido del título (`titleScore` y `titleSimilarity` con `extraNames`), por el mismo matcher, así que otra temporada sigue restando (prueba: «alpha-bravo-2» frente a «Alpha Bravo»). Un solo sitio para juntarlas: `AnilistAutoReview.collectLinked` (pantalla y barrido por ADB) sobre `AnimeFuenteDao.appliedTo`.
+- La pantalla no resuelve nada solo hasta que han cargado las fichas enlazadas (cambian el parecido).
+- `FoldPanel`: el panel plegable del marcador de parecido, ahora reutilizable. Pruebas: 2 nuevas en `AnilistSimilarityTest`; suite y compilación OK; en la TV, sin crash y el barrido sigue pidiendo (70 series: 0 aceptan, 0 descartan, 68 preguntan, 2 sin datos).
+- Sin medir aún cuántas dudas cambian de veredicto por esto: la cola cambia mientras se decide.
+
+
 ## 2026-12-16: factorización de la revisión de dudas (sin cambio de comportamiento)
 
 - `AnilistCompare.compare`: el parecido se calcula con una sola función local (`overall`) para lo que se enseña, lo que acepta y lo que descarta, y la cadena de decisión pasó a `AnilistCompare.verdict` (una función con nombre: `idMal` distinto o episodios lejanos → descarta; después `auto`; parecido bajo con un dato duro distinto → descarta; carátula igual → pregunta).

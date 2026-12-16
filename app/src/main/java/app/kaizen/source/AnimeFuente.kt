@@ -44,6 +44,9 @@ interface AnimeFuenteDao {
     /** Los anime de AniList a los que hoy pertenece alguna ficha con enlace en uso. */
     fun appliedIds(): List<Long>
 
+    /** Las fichas con enlace en uso a ese anime de AniList (las que ya son «ese anime» en alguna fuente). */
+    fun appliedTo(anilistId: Long): List<AnimeFuente> = all().filter { it.estado == AnimeFuente.APLICADO && it.anilistId == anilistId }
+
     fun countByState(): List<StateCount>
 
     /** Deja todas las filas automáticas como «caducadas»: el emparejado las vuelve a mirar (las del usuario no se tocan). */

@@ -38,9 +38,14 @@ internal class LocalFacts(
     }
 }
 
+/** Una ficha que ya está enlazada al anime que se propone, con el nombre con que se la conoce (el del catálogo o, sin él, el de su slug). */
+internal class LinkedFicha(val source: String, val slug: String, val name: String)
+
 /** El juicio sobre una serie dudosa y su candidato de AniList. */
 internal class Judgement(
     val localName: String, val titleScore: Double?, val compared: AnilistCompare.Compared,
+    /** El nombre de la serie frente a los de las fichas ya enlazadas a ese anime ([AnilistCompare.linked]). */
+    val linked: Match,
     /** El candidato ya no se parece al título (se guardó con un matcher anterior): se descarta sin más. */
     val discard: Boolean,
     /** Qué hacer sin preguntar; null mientras falten datos (la serie del catálogo o las fichas de las webs). */
@@ -86,6 +91,11 @@ internal object AnilistAutoReview {
         }.filterNotNull()
     }
 
+    /** Las fichas ya enlazadas al anime que propone [series] (de otras series, de fuentes activas) con su nombre: se enseñan y sus nombres cuentan como nombres del anime. Único sitio donde se juntan. */
+    suspend fun collectLinked(series: PendingSeries): List<LinkedFicha> = withContext(Dispatchers.IO) {
+        AnilistReviewRepository.linkedTo(series).map { (source, slug) -> LinkedFicha(source, slug, Catalog.pickOfFicha(source, slug)?.name?.takeIf { it.isNotBlank() } ?: titleFromSlug(slug)) }
+    }
+
     /** La carátula de la web (la del catálogo o, sin ella, la de las propias fichas) frente a la del candidato: el mismo cálculo en la pantalla y en el barrido. */
     suspend fun measureCover(local: Catalog.Pick?, fichas: List<Pair<String, String>>, candidate: FichaData?): CoverMatch.Result =
         CoverMatch.measure(app.kaizen.App.context, local?.covers ?: Catalog.coversOfFichas(fichas), candidate?.portada)
@@ -106,12 +116,14 @@ internal object AnilistAutoReview {
     }
 
     /** Único sitio donde se compara una serie dudosa con su candidato; la pantalla pinta el resultado y ADB lo aplica. */
-    fun judge(first: Pair<String, String>, local: Catalog.Pick?, facts: LocalFacts, candidate: FichaData?, cover: Match = Match.UNKNOWN, coverPenalty: Double = 0.0): Judgement {
+    fun judge(first: Pair<String, String>, local: Catalog.Pick?, facts: LocalFacts, candidate: FichaData?, cover: Match = Match.UNKNOWN, coverPenalty: Double = 0.0, linked: List<LinkedFicha> = emptyList()): Judgement {
         val localName = local?.name ?: titleFromSlug(first.second)
-        val titleScore = AnilistCompare.titleScore(localName, candidate)
+        // Los nombres de las fichas ya enlazadas a ese anime valen como nombres suyos (con el mismo matcher: la temporada que no cuadra sigue restando).
+        val linkedNames = linked.map { it.name }
+        val titleScore = AnilistCompare.titleScore(localName, candidate, linkedNames)
         val discard = local != null && candidate != null && titleScore != null && titleScore < AnilistMatcher.DUDOSO_FROM
-        val compared = AnilistCompare.compare(candidate, titleScore, facts.year, facts.episodes, facts.genres, facts.airing, facts.studio, facts.format ?: AnilistCompare.titleFormat(localName), facts.mal, facts.names, facts.duration, AnilistCompare.titleSimilarity(localName, candidate), AnilistCompare.titleSimilarity(localName, candidate, capped = false), cover, coverPenalty)
-        return Judgement(localName, titleScore, compared, discard, if (facts.done) verdictOf(local != null, compared) else null)
+        val compared = AnilistCompare.compare(candidate, titleScore, facts.year, facts.episodes, facts.genres, facts.airing, facts.studio, facts.format ?: AnilistCompare.titleFormat(localName), facts.mal, facts.names, facts.duration, AnilistCompare.titleSimilarity(localName, candidate, extraNames = linkedNames), AnilistCompare.titleSimilarity(localName, candidate, capped = false, extraNames = linkedNames), cover, coverPenalty)
+        return Judgement(localName, titleScore, compared, AnilistCompare.linked(localName, linkedNames), discard, if (facts.done) verdictOf(local != null, compared) else null)
     }
 }
 
@@ -209,7 +221,7 @@ internal object AnilistAutoRunner {
         val raw = AnilistReview.candidate(series.anilistId) ?: return AutoOutcome.NO_DATA
         val candidate = FichaData.ofAnilistJson(raw.json)
         val cover = AnilistAutoReview.measureCover(local, series.fichas, candidate)
-        val judgement = AnilistAutoReview.judge(first, local, LocalFacts.of(local, true, facts), candidate, cover.match, cover.penalty)
+        val judgement = AnilistAutoReview.judge(first, local, LocalFacts.of(local, true, facts), candidate, cover.match, cover.penalty, AnilistAutoReview.collectLinked(series))
         val at = System.currentTimeMillis()
         // El detalle de cada decisión, para medir reglas nuevas con las series reales (el registro es de la TV y no sale de ella).
         val c = judgement.compared

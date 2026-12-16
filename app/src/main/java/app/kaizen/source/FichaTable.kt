@@ -59,6 +59,12 @@ abstract class FichaDao {
     @Query("SELECT DISTINCT anilistId FROM Ficha WHERE estado = 'aplicado' AND anilistId IS NOT NULL")
     abstract fun appliedIds(): List<Long>
 
+    @Query(
+        "SELECT fuente, slug, anilistId, estado, COALESCE(origen, 'auto') AS origen, COALESCE(nivel, '') AS nivel, COALESCE(puntuacion, 0.0) AS puntuacion, " +
+            "COALESCE(fecha, 0) AS fecha FROM Ficha WHERE estado = 'aplicado' AND anilistId = :anilistId"
+    )
+    abstract fun appliedTo(anilistId: Long): List<AnimeFuente>
+
     @Query("SELECT estado, COUNT(*) AS total FROM Ficha WHERE estado IS NOT NULL GROUP BY estado")
     abstract fun countByState(): List<AnimeFuenteDao.StateCount>
 
@@ -124,6 +130,8 @@ internal class AnimeFuenteStore(
     override fun get(fuente: String, slug: String) = dao.link(fuente, slug)
 
     override fun appliedIds() = dao.appliedIds()
+
+    override fun appliedTo(anilistId: Long) = dao.appliedTo(anilistId)
 
     override fun countByState() = dao.countByState()
 
