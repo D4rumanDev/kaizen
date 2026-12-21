@@ -5,6 +5,7 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.filter
 import androidx.paging.map
+import androidx.sqlite.db.SimpleSQLiteQuery
 import app.kaizen.pojos.av1.SeriesSummary
 import app.kaizen.commons.logError
 import app.kaizen.commons.runCatchingCoop
@@ -152,6 +153,30 @@ object Catalog {
         if (!isUsable()) return@withContext null
         val key = dao.keyOf(sourceId, slug) ?: return@withContext null
         dao.entriesOf(listOf(key)).firstOrNull()?.let { pickOf(it, dao.links(key)) }
+    }
+
+    /** Resuelve varias fichas de una vez para pantallas que muestran enlaces ya confirmados. */
+    internal suspend fun picksOfFichas(fichas: List<Pair<String, String>>): Map<Pair<String, String>, Pick> = withContext(Dispatchers.IO) {
+        if (fichas.isEmpty() || !isUsable()) return@withContext emptyMap()
+        buildMap {
+            // Mantener cada consulta por debajo del límite de parámetros de SQLite (dos por ficha).
+            for (batch in fichas.distinct().chunked(300)) {
+                val where = batch.joinToString(" OR ") { "(sourceId = ? AND slug = ?)" }
+                val args = batch.flatMap { listOf(it.first, it.second) }.toTypedArray()
+                val matched = dao.linksOfFichas(SimpleSQLiteQuery("SELECT * FROM CatalogLink WHERE $where", args))
+                val keys = matched.map { it.key }.distinct()
+                if (keys.isEmpty()) continue
+                val entries = dao.entriesOf(keys).associateBy { it.key }
+                val linksByKey = dao.linksForKeys(keys).groupBy { it.key }
+                val keyByFicha = matched.associate { (it.sourceId to it.slug) to it.key }
+                for (ficha in batch) {
+                    val key = keyByFicha[ficha] ?: continue
+                    val entry = entries[key] ?: continue
+                    val links = linksByKey[key] ?: continue
+                    put(ficha, pickOf(entry, links))
+                }
+            }
+        }
     }
 
 

@@ -4,7 +4,7 @@ type: note
 tags:
   - kaizen
   - pendientes
-updated: 2026-12-15
+updated: 2026-12-21
 ---
 
 # Pendientes

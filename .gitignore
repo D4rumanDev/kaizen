@@ -62,7 +62,7 @@ app/google-services.json
 !.env.example
 !*.env.example
 
-# Claude Code: solo local (como CLAUDE.md y AGENTS.md)
+# Claude Code: solo local (como CLAUDE.md)
 /.claude/
 
 
@@ -128,7 +128,6 @@ __pycache__/
 /tools/audit/dead-code.txt
 
 /CLAUDE.md
-/AGENTS.md
 /.markdownlint.json
 
 
@@ -177,7 +176,6 @@ __pycache__/
 .claude/commands/learn.md
 .claude/commands/resume-session.md
 .claude/commands/save-session.md
-!.claude/
 .claude/*
 !.claude/rsc-bootstrap.mjs
 !.claude/settings.json

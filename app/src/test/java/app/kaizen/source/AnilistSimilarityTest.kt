@@ -121,6 +121,19 @@ class AnilistSimilarityTest {
     }
 
     @Test
+    fun `las caratulas de referencia son la de AniList y las de las enlazadas, sin repetir y con tope`() {
+        val anime = FichaData.ofAnilistJson("""{"id":9,"title":{"romaji":"Alpha"},"coverImage":{"large":"https://anilist.test/a.jpg"}}""")!!
+        fun linked(i: Int, cover: String?) = LinkedFicha("animeflv", "s$i", "Serie $i", cover)
+        val anchors = AnilistAutoReview.coverAnchors(anime, listOf(linked(1, "https://x/1.jpg"), linked(2, "https://anilist.test/a.jpg"), linked(3, null), linked(4, "https://x/4.jpg"), linked(5, "https://x/5.jpg"), linked(6, "https://x/6.jpg")), sourceName = { it.uppercase() })
+        // AniList primero; la repetida y la que no tiene imagen no cuentan; como mucho AniList y tres más.
+        assertEquals(listOf("https://anilist.test/a.jpg", "https://x/1.jpg", "https://x/4.jpg", "https://x/5.jpg"), anchors.map { it.url })
+        assertEquals("AniList", anchors.first().label)
+        assertEquals("ANIMEFLV · Serie 1", anchors[1].label)
+        // Sin AniList ni enlazadas no hay referencia.
+        assertTrue(AnilistAutoReview.coverAnchors(null, emptyList(), sourceName = { it }).isEmpty())
+    }
+
+    @Test
     fun `la version del emparejado no cambia`() {
         assertEquals(3, AnilistMatcher.VERSION)
     }

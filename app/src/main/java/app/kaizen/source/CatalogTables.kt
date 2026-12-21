@@ -8,6 +8,8 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.RawQuery
+import androidx.sqlite.db.SupportSQLiteQuery
 import app.kaizen.database.CacheDB
 
 /**
@@ -84,6 +86,13 @@ interface CatalogDao {
 
     @Query("SELECT * FROM CatalogLink WHERE `key` = :key")
     fun links(key: String): List<CatalogLink>
+
+    @Query("SELECT * FROM CatalogLink WHERE `key` IN (:keys)")
+    fun linksForKeys(keys: List<String>): List<CatalogLink>
+
+    /** Enlaces de las fichas exactas indicadas; la consulta se construye con parámetros, nunca con valores interpolados. */
+    @RawQuery
+    fun linksOfFichas(query: SupportSQLiteQuery): List<CatalogLink>
 
     @Query("SELECT COUNT(*) FROM CatalogEntry")
     fun count(): Int

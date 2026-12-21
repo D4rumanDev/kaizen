@@ -5,7 +5,7 @@ tags:
   - rsc
   - activity
   - decisions
-updated: 2026-12-12
+updated: 2026-12-21
 ---
 
 # Registro de Actividad y Decisiones (`log.md`)
@@ -13,6 +13,13 @@ updated: 2026-12-12
 Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, hitos y decisiones técnicas del proyecto Kaizen.
 
 ---
+
+## 2026-12-21: carga por lotes y comparación eficiente de carátulas en dudas de AniList
+
+- `Catalog.picksOfFichas` resuelve las fichas enlazadas mediante consultas por lotes al catálogo; `AnilistAutoReview.collectLinked` reutiliza esos resultados y conserva la portada derivada cuando una ficha no está en el catálogo.
+- `CoverMatch` limita la carga a tres imágenes simultáneas, mantiene una caché LRU de 256 huellas y un timeout total de 15 s. La comparación de huellas queda aislada para probar coincidencias, penalizaciones y ausencia de imágenes.
+- Añadidas pruebas de coincidencia con varias referencias, penalización mínima, timeout total y límite de concurrencia. `:app:testDebugUnitTest` y `:app:assembleTv` pasan; Gradle se ejecutó con su distribución instalada y sin caché de compilación.
+- Instalado en la Shield con `node tools/tv.js deploy` (`-r -f`); Kaizen arrancó (PID 17444), sin `FATAL EXCEPTION` ni ANR.
 
 ## 2026-12-16: las fichas ya enlazadas al anime entran en la revisión de dudas
 

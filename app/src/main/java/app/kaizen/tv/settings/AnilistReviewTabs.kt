@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,6 +31,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -54,6 +56,7 @@ import app.kaizen.source.AnilistAutoReview
 import app.kaizen.source.AnilistSyncRunner
 import app.kaizen.commons.KaizenSettings
 import app.kaizen.source.AnilistCompare
+import app.kaizen.source.CoverAnchor
 import app.kaizen.source.LinkedFicha
 import app.kaizen.source.LocalFacts
 import app.kaizen.source.FichaData
@@ -238,17 +241,20 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
         }
     }
 
+    // Las fichas que ya son ese anime en otras series: se enseñan y sus nombres cuentan como nombres del anime. Hasta que cargan no se resuelve nada solo (cambian el parecido).
+    val linkedLoaded by produceState<List<LinkedFicha>?>(null, series) { value = runCatchingCoop { AnilistAutoReview.collectLinked(series) }.onFailure(::logError).getOrDefault(emptyList()) }
+    val linked = linkedLoaded.orEmpty()
     // La carátula se compara aparte (hay que bajar las imágenes); se guarda con su candidato para no usar la de la serie anterior.
-    val coverFound by produceState<Pair<FichaData, CoverMatch.Result>?>(null, local, candidate) {
+    // Con las carátulas de las fichas ya enlazadas como referencia, además de la de AniList (y se pueden ir viendo con el mando en la de la derecha).
+    val anchors = remember(candidate, linkedLoaded) { AnilistAutoReview.coverAnchors(candidate, linkedLoaded.orEmpty()) }
+    val coverFound by produceState<Pair<FichaData, CoverMatch.Result>?>(null, local, candidate, linkedLoaded) {
         val anime = candidate ?: return@produceState
-        value = anime to AnilistAutoReview.measureCover(local, series.fichas, anime)
+        if (linkedLoaded == null) return@produceState
+        value = anime to AnilistAutoReview.measureCover(local, series.fichas, anchors)
     }
     val coverResult = coverFound?.takeIf { it.first === candidate }?.second
     val cover = coverResult?.match
     // Todas las comparaciones y la decisión se calculan en un solo sitio (AnilistAutoReview.judge); aquí solo se pintan.
-    // Las fichas que ya son ese anime en otras series: se enseñan y sus nombres cuentan como nombres del anime. Hasta que cargan no se resuelve nada solo (cambian el parecido).
-    val linkedLoaded by produceState<List<LinkedFicha>?>(null, series) { value = runCatchingCoop { AnilistAutoReview.collectLinked(series) }.onFailure(::logError).getOrDefault(emptyList()) }
-    val linked = linkedLoaded.orEmpty()
     val judgement = AnilistAutoReview.judge(first, local, lf, candidate, cover ?: Match.UNKNOWN, coverResult?.penalty ?: 0.0, linked)
     val localName = judgement.localName
     val titleScore = judgement.titleScore
@@ -299,7 +305,7 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
                 // La cabecera dice de qué web (o webs) es lo que se compara y con qué anime de AniList; el slug no se enseña (sale del título) ni hace falta una fila de «Fuente».
                 ComparisonTable(series, localName, lf, candidate, compared, loading, noAnswer = asked != null && raw == null, linked = linked, linkedMatch = judgement.linked)
             }
-            Cover(listOfNotNull(candidate?.portada), Modifier.size(PreviewPosterWidth, PreviewPosterHeight).clip(PreviewPosterShape))
+            CoverCycle(anchors, Modifier.size(PreviewPosterWidth, PreviewPosterHeight))
         }
         // El parecido y lo que resta se calculan en un solo sitio (AnilistCompare.compare); aquí solo se escriben, encima de los botones.
         ResemblanceBlock(AnilistCompare.summary(compared), sameCover = compared.cover == Match.SAME, heldBack = heldBack, noAnswer = asked != null && raw == null, settled = lf.done && cover != null)
@@ -406,6 +412,30 @@ private fun ResemblanceBlock(summary: AnilistCompare.Summary, sameCover: Boolean
             if (sameCover) "Carátula igual" else if (restas == 0) "Sin restas" else if (restas == 1) "1 resta" else "$restas restas",
             color = if (sameCover) StatusOk else White70, fontSize = Text14, maxLines = 1
         )
+    }
+}
+
+/**
+ * La carátula de la derecha: la de AniList y, si hay, las de las fichas ya enlazadas a ese anime (las mismas con las que se compara). Con varias, se enfoca con el mando y OK pasa a la siguiente;
+ * debajo dice de quién es y cuál es de cuántas. Con una sola no recibe el foco.
+ */
+@Composable
+private fun CoverCycle(anchors: List<CoverAnchor>, modifier: Modifier) {
+    var index by remember(anchors) { mutableIntStateOf(0) }
+    var focused by remember { mutableStateOf(false) }
+    val current = anchors.getOrNull(index)
+    val cycling = anchors.size > 1
+    Box(
+        modifier.onFocusChanged { focused = it.isFocused }.then(if (cycling) Modifier.clickable { index = (index + 1) % anchors.size } else Modifier)
+            .then(if (focused) Modifier.border(2.dp, Highlight, PreviewPosterShape) else Modifier)
+    ) {
+        Cover(listOfNotNull(current?.url), Modifier.fillMaxSize().clip(PreviewPosterShape))
+        if (cycling && current != null) {
+            Text(
+                "${current.label}  ·  ${index + 1}/${anchors.size}", color = Color.White, fontSize = Text14, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+        }
     }
 }
 

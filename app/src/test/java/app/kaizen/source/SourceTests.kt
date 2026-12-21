@@ -2510,6 +2510,8 @@ class CatalogBuildCoreTest {
         override fun entries(sources: List<String>, text: String, minScore: Double?, fromYear: Int?, toYear: Int?, byRating: Int): PagingSource<Int, CatalogEntry> =
             throw UnsupportedOperationException()
         override fun links(key: String) = links.filter { it.key == key }
+        override fun linksForKeys(keys: List<String>) = links.filter { it.key in keys }
+        override fun linksOfFichas(query: androidx.sqlite.db.SupportSQLiteQuery): List<CatalogLink> = throw UnsupportedOperationException("No se usa en las pruebas de recorrido")
         override fun count() = entries.size
         override fun allEntries() = entries.values.toList()
         override fun entriesOf(keys: List<String>) = entries.values.filter { it.key in keys }

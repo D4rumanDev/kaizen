@@ -38,8 +38,11 @@ internal class LocalFacts(
     }
 }
 
-/** Una ficha que ya está enlazada al anime que se propone, con el nombre con que se la conoce (el del catálogo o, sin él, el de su slug). */
-internal class LinkedFicha(val source: String, val slug: String, val name: String)
+/** Una ficha que ya está enlazada al anime que se propone, con el nombre con que se la conoce (el del catálogo o, sin él, el de su slug) y su carátula si la tiene. */
+internal class LinkedFicha(val source: String, val slug: String, val name: String, val cover: String? = null)
+
+/** Una carátula de referencia con la que se compara la de la web (y que la pantalla deja ver): la de AniList o la de una ficha ya enlazada; [label] dice de quién es. */
+internal class CoverAnchor(val label: String, val url: String)
 
 /** El juicio sobre una serie dudosa y su candidato de AniList. */
 internal class Judgement(
@@ -93,12 +96,26 @@ internal object AnilistAutoReview {
 
     /** Las fichas ya enlazadas al anime que propone [series] (de otras series, de fuentes activas) con su nombre: se enseñan y sus nombres cuentan como nombres del anime. Único sitio donde se juntan. */
     suspend fun collectLinked(series: PendingSeries): List<LinkedFicha> = withContext(Dispatchers.IO) {
-        AnilistReviewRepository.linkedTo(series).map { (source, slug) -> LinkedFicha(source, slug, Catalog.pickOfFicha(source, slug)?.name?.takeIf { it.isNotBlank() } ?: titleFromSlug(slug)) }
+        val fichas = AnilistReviewRepository.linkedTo(series)
+        val picks = Catalog.picksOfFichas(fichas)
+        fichas.map { (source, slug) ->
+            val pick = picks[source to slug]
+            LinkedFicha(source, slug, pick?.name?.takeIf { it.isNotBlank() } ?: titleFromSlug(slug),
+                pick?.covers?.firstOrNull() ?: AnimeSources.of(source).coverUrl(AnimeIds.forSlug(slug, source), slug))
+        }
     }
 
+    /** Cuántas carátulas de fichas enlazadas se usan como referencia como mucho (cada una es una imagen que bajar). */
+    private const val MAX_LINKED_COVERS = 3
+
+    /** Las carátulas de referencia: primero la de AniList y después las de las fichas ya enlazadas (sin repetir imagen). Las compara [measureCover] y las pasa la pantalla con el mando. */
+    fun coverAnchors(candidate: FichaData?, linked: List<LinkedFicha>, sourceName: (String) -> String = { AnimeSources.of(it).name }): List<CoverAnchor> =
+        (listOfNotNull(candidate?.portada?.let { CoverAnchor("AniList", it) }) + linked.mapNotNull { f -> f.cover?.let { CoverAnchor("${sourceName(f.source)} · ${f.name}", it) } })
+            .distinctBy { it.url }.take(1 + MAX_LINKED_COVERS)
+
     /** La carátula de la web (la del catálogo o, sin ella, la de las propias fichas) frente a la del candidato: el mismo cálculo en la pantalla y en el barrido. */
-    suspend fun measureCover(local: Catalog.Pick?, fichas: List<Pair<String, String>>, candidate: FichaData?): CoverMatch.Result =
-        CoverMatch.measure(app.kaizen.App.context, local?.covers ?: Catalog.coversOfFichas(fichas), candidate?.portada)
+    suspend fun measureCover(local: Catalog.Pick?, fichas: List<Pair<String, String>>, anchors: List<CoverAnchor>): CoverMatch.Result =
+        CoverMatch.measure(app.kaizen.App.context, local?.covers ?: Catalog.coversOfFichas(fichas), anchors.map { it.url })
 
     /**
      * El veredicto de [compared]. Con la serie en el catálogo, el que dice la comparación. Sin ella (su nombre sale del slug y no hay carátula guardada) solo se acepta lo perfecto:
@@ -220,8 +237,9 @@ internal object AnilistAutoRunner {
         if (facts.isEmpty()) return AutoOutcome.NO_DATA
         val raw = AnilistReview.candidate(series.anilistId) ?: return AutoOutcome.NO_DATA
         val candidate = FichaData.ofAnilistJson(raw.json)
-        val cover = AnilistAutoReview.measureCover(local, series.fichas, candidate)
-        val judgement = AnilistAutoReview.judge(first, local, LocalFacts.of(local, true, facts), candidate, cover.match, cover.penalty, AnilistAutoReview.collectLinked(series))
+        val linked = AnilistAutoReview.collectLinked(series)
+        val cover = AnilistAutoReview.measureCover(local, series.fichas, AnilistAutoReview.coverAnchors(candidate, linked))
+        val judgement = AnilistAutoReview.judge(first, local, LocalFacts.of(local, true, facts), candidate, cover.match, cover.penalty, linked)
         val at = System.currentTimeMillis()
         // El detalle de cada decisión, para medir reglas nuevas con las series reales (el registro es de la TV y no sale de ella).
         val c = judgement.compared
