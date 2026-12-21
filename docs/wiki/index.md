@@ -49,6 +49,7 @@ Cómo está ordenada: la **guía** dice cómo es Kaizen y qué reglas sigue; la 
 
 - **[Pendientes](pendientes.md)**: lo que queda por hacer, comprobar o decidir (uniones portables, comprobaciones en la tele, conexión con LaLiga, sugerencias de búsqueda).
 - **[Plan: títulos que se desplazan y sugerencias de búsqueda](plan-titulos-y-sugerencias.md)**: los títulos ya están (6.3.2); las sugerencias de búsqueda, sin empezar.
+- **[Plan: rendimiento y refactor de consultas y tareas](plan-rendimiento-refactor.md)**: barrido de AniList, lecturas N+1 en el catálogo paginado y medición de «series parecidas», con límites para evitar trabajo duplicado y conservar resultados.
 - **[Instalar Kaizen en otro equipo](instalar-en-otro-equipo.md)**: guion paso a paso para instalar la release del APK.
 
 ## 4. Registro: la historia

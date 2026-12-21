@@ -1,5 +1,8 @@
 package app.kaizen.source
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -10,6 +13,26 @@ import org.junit.Test
 class AnilistAutoReviewTest {
     private fun facts(episodes: Int?, airing: Boolean, year: Int?, mal: Long? = null, duration: Int? = null, names: List<String> = emptyList()) =
         Catalog.SourceFacts(episodes, airing, emptyList(), null, year, null, mal, names, duration)
+
+    @Test
+    fun `parallelPair inicia ambas lecturas antes de esperar el resultado`() = runBlocking {
+        val bothStarted = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var started = 0
+        suspend fun load(value: String): String {
+            started++
+            if (started == 2) bothStarted.complete(Unit)
+            release.await()
+            return value
+        }
+
+        val result = async { parallelPair({ load("local") }, { load("web") }) }
+        bothStarted.await()
+        assertFalse(result.isCompleted)
+        release.complete(Unit)
+
+        assertEquals("local" to "web", result.await())
+    }
 
     @Test
     fun `las fichas de varias webs se juntan en un solo dato`() {

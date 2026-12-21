@@ -137,8 +137,9 @@ Spec, plan y análisis en `sdd/` (`puntuacion-unica-anilist`). Parecido que empi
 
 ## Diagnóstico y rendimiento
 
-1. **«Demons' Crest» E5 sin check en Recientes tras horas con la app abierta:** misma causa que el punto 8 de arriba (conjunto de vistos congelado tras salir de la app; 15-dic). Antes: causa sin reproducir. El APK lleva el detector temporal `StaleCardCheck` (`SeenFilter.kt`) y el bloque de `demons-crest`; si pasa una semana sin recaída (hacia el 4-dic) quitarlos; si vuelve, leer «Tarjeta desfasada» en `debug.jsonl`.
-2. **App cada vez más lenta al navegar:** la memoria no crece. Falta medir fotogramas lentos y CPU con la pantalla de series abierta (`dumpsys gfxinfo app.kaizen`). Sospecha sin probar: `SeenIndex` se rehace con todos los vistos en cada cambio (`MainPages.kt`).
+1. **[Verificar las mejoras del plan de rendimiento](plan-rendimiento-refactor.md):** repetir la medición de arranque con el APK nuevo; medir barrido AniList y consultas por página en Shield; completar revisión visual con mando. «Series parecidas» no cambia sin evidencia de coste y equivalencia de candidatos. La auditoría `dead`/`unused` debe repetirse con `GRADLE_USER_HOME` configurado.
+2. **«Demons' Crest» E5 sin check en Recientes tras horas con la app abierta:** misma causa que el punto 8 de arriba (conjunto de vistos congelado tras salir de la app; 15-dic). Antes: causa sin reproducir. El APK lleva el detector temporal `StaleCardCheck` (`SeenFilter.kt`) y el bloque de `demons-crest`; si pasa una semana sin recaída (hacia el 4-dic) quitarlos; si vuelve, leer «Tarjeta desfasada» en `debug.jsonl`.
+3. **App cada vez más lenta al navegar:** la memoria no crece. Falta medir fotogramas lentos y CPU con la pantalla de series abierta (`dumpsys gfxinfo app.kaizen`). Sospecha sin probar: `SeenIndex` se rehace con todos los vistos en cada cambio (`MainPages.kt`).
 
 ## Menores
 

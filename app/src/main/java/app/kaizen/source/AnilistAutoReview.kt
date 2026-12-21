@@ -144,6 +144,13 @@ internal object AnilistAutoReview {
     }
 }
 
+/** Ejecuta dos lecturas independientes en el mismo ciclo de vida; ambas se cancelan si falla la otra. */
+internal suspend fun <A, B> parallelPair(first: suspend () -> A, second: suspend () -> B): Pair<A, B> = coroutineScope {
+    val firstTask = async { first() }
+    val secondTask = async { second() }
+    firstTask.await() to secondTask.await()
+}
+
 /**
  * Recorre las series dudosas con AniList sin pantalla (acción ADB `ANILIST_AUTO`) y resuelve las claras con el mismo juicio que la revisión:
  * acepta las que lo piden ([AnilistCompare.Auto.ACCEPT]), descarta las que no ([AnilistCompare.Auto.REJECT] o un candidato que ya no se parece al título) y
@@ -231,13 +238,20 @@ internal object AnilistAutoRunner {
 
     private suspend fun evaluate(series: PendingSeries, apply: Boolean): AutoOutcome {
         val first = series.fichas.first()
-        val local = Catalog.pickOfFicha(first.first, first.second)
-        val facts = AnilistAutoReview.collectFacts(series)
+        // La lectura local y las fichas web son independientes. Las fichas web conservan su propio semáforo (FichaConsults).
+        val (local, facts) = parallelPair(
+            first = { withContext(Dispatchers.IO) { Catalog.pickOfFicha(first.first, first.second) } },
+            second = { AnilistAutoReview.collectFacts(series) }
+        )
         // Sin ninguna ficha de las webs no hay con qué comparar (la red cayó o las webs no respondieron): en la pantalla decide una persona, aquí no se decide solo.
         if (facts.isEmpty()) return AutoOutcome.NO_DATA
-        val raw = AnilistReview.candidate(series.anilistId) ?: return AutoOutcome.NO_DATA
+        // AniList y los enlaces ya aplicados son independientes también. No se adelanta la llamada a AniList hasta saber que hay datos web.
+        val (raw, linked) = parallelPair(
+            first = { AnilistReview.candidate(series.anilistId) },
+            second = { AnilistAutoReview.collectLinked(series) }
+        )
+        raw ?: return AutoOutcome.NO_DATA
         val candidate = FichaData.ofAnilistJson(raw.json)
-        val linked = AnilistAutoReview.collectLinked(series)
         val cover = AnilistAutoReview.measureCover(local, series.fichas, AnilistAutoReview.coverAnchors(candidate, linked))
         val judgement = AnilistAutoReview.judge(first, local, LocalFacts.of(local, true, facts), candidate, cover.match, cover.penalty, linked)
         val at = System.currentTimeMillis()

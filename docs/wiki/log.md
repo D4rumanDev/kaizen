@@ -20,6 +20,20 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 - `CoverMatch` limita la carga a tres imágenes simultáneas, mantiene una caché LRU de 256 huellas y un timeout total de 15 s. La comparación de huellas queda aislada para probar coincidencias, penalizaciones y ausencia de imágenes.
 - Añadidas pruebas de coincidencia con varias referencias, penalización mínima, timeout total y límite de concurrencia. `:app:testDebugUnitTest` y `:app:assembleTv` pasan; Gradle se ejecutó con su distribución instalada y sin caché de compilación.
 - Instalado en la Shield con `node tools/tv.js deploy` (`-r -f`); Kaizen arrancó (PID 17444), sin `FATAL EXCEPTION` ni ANR.
+- **Hallazgos al verificar:** `activity_browser.xml` parecía huérfano por no tener referencias textuales, pero `WebPlayerActivity` lo consume mediante la clase generada `ActivityBrowserBinding`; se conservó. Al ampliar `CatalogDao`, el fake de `CatalogBuildCoreTest` dejó de compilar hasta implementar los nuevos métodos; se actualizaron sus dobles. No quedan verificaciones pendientes específicas de este cambio.
+
+## 2026-12-21: plan de optimización y refactor
+
+- Creado y enlazado `plan-rendimiento-refactor.md`: propone primero medir; después solapar trabajo independiente en el barrido AniList y eliminar las lecturas N+1 del catálogo paginado. La consulta de «series parecidas» queda condicionada a mediciones y a conservar exactamente sus candidatos.
+- Añadido un único punto de seguimiento en `pendientes.md`. El plan exige reutilizar los límites y caches existentes, sustituir cada ruta antigua, y borrar funciones e instrumentación que queden sin uso.
+
+## 2026-12-21: aplicación de mejoras de rendimiento del catálogo y AniList
+
+- `AnilistAutoRunner.evaluate` ahora solapa la lectura local y las fichas web; solo si hay datos ejecuta en paralelo candidato AniList y enlaces existentes. Un `parallelPair` estructurado mantiene cancelación y no crea tareas desligadas. Prueba añadida para confirmar que las dos ramas comienzan antes de esperar.
+- `Catalog.paged` obtiene los enlaces de todas las entradas de la página en una sola consulta mediante `CatalogCardPagingSource`; `tolerantCards` reutiliza el mapeo por lotes. Se retiró la consulta por tarjeta (`toCard`) y se probaron prioridad de fuente y elección base/latino.
+- Arranque en Shield antes/después: mediana 1.515 → 1.464 ms (rangos 1.379–2.057, con una medida inválida, → 1.357–1.696 ms); CPU pico mediana 292 → 101 % y reposo a 50 → 20 s. Es evidencia de arranque, no una atribución causal a cambios del catálogo/barrido. Pendiente medir el barrido AniList y lecturas por página para confirmar el impacto directo.
+- `:app:testDebugUnitTest` y `:app:assembleTv` pasan; APK instalado en Shield y arranque verificado sin FATAL ni ANR. Auditoría `dups` solo detecta bloques preexistentes en FavoriteAV1/Series y pestañas de estadísticas; `dead` señala dos propiedades de tema y `unused`, ocho imports en otros archivos (sin hallazgos en archivos modificados).
+- «Series parecidas» queda intacto: falta evidencia temporal para justificar una consulta que preserve exactamente el límite por género.
 
 ## 2026-12-16: las fichas ya enlazadas al anime entran en la revisión de dudas
 

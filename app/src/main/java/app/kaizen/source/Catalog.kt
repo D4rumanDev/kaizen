@@ -1,10 +1,11 @@
 package app.kaizen.source
 
 import androidx.paging.Pager
+import androidx.paging.PagingSource
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
+import androidx.paging.PagingState
 import androidx.paging.filter
-import androidx.paging.map
 import androidx.sqlite.db.SimpleSQLiteQuery
 import app.kaizen.pojos.av1.SeriesSummary
 import app.kaizen.commons.logError
@@ -41,15 +42,17 @@ object Catalog {
         // Con texto, la misma búsqueda tolerante que el buscador de «Unir» (sin acentos, símbolos ni vocales largas): «Hyoken» = «Hyouken».
         if (query.text.isNotBlank()) return kotlinx.coroutines.flow.flow { emit(PagingData.from(runCatchingCoop { tolerantCards(query, sources) }.onFailure(::logError).getOrDefault(emptyList()))) }
         return Pager(PagingConfig(pageSize = PAGE_SIZE, enablePlaceholders = false)) {
-            dao.entries(
-                sources, query.text.trim(), query.minScore,
-                query.years?.first, query.years?.last,
-                if (query.sort == SortBy.RATING) 1 else 0
+            CatalogCardPagingSource(
+                dao.entries(
+                    sources, query.text.trim(), query.minScore,
+                    query.years?.first, query.years?.last,
+                    if (query.sort == SortBy.RATING) 1 else 0
+                ), dao, sources
             )
         }.flow.map { data ->
             // Un filtro nuevo por lista: lo ya mostrado en una página no vuelve a salir en la siguiente.
             val isNewSeries = newSeriesFilter()
-            data.map { entry -> toCard(entry, sources) }.filter(isNewSeries)
+            data.filter(isNewSeries)
         }
     }
 
@@ -71,8 +74,9 @@ object Catalog {
                 (query.years == null || entry.year?.let { it in query.years } == true) &&
                 dao.links(entry.key).any { it.sourceId in sources }
         }
-        (if (query.sort == SortBy.RATING) matches.sortedByDescending { it.score ?: 0.0 } else matches)
-            .take(SEARCH_LIMIT).toList().map { toCard(it, sources) }
+        val selected = (if (query.sort == SortBy.RATING) matches.sortedByDescending { it.score ?: 0.0 } else matches)
+            .take(SEARCH_LIMIT).toList()
+        cardsOf(selected, sources)
     }
 
     /**
@@ -289,13 +293,19 @@ object Catalog {
             sources = links.map { AnimeSources.of(it.sourceId).name }.distinct())
     }
 
-    /** Tarjeta de una serie: se abre en la primera fuente activa que la tiene. */
-    private suspend fun toCard(entry: CatalogEntry, sources: List<String>): SeriesSummary = withContext(Dispatchers.IO) {
-        val links = dao.links(entry.key)
+    /** Carga de una vez los enlaces de un conjunto de resultados y forma sus tarjetas. */
+    private suspend fun cardsOf(entries: List<CatalogEntry>, sources: List<String>): List<SeriesSummary> = withContext(Dispatchers.IO) {
+        val links = if (entries.isEmpty()) emptyList() else dao.linksForKeys(entries.map { it.key })
+        val byKey = links.groupBy { it.key }
+        entries.mapNotNull { entry -> byKey[entry.key]?.let { cardOf(entry, it, sources) } }
+    }
+
+    /** Tarjeta de una serie: se abre en la primera fuente activa que la tiene. [links] ya se cargó en lote. */
+    internal fun cardOf(entry: CatalogEntry, links: List<CatalogLink>, sources: List<String>): SeriesSummary? {
         val link = links.filter { it.sourceId in sources }
             // Con «x» y «x-latino» de la misma fuente gana la base, siempre la misma (el orden de la consulta no está fijado).
-            .minWithOrNull(compareBy<CatalogLink>({ sources.indexOf(it.sourceId) }, { it.slug.endsWith("-latino") }, { it.slug })) ?: links.first()
-        SeriesSummary(
+            .minWithOrNull(compareBy<CatalogLink>({ sources.indexOf(it.sourceId) }, { it.slug.endsWith("-latino") }, { it.slug })) ?: links.firstOrNull() ?: return null
+        return SeriesSummary(
             aid = link.aid.takeIf { it > 0 } ?: AnimeIds.forSlug(link.slug, link.sourceId),
             name = entry.name,
             slug = link.slug,
@@ -369,4 +379,35 @@ object Catalog {
 
     private fun ratingOfKey(key: String): Double? =
         dao.entriesOf(listOf(key)).firstOrNull()?.score?.takeIf { it > 0 }
+}
+
+/** Convierte cada página de entradas usando una sola lectura de enlaces, conservando el PagingSource de Room y sus claves. */
+private class CatalogCardPagingSource(
+    private val entries: PagingSource<Int, CatalogEntry>,
+    private val dao: CatalogDao,
+    private val sources: List<String>
+) : PagingSource<Int, SeriesSummary>() {
+    init {
+        entries.registerInvalidatedCallback { invalidate() }
+        registerInvalidatedCallback { entries.invalidate() }
+    }
+
+    override suspend fun load(params: LoadParams<Int>): LoadResult<Int, SeriesSummary> = try {
+        when (val page = entries.load(params)) {
+            is LoadResult.Page -> {
+                val linksByKey = withContext(Dispatchers.IO) { dao.linksForKeys(page.data.map { it.key }).groupBy { it.key } }
+                val cards = page.data.mapNotNull { entry -> linksByKey[entry.key]?.let { Catalog.cardOf(entry, it, sources) } }
+                LoadResult.Page(cards, page.prevKey, page.nextKey, page.itemsBefore, page.itemsAfter)
+            }
+            is LoadResult.Error -> LoadResult.Error(page.throwable)
+            is LoadResult.Invalid -> LoadResult.Invalid()
+        }
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        LoadResult.Error(error)
+    }
+
+    override fun getRefreshKey(state: PagingState<Int, SeriesSummary>): Int? =
+        state.anchorPosition?.let { (it - state.config.initialLoadSize / 2).coerceAtLeast(0) }
 }
