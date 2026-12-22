@@ -165,9 +165,7 @@ object Catalog {
         buildMap {
             // Mantener cada consulta por debajo del límite de parámetros de SQLite (dos por ficha).
             for (batch in fichas.distinct().chunked(300)) {
-                val where = batch.joinToString(" OR ") { "(sourceId = ? AND slug = ?)" }
-                val args = batch.flatMap { listOf(it.first, it.second) }.toTypedArray()
-                val matched = dao.linksOfFichas(SimpleSQLiteQuery("SELECT * FROM CatalogLink WHERE $where", args))
+                val matched = linksForFichasBatch(batch)
                 val keys = matched.map { it.key }.distinct()
                 if (keys.isEmpty()) continue
                 val entries = dao.entriesOf(keys).associateBy { it.key }
@@ -181,6 +179,45 @@ object Catalog {
                 }
             }
         }
+    }
+
+    /** Nota (solo si es positiva) y año del catálogo para las fichas exactas indicadas. Una consulta acotada por lote, no por tarjeta. */
+    internal suspend fun scoreAndYears(fichas: List<Pair<String, String>>): Map<Pair<String, String>, Pair<Double?, Int?>> = withContext(Dispatchers.IO) {
+        if (fichas.isEmpty() || !isUsable()) return@withContext emptyMap()
+        buildMap {
+            for (batch in fichas.distinct().chunked(300)) {
+                val matched = linksForFichasBatch(batch)
+                if (matched.isEmpty()) continue
+                val entries = dao.entriesOf(matched.map { it.key }.distinct())
+                putAll(scoreYearsFrom(batch, matched, entries))
+            }
+        }
+    }
+
+    /** Mapea lecturas ya cargadas al dato que usa el orden de listas; una nota 0 sigue contando como ausente. */
+    internal fun scoreYearsFrom(
+        fichas: List<Pair<String, String>>, links: List<CatalogLink>, entries: List<CatalogEntry>
+    ): Map<Pair<String, String>, Pair<Double?, Int?>> {
+        val wanted = fichas.toSet()
+        val entriesByKey = entries.associateBy { it.key }
+        return buildMap {
+            links.forEach { link ->
+                val ficha = link.sourceId to link.slug
+                if (ficha !in wanted) return@forEach
+                val entry = entriesByKey[link.key] ?: return@forEach
+                val score = entry.score?.takeIf { it > 0 }
+                val year = entry.year
+                if (score != null || year != null) put(ficha, score to year)
+            }
+        }
+    }
+
+    /** Resuelve fichas exactas con parámetros, en lotes de hasta 300 pares para no superar el límite de SQLite. */
+    private fun linksForFichasBatch(batch: List<Pair<String, String>>): List<CatalogLink> {
+        if (batch.isEmpty()) return emptyList()
+        val where = batch.joinToString(" OR ") { "(sourceId = ? AND slug = ?)" }
+        val args = batch.flatMap { listOf(it.first, it.second) }.toTypedArray()
+        return dao.linksOfFichas(SimpleSQLiteQuery("SELECT * FROM CatalogLink WHERE $where", args))
     }
 
 
@@ -368,13 +405,6 @@ object Catalog {
     suspend fun ratingOf(source: String, slug: String): Double? = withContext(Dispatchers.IO) {
         if (!isUsable()) return@withContext null
         dao.keyOf(source, slug)?.let(::ratingOfKey)
-    }
-
-    /** Nota (estrellas) y año de estreno de la serie de la ficha según el catálogo; null en lo que no tiene. Para ordenar listas. */
-    suspend fun scoreAndYear(source: String, slug: String): Pair<Double?, Int?> = withContext(Dispatchers.IO) {
-        if (!isUsable()) return@withContext null to null
-        val key = dao.keyOf(source, slug) ?: return@withContext null to null
-        ratingOfKey(key) to dao.entriesOf(listOf(key)).firstOrNull()?.year
     }
 
     private fun ratingOfKey(key: String): Double? =

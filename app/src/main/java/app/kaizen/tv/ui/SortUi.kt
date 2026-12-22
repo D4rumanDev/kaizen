@@ -158,11 +158,10 @@ internal fun <T : Any> rememberSorted(items: List<T>, state: ListSortState, stat
         }
         if (missing.isEmpty()) return@LaunchedEffect
         try {
-            missing.forEachIndexed { index, (ficha, source, slug) ->
-                val found = Catalog.scoreAndYear(source, slug)
+            val found = Catalog.scoreAndYears(missing.map { (_, source, slug) -> source to slug })
+            missing.forEach { (ficha, source, slug) ->
                 // Sin catálogo (aún) no se recuerda el vacío: se reintenta cuando lo haya.
-                if (found.first != null || found.second != null) extras[ficha] = found
-                if (index % 25 == 24) loaded++
+                found[source to slug]?.let { extras[ficha] = it }
             }
         } finally { loaded++ }
     }

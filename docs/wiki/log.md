@@ -35,6 +35,13 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 - `:app:testDebugUnitTest` y `:app:assembleTv` pasan; APK instalado en Shield y arranque verificado sin FATAL ni ANR. Auditoría `dups` solo detecta bloques preexistentes en FavoriteAV1/Series y pestañas de estadísticas; `dead` señala dos propiedades de tema y `unused`, ocho imports en otros archivos (sin hallazgos en archivos modificados).
 - «Series parecidas» queda intacto: falta evidencia temporal para justificar una consulta que preserve exactamente el límite por género.
 
+## 2026-12-21: ampliación del plan de rendimiento
+
+- Se amplía el plan existente, sin crear un segundo documento: fase 4 agrupa las consultas de nota/año que `rememberSorted` realiza secuencialmente; fase 5 mide filtrado y ordenación de Recientes antes de mover trabajo fuera de composición; fase 3 mide «Series parecidas» y su fan-out por género.
+- En la fase de ordenación se prioriza una consulta por lote; `async` limitado queda como alternativa si el DAO no permite agrupar. No se crean tareas por tarjeta ni una ruta/caché paralela. En Recientes no se añade async hasta demostrar coste en fotogramas.
+
+- 6.3.8: aplicada la fase 4. `rememberSorted` pide `Catalog.scoreAndYears` una vez por lote (300 fichas, 600 parámetros) en vez de `scoreAndYear` ficha a ficha; el orden se refresca una vez al terminar el lote, no cada 25 fichas. Falta medirlo en la Shield.
+
 ## 2026-12-16: las fichas ya enlazadas al anime entran en la revisión de dudas
 
 - **Campo «Enlazadas»** en la tabla de la pantalla (como «Géneros»): los nombres de las fichas, de otras series y fuentes activas, que ya están enlazadas al anime que se propone, cada uno con las webs que lo usan; color según el nombre de la serie frente a ellos (`AnilistCompare.linked`: igual verde, parecido ámbar, otro gris; nunca rojo ni resta, como «nombre compartido»).
