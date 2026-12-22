@@ -52,11 +52,7 @@ internal fun ActivityTab(stats: Loadable<UserStats>, insights: WatchInsights?) {
         SeriesStatuses.distinctSeries(statusMap.values).groupingBy { SeriesStatus.of(it.status) }.eachCount()
             .filterKeys { it != SeriesStatus.NONE }.toList().sortedByDescending { it.second }
     }
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = ContentPaddingHorizontal, end = ContentPaddingHorizontal, top = 8.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
+    StatsList {
         item { Block("Resumen") { Summary(current, insights) } }
         item {
             Block("Tus estilos") {

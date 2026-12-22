@@ -70,7 +70,7 @@ internal fun menuRows(): List<Pair<Int, String>> {
 
 
 /**
- * El menú lateral de la pantalla principal: una entrada por sección; la elegida va en azul lleno, el foco siempre en blanco (también sobre la elegida, para que no cambie de color al desplazarse) y el resto apagado.
+ * El menú lateral de la pantalla principal: una entrada por sección; con el menú cerrado la elegida va en azul lleno y con él abierto solo se ve el foco, siempre en blanco (también sobre la elegida, para que no cambie de color al desplazarse) y el resto apagado.
  * Con la interfaz grande no cabe: se desplaza y el foco lleva la lista a la entrada enfocada.
  */
 @Composable
@@ -147,7 +147,9 @@ private fun NavigationDrawerScope.SidebarItem(
                 open -> MaterialTheme.colorScheme.onSurface
                 else -> Color.White.copy(alpha = 0.55f)
             },
-            selectedContainerColor = if (pressed) AccentLight else Accent, selectedContentColor = Color.White,
+            // Con el menú abierto el blanco del foco ya dice dónde estás: la sección en uso no va en azul (con el foco bajando por la lista salían dos resaltes a la vez y el azul se apagaba al cambiar de sección).
+            selectedContainerColor = if (pressed) AccentLight else if (open) Color.Transparent else Accent,
+            selectedContentColor = if (open && !pressed) MaterialTheme.colorScheme.onSurface else Color.White,
             focusedContainerColor = if (pressed) AccentLight else Color.White, focusedContentColor = if (pressed) Color.White else SurfaceDark,
             focusedSelectedContainerColor = if (pressed) AccentLight else Color.White, focusedSelectedContentColor = if (pressed) Color.White else SurfaceDark,
             pressedContainerColor = AccentLight, pressedContentColor = Color.White,

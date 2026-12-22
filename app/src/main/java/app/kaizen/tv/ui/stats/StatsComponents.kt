@@ -18,7 +18,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -64,6 +67,27 @@ internal fun StatsLoading() {
 }
 
 private const val STATS_PLACEHOLDERS = 4
+
+/** La lista vertical de una pestaña de estadísticas: mismos márgenes y separación en todas. */
+@Composable
+internal fun StatsList(content: LazyListScope.() -> Unit) {
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = ContentPaddingHorizontal, end = ContentPaddingHorizontal, top = 8.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        content = content
+    )
+}
+
+/** Una pestaña que se calcula aparte: «calculando…» mientras carga, el aviso si falla y [content] con el resultado. */
+@Composable
+internal fun <T> StatsLoaded(state: Loadable<T>, content: @Composable (T) -> Unit) {
+    when (state) {
+        Loadable.Loading -> StatsLoading()
+        is Loadable.Failed -> StatsFailed(state.error)
+        is Loadable.Ready -> content(state.value)
+    }
+}
 
 /** Filas por clasificación: un bloque se enfoca entero, así que uno más alto que la pantalla dejaría filas sin ver. */
 internal const val RANKED_SHOWN = 8

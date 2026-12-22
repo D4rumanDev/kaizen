@@ -26,22 +26,15 @@ private class QualityReport(rows: List<QualityStats.Row>, private val today: Lon
 @Composable
 internal fun QualityTab() {
     val report = rememberLoadable { QualityReport(QualityStats.rows(), ConnectionStats.dayOf(System.currentTimeMillis())) }
-    val data = when (report) {
-        Loadable.Loading -> return StatsLoading()
-        is Loadable.Failed -> return StatsFailed(report.error)
-        is Loadable.Ready -> report.value
-    }
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = ContentPaddingHorizontal, end = ContentPaddingHorizontal, top = 8.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        if (data.pairs.isEmpty()) {
-            item { Block("De mejor a peor") { Note("Aún no hay datos: se anotan al ver al menos un minuto de un capítulo.") } }
-        } else {
-            item { Ranking("De mejor a peor", data.pairs) }
-            item { Ranking("Por fuente", data.sources) }
-            item { Ranking("Por servidor", data.servers) }
+    StatsLoaded(report) { data ->
+        StatsList {
+            if (data.pairs.isEmpty()) {
+                item { Block("De mejor a peor") { Note("Aún no hay datos: se anotan al ver al menos un minuto de un capítulo.") } }
+            } else {
+                item { Ranking("De mejor a peor", data.pairs) }
+                item { Ranking("Por fuente", data.sources) }
+                item { Ranking("Por servidor", data.servers) }
+            }
         }
     }
 }

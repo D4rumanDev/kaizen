@@ -35,6 +35,12 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 - `:app:testDebugUnitTest` y `:app:assembleTv` pasan; APK instalado en Shield y arranque verificado sin FATAL ni ANR. Auditoría `dups` solo detecta bloques preexistentes en FavoriteAV1/Series y pestañas de estadísticas; `dead` señala dos propiedades de tema y `unused`, ocho imports en otros archivos (sin hallazgos en archivos modificados).
 - «Series parecidas» queda intacto: falta evidencia temporal para justificar una consulta que preserve exactamente el límite por género.
 
+## 2026-12-22: concurrencia descartada en Animeoteca y pestañas de estadísticas unificadas
+
+- `downloadSpanish` no se paraleliza: `Animeoteca.text` ya serializa las peticiones con un `Mutex` y deja un segundo entre una y otra (sitio pequeño); más corrutinas no ganarían tiempo y romperían ese ritmo. Lo mismo vale para AniList (límite de ritmo) y para el recorrido por años de una web.
+- Menú lateral (6.3.9): con el menú abierto la sección en uso ya no va en azul; al bajar con el mando se veían dos resaltes (azul en la sección en uso, blanco en el foco) y el azul se apagaba al cambiar de sección. Cerrado, sigue en azul.
+- `code_graph.py dups`: el bloque repetido de las pestañas Actividad, Conexión y Calidad (lista con márgenes y estado cargando/fallo) pasa a `StatsList` y `StatsLoaded` en `StatsComponents.kt`. Los campos repetidos de `FavoriteAV1`, `Recommended` y `Series` son modelos con anotaciones de serialización y se dejan.
+
 ## 2026-12-21: ampliación del plan de rendimiento
 
 - Se amplía el plan existente, sin crear un segundo documento: fase 4 agrupa las consultas de nota/año que `rememberSorted` realiza secuencialmente; fase 5 mide filtrado y ordenación de Recientes antes de mover trabajo fuera de composición; fase 3 mide «Series parecidas» y su fan-out por género.

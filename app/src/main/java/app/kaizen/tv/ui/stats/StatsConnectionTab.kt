@@ -35,19 +35,12 @@ private class ConnectionReport(val rows: List<ConnectionStats.Row>, val errors: 
 @Composable
 internal fun ConnectionTab() {
     val report = rememberLoadable { ConnectionReport(ConnectionStats.rows(), ConnectionStats.errorRows(), ConnectionStats.dayOf(System.currentTimeMillis())) }
-    val data = when (report) {
-        Loadable.Loading -> return StatsLoading()
-        is Loadable.Failed -> return StatsFailed(report.error)
-        is Loadable.Ready -> report.value
-    }
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = ContentPaddingHorizontal, end = ContentPaddingHorizontal, top = 8.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        connectionSection(data, ConnectionStats.Kind.SOURCE, "Fuentes", "las webs de capítulos y fichas")
-        connectionSection(data, ConnectionStats.Kind.SERVER, "Servidores", "los alojadores del vídeo")
-        connectionSection(data, ConnectionStats.Kind.LINK, "Enlaces de cada fuente", "los servidores que ofrece cada fuente")
+    StatsLoaded(report) { data ->
+        StatsList {
+            connectionSection(data, ConnectionStats.Kind.SOURCE, "Fuentes", "las webs de capítulos y fichas")
+            connectionSection(data, ConnectionStats.Kind.SERVER, "Servidores", "los alojadores del vídeo")
+            connectionSection(data, ConnectionStats.Kind.LINK, "Enlaces de cada fuente", "los servidores que ofrece cada fuente")
+        }
     }
 }
 
