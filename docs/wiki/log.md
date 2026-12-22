@@ -14,6 +14,15 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 
 ---
 
+## 2026-12-22: Recientes, las series nuevas ya no se hunden al aparecer
+
+- **Síntoma (usuario):** «cuando aparecen series nuevas se desordena».
+- **Causa probable (hipótesis, sin ver aún en la TV):** a igual fecha de publicación `RecentsArchive.TIE_BREAK` ordenaba por número de episodio descendente. Una serie nueva (capítulo 1) caía por debajo de capítulos 12 o 24 del mismo día, y varias fuentes dan la fecha solo por día.
+- **Cambio:** el desempate pasa a `addedAt` descendente (cuándo se vio por primera vez, ya guardado) y después el episodio más alto, fuente, slug y `eid`. Lo último en aparecer queda arriba y el resto conserva su orden entre sesiones. Prueba nueva en `RecentsOrderTest`; `:app:testDebugUnitTest` pasa. Sin publicar ni instalar.
+- **Efecto único al actualizar:** las entradas del mismo día ya guardadas pueden reordenarse una vez, al pasar del criterio por número al de primera vez visto.
+
+---
+
 ## 2026-12-21: carga por lotes y comparación eficiente de carátulas en dudas de AniList
 
 - `Catalog.picksOfFichas` resuelve las fichas enlazadas mediante consultas por lotes al catálogo; `AnilistAutoReview.collectLinked` reutiliza esos resultados y conserva la portada derivada cuando una ficha no está en el catálogo.

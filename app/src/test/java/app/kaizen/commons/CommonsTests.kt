@@ -1310,6 +1310,20 @@ class RecentsOrderTest {
     }
 
     @Test
+    fun `una serie nueva no se hunde bajo capitulos altos del mismo dia ni mueve a los demas`() {
+        fun entry(slug: String, number: Double, addedAt: Long) = RecentsArchive.Entry(1, 1, slug, number, slug, "av1", addedAt, 500)
+        val stored = listOf(entry("a", 24.0, 300), entry("b", 12.0, 200), entry("c", 7.0, 100))
+        val withNew = stored + entry("nueva", 1.0, 400)
+        val keys = { e: RecentsArchive.Entry -> listOf("${e.slug}|${e.number}") }
+        fun sort(list: List<RecentsArchive.Entry>) = newestFirst(list, { it.released }, { it.addedAt }, keys, RecentsArchive.TIE_BREAK).map { it.slug }
+
+        assertEquals(listOf("a", "b", "c"), sort(stored))
+        // La nueva (capítulo 1) va arriba y el resto conserva su orden, llegue en el orden que llegue.
+        assertEquals(listOf("nueva", "a", "b", "c"), sort(withNew))
+        assertEquals(sort(withNew), sort(withNew.reversed()))
+    }
+
+    @Test
     fun `el desempate no pasa por delante de la fecha`() {
         val sorted = newestFirst(listOf(item("z", 100, 0, "z|1"), item("a", 200, 0, "a|1")), { it.released }, { it.added }, { it.keys }, byNumber)
         assertEquals(listOf("a", "z"), sorted.map { it.name })

@@ -19,14 +19,16 @@ import app.kaizen.source.seriesIdentity
 object RecentsArchive {
     private const val KEY = "items"
 
-    // A igual fecha el orden no depende de qué fuente contestó antes: episodio más alto primero y, si aún empatan, fuente, slug y por último el id (que solo se puede comparar dentro de una misma fuente).
-    private val TIE_BREAK = compareByDescending<Entry> { it.number }.thenBy { it.source.orEmpty() }.thenBy { it.slug }.thenByDescending { it.eid }
+    // A igual fecha manda cuándo se vio por primera vez (lo último en aparecer, arriba): una serie nueva (capítulo 1) no se hunde bajo capítulos
+    // altos del mismo día, y como [Entry.addedAt] se guarda, el orden es el mismo en cada sesión. Si aún empatan (misma tanda), episodio más alto,
+    // fuente, slug y por último el id (que solo se puede comparar dentro de una misma fuente).
+    internal val TIE_BREAK = compareByDescending<Entry> { it.addedAt }.thenByDescending { it.number }.thenBy { it.source.orEmpty() }.thenBy { it.slug }.thenByDescending { it.eid }
 
     // Nombres fijos: el APK se ofusca (R8) y el JSON guardado debe sobrevivir a las actualizaciones.
     // addedAt = momento en que se vio por primera vez: el orden de «recientes» es ese, no el id del episodio.
     // source puede faltar en datos guardados antes de multifuente: se trata como animeav1.
     @Keep
-    private data class Entry(
+    internal data class Entry(
         @SerializedName("aid") val aid: Int,
         @SerializedName("eid") val eid: Int,
         @SerializedName("name") val name: String,
