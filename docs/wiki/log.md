@@ -5,12 +5,21 @@ tags:
   - rsc
   - activity
   - decisions
-updated: 2026-12-21
+updated: 2026-12-23
 ---
 
 # Registro de Actividad y Decisiones (`log.md`)
 
 Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, hitos y decisiones técnicas del proyecto Kaizen.
+
+---
+
+## 2026-12-23: Menú lateral compacto, «Inicio» ya no pasa de azul a blanco al arrancar
+
+- **Síntoma (usuario):** en cada arranque, con el menú compacto, «Inicio» salía en azul y al cabo de un segundo se iba el azul; con el menú desplegado no pasaba.
+- **Causa (vista en la Shield):** con mando el foco entra en la sección en uso mientras el menú sigue compacto, y `focusedSelectedContainerColor` era blanco siempre; el blanco del foco solo debe verse con el menú abierto.
+- **Cambio:** en `KaizenSidebar.SidebarItem`, con el menú cerrado la sección en uso con foco se queda en azul y letra blanca; abierto, foco en blanco como antes. Versión 6.3.11 (versionCode 276).
+- **Comprobado:** `:app:assembleTv` y `:app:testDebugUnitTest` en verde; en la Shield, a ~11 s del arranque en frío «Inicio» sigue en azul. Sin probar con el mando al desplegar el menú.
 
 ---
 
