@@ -19,6 +19,8 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 - **Síntoma (usuario):** en cada arranque, con el menú compacto, «Inicio» salía en azul y al cabo de un segundo se iba el azul; con el menú desplegado no pasaba.
 - **Causa (vista en la Shield):** con mando el foco entra en la sección en uso mientras el menú sigue compacto, y `focusedSelectedContainerColor` era blanco siempre; el blanco del foco solo debe verse con el menú abierto.
 - **Cambio:** en `KaizenSidebar.SidebarItem`, con el menú cerrado la sección en uso con foco se queda en azul y letra blanca; abierto, foco en blanco como antes. Versión 6.3.11 (versionCode 276).
+- **Publicado:** commit `4db02bf1d` en `origin/main` (verificado con `ls-remote`), release [v6.3.11](https://github.com/D4rumanDev/kaizen/releases/tag/v6.3.11) con hash del APK comprobado en GitHub (`aad255be…`), instalada en la Shield sin FATAL ni ANR. Auditoría independiente (`auditor-bee`): APROBADO, sin bloqueantes; avisa del contraste ≈4,5:1 del blanco sobre el azul y de que no pudo verificar el SHA (no tiene git).
+- **Sesión (23-dic):** se revisó lo de ayer: el worktree `parecido-marcador` ya estaba retirado y `downloadSpanish` no se paralelizó (ver 22-dic). Un worktree propio de esta sesión (`menu-azul`) no compilaba por faltarle los ficheros locales ignorados y se retiró: el cambio se hizo en `main`.
 - **Comprobado:** `:app:assembleTv` y `:app:testDebugUnitTest` en verde; en la Shield, a ~11 s del arranque en frío «Inicio» sigue en azul. Sin probar con el mando al desplegar el menú.
 
 ---

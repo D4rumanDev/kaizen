@@ -4,7 +4,7 @@ type: note
 tags:
   - kaizen
   - pendientes
-updated: 2026-12-21
+updated: 2026-12-23
 ---
 
 # Pendientes
@@ -12,6 +12,13 @@ updated: 2026-12-21
 Lo que queda por hacer o decidir; lo hecho va a [log.md](log.md) y se borra de aquí. **Forma:** cada punto, 3 líneas como máximo y una sola acción; el texto largo va al log o a `docs/`. Cada cambio pasa por `node tools/ship.js check`, auditoría del SHA y `publish`; lo que toca datos del usuario lleva copia previa verificada y validación expresa.
 
 El 1-dic se limpió esta lista (la réplica a Basic Memory quedó al día: 25 de 25 documentos, sin error) (ver la entrada de ese día en el log): lo obsoleto del reagrupado antiguo, lo ya hecho de la 6.3.x y lo instalado el 29-nov salieron de aquí. Lo anterior al 27-nov está en `backups/docs-20261127-antes/pendientes.md`.
+
+## Menú lateral y Recientes (23-dic, v6.3.11 publicada: commit `4db02bf1d`; instalada en la Shield)
+
+- [ ] Con el mando: desplegar el menú desde el contenido y comprobar que el foco sale en blanco, y que al arrancar «Inicio» se queda en azul (solo se vio el arranque por captura).
+- [ ] Recientes (6.3.10, `f23f53e`): confirmar en la TV que con series nuevas el orden ya no se desordena (causa por hipótesis; las entradas del mismo día pueden reordenarse una vez).
+- [ ] Decidir (usuario): el blanco sobre el azul del menú da ≈4,5:1 (mínimo AA); aclarar el azul solo si molesta.
+- Descartado (22-dic): paralelizar `downloadSpanish` (Animeoteca ya serializa con `Mutex` y un segundo entre peticiones; ver `log.md`).
 
 ## Dudas de AniList: revisión del 15-dic (commits locales sobre `adf7a2a`, sin push; instalada en la Shield)
 
