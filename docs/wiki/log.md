@@ -14,6 +14,14 @@ Este fichero registra cronológicamente las sesiones de trabajo, diagnósticos, 
 
 ---
 
+## 2026-12-23: Semillas de kaizen-sources publicadas y repositorio dentro del proyecto
+
+- **Qué se publicó:** `catalogo-unificado.json.gz` (9335 series, 26250 fichas, 7018 con `anilistId`) y `enlaces-anilist.json.gz` (26194 enlaces, matcher v3), ambos con su firma, en `D4rumanDev/kaizen-sources`, commit `537085e` (verificado en `origin/main` tras el push del usuario). Salen de una copia nueva de la TV (`backups/tv-2026-12-23`, 42 ficheros, descargada y verificada; no se probó a restaurarla). `BACKUP` también borró las copias caducadas de la TV, como «Crear copia».
+- **Sin datos personales:** los ficheros solo llevan nombre, año, nota, votos, `anilistId` y fuente + slug (enlaces: fuente, slug, `anilistId`, nivel, puntuación). Sin emails, IPs, rutas SMB, favoritos ni historial; las uniones y decisiones del usuario no entran por diseño de los scripts.
+- **Repositorio dentro del proyecto:** `kaizen-sources` se movió de `Proyectos/kaizen-sources` a `sources-repo/` (ignorado en `.gitignore`, repositorio aparte con su commit y su push). `make-catalog-seed.py --publish` sin ruta usa esa carpeta; solo publica lo firmado. Probado con carpetas temporales (con y sin ruta).
+- **README de sources:** el recuento de enlaces pasa de 23.039 a 26.194 (commit local en `sources-repo/`, sin push).
+- **Sin comprobar:** que la app acepte la firma con `SpecSources.PUBLIC_KEY`; el push del usuario fue a mano porque `gr-guard` bloquea `git push` desde la sesión.
+
 ## 2026-12-23: Menú lateral compacto, «Inicio» ya no pasa de azul a blanco al arrancar
 
 - **Síntoma (usuario):** en cada arranque, con el menú compacto, «Inicio» salía en azul y al cabo de un segundo se iba el azul; con el menú desplegado no pasaba.

@@ -163,7 +163,7 @@ python tools/make-catalog-seed.py <catalog-snapshot.json.gz> <anilist-links.json
 - **Entrada**: Snapshot del catálogo y copia de enlaces extraídos con `node tools/tv.js backup`.
 - **Salida**: Catálogo agrupado por IDs neutros de AniList (sin identificadores locales de base de datos) y firmado con clave ECDSA P-256 (`~/.android/kaizen-sources-signing.pem` o `KAIZEN_SOURCES_KEY`).
 - `--no-sign`: escribe el archivo comprimido sin firmar (solo para inspección).
-- `--publish <ruta>`: copia automáticamente el catálogo y su firma al repositorio satélite `kaizen-sources`.
+- `--publish [<ruta>]`: copia automáticamente el catálogo y su firma al repositorio satélite `kaizen-sources`. Sin ruta usa `sources-repo/`, el clon de ese repositorio dentro del proyecto (ignorado por git; tiene su propio commit y push).
 
 ### `make-links-seed.py`
 Genera y firma la semilla inicial de enlaces de AniList (`enlaces-anilist.json.gz` + `.sig`):

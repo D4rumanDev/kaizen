@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Genera (y firma) catalogo-unificado.json.gz: el catálogo unificado portable para descargar, igual que las fuentes (ver CatalogSeed.kt).
 
-  python tools/make-catalog-seed.py <catalog-snapshot.json.gz> <anilist-links.json.gz> <carpeta-de-salida> [--no-sign] [--publish <carpeta-del-repo-kaizen-sources>]
+  python tools/make-catalog-seed.py <catalog-snapshot.json.gz> <anilist-links.json.gz> <carpeta-de-salida> [--no-sign] [--publish [<carpeta-del-repo-kaizen-sources>]]
 
 Entrada: la fotografía del catálogo y la copia de enlaces con AniList que saca `node tools/tv.js backup` (backups/tv-<fecha>/catalog-snapshot.json.gz y anilist-links.json.gz). Salida: <carpeta>/catalogo-unificado.json.gz y
 <carpeta>/catalogo-unificado.sig (firma ECDSA P-256 SHA-256 en base64, con la misma clave privada que las fuentes: ~/.android/kaizen-sources-signing.pem o la ruta de
 KAIZEN_SOURCES_KEY). Con --no-sign solo se escribe el .gz (para revisarlo; no sirve para publicar: la app rechaza lo que no lleva firma).
 
 El fichero es neutro y portable: agrupa por id de AniList (sin las uniones de nadie) y sin ids locales (los de serie de una instalación no valen en otra) y con su fecha de generación `createdAt` (la app no aplica uno más antiguo que el que ya aplicó). Cada serie lleva nombre, año, nota, votos y sus fichas (fuente + slug); solo
-entran las fuentes que existen en app/src/main/assets/sources y las series con alguna ficha. `anilistId` es el anime de AniList de la serie (ausente en las fichas sin emparejar, que van solas). Con --publish <carpeta> copia los dos ficheros al repositorio de fuentes (kaizen-sources, junto a enlaces-anilist.json.gz); el commit y el push allí los haces tú.
+entran las fuentes que existen en app/src/main/assets/sources y las series con alguna ficha. `anilistId` es el anime de AniList de la serie (ausente en las fichas sin emparejar, que van solas). Con --publish [<carpeta>] copia los dos ficheros al repositorio de fuentes (kaizen-sources, junto a enlaces-anilist.json.gz; sin carpeta, el clon sources-repo/ del proyecto); el commit y el push allí los haces tú.
 """
 import base64, collections, gzip, hashlib, json, os, re, subprocess, sys, time, unicodedata
 
@@ -22,6 +22,7 @@ def clean_name(name):
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOURCES = os.path.join(ROOT, 'app', 'src', 'main', 'assets', 'sources')
+SOURCES_REPO = os.path.join(ROOT, 'sources-repo')
 FILE = 'catalogo-unificado.json.gz'
 SIG = 'catalogo-unificado.sig'
 
@@ -83,8 +84,9 @@ def main():
     publish = None
     if '--publish' in argv:
         i = argv.index('--publish')
-        publish = argv[i + 1] if i + 1 < len(argv) else sys.exit('--publish necesita la carpeta del repositorio de fuentes')
-        del argv[i:i + 2]
+        has_path = i + 1 < len(argv) and not argv[i + 1].startswith('--')
+        publish = argv[i + 1] if has_path else SOURCES_REPO  # sin carpeta: el clon de kaizen-sources que vive dentro del proyecto
+        del argv[i:i + (2 if has_path else 1)]
     args = [a for a in argv if not a.startswith('--')]
     if len(args) != 3:
         sys.exit(__doc__)

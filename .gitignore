@@ -187,3 +187,6 @@ __pycache__/
 
 # rsc local state (hooks, seals, logs) and managed skill links — machine-local
 .claude/commands/rsc-ship.md
+
+# Clon del repositorio público kaizen-sources (repositorio aparte, con su propio commit y push)
+sources-repo/
