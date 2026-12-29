@@ -48,12 +48,14 @@ internal fun WideCard(
     coverWidth: Dp = 90.dp,
     height: Dp = 130.dp,
     progress: Float? = null,
-    onFicha: (() -> Unit)? = null
+    onFicha: (() -> Unit)? = null,
+    /** Portada sensible con el modo parental (ver [rememberSensitive]). */
+    blur: Boolean = false
 ) {
     // [height] es el alto de la imagen y el texto; el margen del borde del foco ([CardInset]) va por fuera, como en las tarjetas de serie y de capítulo.
     FocusCard(modifier.height(height + CardInset * 2), onClick, onLongClick, onFicha = onFicha) {
         Row(Modifier.fillMaxSize().clip(CardImageShape).background(White10)) {
-            Cover(covers, Modifier.width(coverWidth).fillMaxHeight(), tier = REUSED_COVER)
+            Cover(covers, Modifier.width(coverWidth).fillMaxHeight(), blur = blur, tier = REUSED_COVER)
             Column(
                 Modifier.weight(1f).fillMaxHeight().padding(horizontal = 12.dp, vertical = if (progress != null) 8.dp else 12.dp),
                 verticalArrangement = if (progress != null) Arrangement.SpaceBetween else Arrangement.Center

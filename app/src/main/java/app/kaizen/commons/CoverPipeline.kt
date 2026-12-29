@@ -11,6 +11,7 @@ import coil3.network.NetworkResponse
 import coil3.request.CachePolicy
 import coil3.request.ErrorResult
 import coil3.request.ImageResult
+import coil3.request.transformations
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -205,6 +206,12 @@ object CoverPipeline {
 }
 
 /**
+ * La clave en memoria de la portada de [url]: la dirección y, si lleva transformaciones (el desenfoque del modo parental), sus claves. Con una clave puesta a mano Coil no las
+ * añade, y la copia nítida y la desenfocada se pisaban: una portada sensible podía salir nítida.
+ */
+internal fun coverMemoryKey(url: String, transformations: List<String>): String = url + transformations.joinToString("") { "#$it" }
+
+/**
  * Enchufa [CoverPipeline] a Coil: las peticiones con [CoverTier.KEY] (portadas de serie) se sirven de la copia WebP; el resto no se toca.
  * Un 404 o similar sale tal cual (lo anota [ImageErrorListener]); si falla otra cosa (sin red, formato raro) se sigue por el camino normal de Coil.
  */
@@ -215,8 +222,8 @@ object CoverInterceptor : Interceptor {
         val url = request.data as? String ?: return chain.proceed()
         return when (val outcome = CoverPipeline.obtain(url, tier)) {
             is CoverPipeline.Outcome.Ready -> {
-                // La clave de la memoria sigue siendo la dirección web: lo que busca el resto de la app (portada ya cargada en otra tarjeta) la encuentra.
-                val local = request.newBuilder().data(android.net.Uri.fromFile(outcome.file).toString()).memoryCacheKey(request.memoryCacheKey ?: url).diskCachePolicy(CachePolicy.DISABLED).build()
+                // Sin desenfoque la clave de la memoria sigue siendo la dirección web: lo que busca el resto de la app (portada ya cargada en otra tarjeta) la encuentra.
+                val local = request.newBuilder().data(android.net.Uri.fromFile(outcome.file).toString()).memoryCacheKey(request.memoryCacheKey ?: coverMemoryKey(url, request.transformations.map { it.cacheKey })).diskCachePolicy(CachePolicy.DISABLED).build()
                 chain.withRequest(local).proceed()
             }
             is CoverPipeline.Outcome.Failed -> when {

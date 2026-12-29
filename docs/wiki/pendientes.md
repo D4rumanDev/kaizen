@@ -16,7 +16,8 @@ El 1-dic se limpió esta lista (la réplica a Basic Memory quedó al día: 25 de
 ## Portadas fuera de las tarjetas (29-dic; instalada en la Shield)
 
 - [ ] Con el mando: en el reproductor la portada redonda de la serie sale al momento; mirar también la fila de capítulos y «Seguir viendo».
-- [ ] Decidir (usuario): con el modo parental, el botón del reproductor, «Seguir viendo», relaciones y unidas no desenfocan las portadas sensibles (ya pasaba).
+- [ ] Con el mando y el modo parental: comprobar que el botón del reproductor, «Seguir viendo», relaciones y unidas desenfocan una serie sensible.
+- [ ] Decidir (usuario): siguen sin desenfocar el fondo de la ficha, los capítulos sin captura, el diálogo de unir y la relación que solo está en AniList.
 - [ ] Decidir (usuario): en series antiguas no favoritas la tarjeta borra la copia WebP y la portada se vuelve a bajar fuera de ella.
 
 ## Menú lateral y Recientes (23-dic, v6.3.11 publicada: commit `4db02bf1d`; instalada en la Shield)

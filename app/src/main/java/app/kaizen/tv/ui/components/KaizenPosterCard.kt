@@ -321,7 +321,7 @@ internal fun RecordCard(record: Record, onClick: () -> Unit, onLongClick: (() ->
 @Composable
 internal fun ContinueCard(record: Record, onClick: () -> Unit, onLongClick: (() -> Unit)?, line: String, progress: Float?, onFicha: (() -> Unit)? = null) {
     val covers = rememberCovers(record.source, record.slug, remember(record.aid, record.slug) { coverCandidates(record.aid, record.slug, record.imageUrl()) })
-    WideCard(covers, record.name, onClick, Modifier.fillMaxWidth(), onLongClick, details = listOf(line to AccentLight), titleLines = 1, coverWidth = 52.dp, height = 68.dp, progress = progress, onFicha = onFicha)
+    WideCard(covers, record.name, onClick, Modifier.fillMaxWidth(), onLongClick, details = listOf(line to AccentLight), titleLines = 1, coverWidth = 52.dp, height = 68.dp, progress = progress, onFicha = onFicha, blur = rememberSensitive(record.source, record.slug))
 }
 
 /** Capítulo reciente: el ojo sigue a Room (por [app.kaizen.tv.ui.SeenChapters], una suscripción para todas), así que se actualiza al marcarlo o desmarcarlo desde cualquier pantalla. */

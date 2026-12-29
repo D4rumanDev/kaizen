@@ -1589,3 +1589,9 @@ Al unificar la documentación, los párrafos fechados de §3.G de `architecture.
 - Ahora usan `rememberCovers` y `REUSED_COVER` (`WARM`). No `coverTierOf`: `NONE` borra la copia y fuera de las tarjetas no se sabe si la serie es favorita.
 - Sin cambios: portada grande, fondo y galería de la ficha (resolución completa), resultados de búsqueda de los diálogos, notificación y filas del launcher.
 - Compila `assembleTv` y pasan 1710 pruebas. Revisado (auditor-bee), unido a `main` e instalado en la Shield; falta verlo con el mando (ver `pendientes.md`).
+
+## 2026-12-29 · Desenfoque parental fuera de las tarjetas
+
+- El botón del reproductor, «Seguir viendo», relaciones y series unidas desenfocan ya las portadas sensibles.
+- Fallo de fondo: `CoverInterceptor` fijaba a mano la clave en memoria (la dirección) y Coil 3.6.3 entonces no añade las transformaciones; la copia nítida y la desenfocada compartían hueco. Ahora la clave las incluye (`coverMemoryKey`, con prueba).
+- 1712 pruebas sin fallos; `assembleTv` compila. Sin ver aún en la TV.

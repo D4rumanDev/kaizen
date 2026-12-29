@@ -343,7 +343,7 @@ private fun PlayerActionButton(button: PlayerButton, controller: PlaybackControl
         PlayerButton.SPEED -> RoundButton(null, label, modifier, text = KaizenSettings.formatSpeed(controller.speed), onFocused = onFocused) { controller.cycleSpeed() }
         PlayerButton.SCALE -> RoundButton(R.drawable.ic_video_scale, label, modifier, onFocused = onFocused) { controller.cycleScale() }
         PlayerButton.TRACKS -> RoundButton(R.drawable.ic_quality_kaizen, label, modifier, onFocused = onFocused) { controller.openTracks() }
-        PlayerButton.SERIES -> RoundButton(R.drawable.ic_queue_list_kaizen, label, modifier, cover = app.kaizen.tv.ui.components.rememberCovers(controller.video?.source, controller.video?.slug.orEmpty(), remember { controller.coverUrls }), onFocused = onFocused) { controller.openSeries() }
+        PlayerButton.SERIES -> RoundButton(R.drawable.ic_queue_list_kaizen, label, modifier, cover = app.kaizen.tv.ui.components.rememberCovers(controller.video?.source, controller.video?.slug.orEmpty(), remember { controller.coverUrls }), coverBlur = app.kaizen.tv.ui.components.rememberSensitive(controller.video?.source, controller.video?.slug), onFocused = onFocused) { controller.openSeries() }
         PlayerButton.DEBUG -> RoundButton(R.drawable.ic_bug_kaizen, label, modifier, onFocused = onFocused) { controller.toggleDebug() }
     }
 }
@@ -357,6 +357,7 @@ private fun RoundButton(
     tint: Color = Color.White,
     text: String? = null,
     cover: List<String> = emptyList(),
+    coverBlur: Boolean = false,
     onFocused: () -> Unit = {},
     onClick: () -> Unit
 ) {
@@ -379,7 +380,7 @@ private fun RoundButton(
     ) {
         if (cover.isNotEmpty()) {
             // Círculo de la portada con el tamaño de los iconos de los demás botones.
-            Cover(cover, Modifier.size(PlayerIcon).clip(CircleShape).border(1.5.dp, Color.White.copy(alpha = 0.55f), CircleShape), showLabel = false, tier = app.kaizen.tv.ui.components.REUSED_COVER)
+            Cover(cover, Modifier.size(PlayerIcon).clip(CircleShape).border(1.5.dp, Color.White.copy(alpha = 0.55f), CircleShape), showLabel = false, blur = coverBlur, tier = app.kaizen.tv.ui.components.REUSED_COVER)
         } else if (icon != null) {
             Icon(painterResource(icon), contentDescription = label, modifier = Modifier.size(PlayerIcon),
                 tint = if (tint == Color.Unspecified) Color.Unspecified else content)
