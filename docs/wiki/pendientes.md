@@ -17,7 +17,7 @@ El 1-dic se limpió esta lista (la réplica a Basic Memory quedó al día: 25 de
 
 - [ ] Con el mando: en el reproductor la portada redonda de la serie sale al momento; mirar también la fila de capítulos y «Seguir viendo».
 - [ ] Con el mando y el modo parental: comprobar que el botón del reproductor, «Seguir viendo», relaciones y unidas desenfocan una serie sensible.
-- [ ] Posible (sin verificar): si AniList marca la serie como sensible después de pintarla y la dirección no cambia, la portada podría quedarse nítida (`Cover`, KaizenUi.kt).
+- [ ] Con el modo parental: comprobar en frío que una serie para adultos no se queda nítida (arreglado en `Cover`); puede verse un destello nítido antes de que se lea AniList.
 - [ ] Decidir (usuario): siguen sin desenfocar el fondo de la ficha, los capítulos sin captura, el diálogo de unir y la relación que solo está en AniList.
 - [ ] Decidir (usuario): en series antiguas no favoritas la tarjeta borra la copia WebP y la portada se vuelve a bajar fuera de ella.
 

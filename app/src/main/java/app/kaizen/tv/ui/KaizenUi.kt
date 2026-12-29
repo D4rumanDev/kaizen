@@ -133,17 +133,20 @@ internal fun Cover(urls: List<String>, modifier: Modifier = Modifier, fit: Boole
     Box(modifier, contentAlignment = Alignment.Center) {
         // [under]: imagen que se ve por defecto; la principal la sustituye con un fundido cuando carga (y si no carga, se queda esta).
         if (under.isNotEmpty()) Cover(under, Modifier.matchParentSize(), fit, showLabel = showLabel, blur = blur, tier = underTier)
-        AsyncImage(
-            model = request,
-            contentDescription = null,
-            // El fondo mientras llega evita que la portada «salte» sobre un hueco vacío.
-            placeholder = if (under.isEmpty()) ColorPainter(SurfaceMuted) else null,
-            // Recortada para llenar la tarjeta, o entera (fit) para verla completa.
-            contentScale = if (fit) ContentScale.Fit else ContentScale.Crop,
-            onError = { if (attempt < candidates.lastIndex) attempt++ else failed = true },
-            onSuccess = { failed = false },
-            modifier = Modifier.matchParentSize()
-        )
+        // Coil no compara las transformaciones: si el desenfoque se sabe después (AniList) y la dirección no cambia, no volvería a cargar y se quedaría nítida.
+        androidx.compose.runtime.key(blur, blurLevel) {
+            AsyncImage(
+                model = request,
+                contentDescription = null,
+                // El fondo mientras llega evita que la portada «salte» sobre un hueco vacío.
+                placeholder = if (under.isEmpty()) ColorPainter(SurfaceMuted) else null,
+                // Recortada para llenar la tarjeta, o entera (fit) para verla completa.
+                contentScale = if (fit) ContentScale.Fit else ContentScale.Crop,
+                onError = { if (attempt < candidates.lastIndex) attempt++ else failed = true },
+                onSuccess = { failed = false },
+                modifier = Modifier.matchParentSize()
+            )
+        }
         if (failed && showLabel && under.isEmpty()) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,

@@ -1595,3 +1595,8 @@ Al unificar la documentación, los párrafos fechados de §3.G de `architecture.
 - El botón del reproductor, «Seguir viendo», relaciones y series unidas desenfocan ya las portadas sensibles.
 - Fallo de fondo: `CoverInterceptor` fijaba a mano la clave en memoria (la dirección) y Coil 3.6.3 entonces no añade las transformaciones; la copia nítida y la desenfocada compartían hueco. Ahora la clave las incluye (`coverMemoryKey`, con prueba).
 - 1712 pruebas sin fallos; `assembleTv` compila. Sin ver aún en la TV.
+
+## 2026-12-29 · Desenfoque que llegaba tarde
+
+- Coil Compose 3.6.3 (`AsyncImageModelEqualityDelegate`, visto en el bytecode) no compara las transformaciones: si la sensibilidad se sabía después de pintar y la dirección no cambiaba, la portada se quedaba nítida. `Cover` recrea ahora la imagen con `key(blur, blurLevel)`.
+- Queda el destello previo a leer AniList. 1712 pruebas sin fallos y `assembleTv` compila; sin prueba automática de este caso ni comprobación en la TV.
