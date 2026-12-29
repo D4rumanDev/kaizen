@@ -1588,4 +1588,4 @@ Al unificar la documentación, los párrafos fechados de §3.G de `architecture.
 - Causa: el botón de serie del reproductor pedía otra dirección (sin la portada de AniList) y `Cover` sin `tier`, así que no usaba la copia WebP. Igual en «Seguir viendo», relaciones, series unidas, sugerencias, capítulos sin captura y la serie de origen del diálogo de unir.
 - Ahora usan `rememberCovers` y `REUSED_COVER` (`WARM`). No `coverTierOf`: `NONE` borra la copia y fuera de las tarjetas no se sabe si la serie es favorita.
 - Sin cambios: portada grande, fondo y galería de la ficha (resolución completa), resultados de búsqueda de los diálogos, notificación y filas del launcher.
-- Compila `assembleTv` y pasan 1710 pruebas. Falta verlo en la TV.
+- Compila `assembleTv` y pasan 1710 pruebas. Revisado (auditor-bee), unido a `main` e instalado en la Shield; falta verlo con el mando (ver `pendientes.md`).
