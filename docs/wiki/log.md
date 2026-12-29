@@ -5,7 +5,7 @@ tags:
   - rsc
   - activity
   - decisions
-updated: 2026-12-23
+updated: 2026-12-29
 ---
 
 # Registro de Actividad y Decisiones (`log.md`)
@@ -1582,3 +1582,10 @@ Al unificar la documentación, los párrafos fechados de §3.G de `architecture.
 - R9: `FichaConsults` (con `Memo`) sale de `Catalog` para poder probarse: 5 pruebas (desactivada, memoria, fallo reciente, tiempo máximo, excepción). Quitado el alias sin uso de `orphans.py`.
 - RES-A (2.ª auditoría): la marca de copia del día la pone `run` solo si `export()` funcionó; imports sobrantes de `Catalog` fuera.
 - Pendiente tras instalar: mirar el registro por «main thread», la franja y medir peticiones con `tools/tv.js calls` (R8).
+
+## 2026-12-29 · Portadas lentas fuera de las tarjetas
+
+- Causa: el botón de serie del reproductor pedía otra dirección (sin la portada de AniList) y `Cover` sin `tier`, así que no usaba la copia WebP. Igual en «Seguir viendo», relaciones, series unidas, sugerencias, capítulos sin captura y la serie de origen del diálogo de unir.
+- Ahora usan `rememberCovers` y `REUSED_COVER` (`WARM`). No `coverTierOf`: `NONE` borra la copia y fuera de las tarjetas no se sabe si la serie es favorita.
+- Sin cambios: portada grande, fondo y galería de la ficha (resolución completa), resultados de búsqueda de los diálogos, notificación y filas del launcher.
+- Compila `assembleTv` y pasan 1710 pruebas. Falta verlo en la TV.

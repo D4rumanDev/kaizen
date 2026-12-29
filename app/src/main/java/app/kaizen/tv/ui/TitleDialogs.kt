@@ -131,7 +131,7 @@ internal fun SeriesPickerDialog(
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 // La serie de origen a un lado, para ver con cuál se está uniendo o separando.
                 Column(Modifier.width(220.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Cover(originCovers, Modifier.size(width = 110.dp, height = 156.dp).clip(ShapeMd))
+                    Cover(rememberCovers(originFicha?.first, originFicha?.second.orEmpty(), originCovers), Modifier.size(width = 110.dp, height = 156.dp).clip(ShapeMd), tier = REUSED_COVER)
                     Text(originName, color = Color.White, fontSize = Text13, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     origin?.year?.let { Text(it.toString(), color = Highlight, fontSize = Text14) }
                     // Un bloque por ficha ya unida, justo debajo del año: la fuente en blanco y sus episodios debajo, para leerlas de un vistazo.

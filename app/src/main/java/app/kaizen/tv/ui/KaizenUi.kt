@@ -112,7 +112,7 @@ internal val cardRowSpacing: Dp get() = PosterVerticalSpacing * KaizenSettings.c
 
 /** Imagen con Coil: prueba cada URL por orden hasta que una carga (así una serie sin carátula en su fuente usa la de otra). */
 @Composable
-internal fun Cover(urls: List<String>, modifier: Modifier = Modifier, fit: Boolean = false, showLabel: Boolean = true, under: List<String> = emptyList(), reuseCached: Boolean = false, blur: Boolean = false, tier: app.kaizen.commons.CoverTier? = null) {
+internal fun Cover(urls: List<String>, modifier: Modifier = Modifier, fit: Boolean = false, showLabel: Boolean = true, under: List<String> = emptyList(), reuseCached: Boolean = false, blur: Boolean = false, tier: app.kaizen.commons.CoverTier? = null, underTier: app.kaizen.commons.CoverTier? = null) {
     val candidates = remember(urls) { urls.filter { it.isNotBlank() }.distinct() }
     var attempt by remember(candidates) { mutableIntStateOf(0) }
     // Ninguna URL cargó (o no hay ninguna): se avisa en vez de dejar un hueco gris sin explicación.
@@ -132,7 +132,7 @@ internal fun Cover(urls: List<String>, modifier: Modifier = Modifier, fit: Boole
     }
     Box(modifier, contentAlignment = Alignment.Center) {
         // [under]: imagen que se ve por defecto; la principal la sustituye con un fundido cuando carga (y si no carga, se queda esta).
-        if (under.isNotEmpty()) Cover(under, Modifier.matchParentSize(), fit, showLabel = showLabel, blur = blur)
+        if (under.isNotEmpty()) Cover(under, Modifier.matchParentSize(), fit, showLabel = showLabel, blur = blur, tier = underTier)
         AsyncImage(
             model = request,
             contentDescription = null,

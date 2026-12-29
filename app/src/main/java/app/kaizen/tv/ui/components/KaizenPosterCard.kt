@@ -150,6 +150,12 @@ internal fun rememberSensitive(source: String?, slug: String?): Boolean {
 internal fun coverTierOf(favorite: Boolean, anilist: AnilistCard?): app.kaizen.commons.CoverTier =
     app.kaizen.commons.CoverTiers.of(favorite, anilist?.info?.status, anilist?.score, anilist?.info?.year, java.time.Year.now().value)
 
+/**
+ * Nivel de caché de las portadas que se enseñan fuera de su tarjeta de serie (reproductor, «Seguir viendo», relaciones, capítulos sin captura): reutiliza la copia
+ * WebP que haya y, si no la hay, la guarda en la normal. Nunca [app.kaizen.commons.CoverTier.NONE], que borra la copia: aquí no se sabe si la serie es favorita.
+ */
+internal val REUSED_COVER = app.kaizen.commons.CoverTier.WARM
+
 /** El título de la tarjeta: el romaji de AniList si la serie está enlazada (y el ajuste encendido). */
 private fun romajiOr(card: AnilistCard?, name: String): String = card?.romaji?.takeIf { it.isNotBlank() } ?: name
 
@@ -226,7 +232,7 @@ internal fun RecommendedCard(data: Recommended, onClick: () -> Unit, onLongClick
     }
     // La ficha donde se encontró (o la sugerida): así el estado también se reconoce por ficha e id de serie.
     val ficha = data.resolved?.let { (source, slug) -> source.id to slug } ?: (AnimeAv1.ID to data.slug)
-    MediaCard(state.first, data.name, state.second, onClick, onLongClick, detailColor = ScoreColor, favorite = isFavoriteSeries(data.name, data.aid, ficha.first, ficha.second), source = ficha.first, slug = ficha.second)
+    MediaCard(rememberCovers(ficha.first, ficha.second, state.first), data.name, state.second, onClick, onLongClick, detailColor = ScoreColor, favorite = isFavoriteSeries(data.name, data.aid, ficha.first, ficha.second), source = ficha.first, slug = ficha.second)
 }
 
 private fun recommendedState(data: Recommended): Pair<List<String>, String> {

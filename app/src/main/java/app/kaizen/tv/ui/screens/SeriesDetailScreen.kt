@@ -589,7 +589,7 @@ private fun RelationsRow(title: String, relations: List<Relation>, actions: Fich
             val keys = uniqueKeys(relations.map { "${it.source}:${it.slug}:${it.relation}" })
             items(relations.size, key = { keys[it] }) { index ->
                 val relation = relations[index]
-                WideCard(coverCandidates(relation.aid, relation.slug, relation.imageUrl), relation.name, { actions.onOpen(relation.animeUrl) }, Modifier.width(300.dp),
+                WideCard(app.kaizen.tv.ui.components.rememberCovers(relation.source ?: app.kaizen.source.AnimeAv1.ID, relation.slug, coverCandidates(relation.aid, relation.slug, relation.imageUrl)), relation.name, { actions.onOpen(relation.animeUrl) }, Modifier.width(300.dp),
                     { openMenu(relation.asSummary()) }, label = relationLabel(relation.relation), titleLines = 3)
             }
         }
@@ -636,7 +636,7 @@ private fun JoinedRow(
                     onRefocused()
                 }
                 val detail = listOfNotNull(ficha.year?.toString(), episodes?.let { episodesLabel(it) }).joinToString(" · ")
-                WideCard(ficha.covers, ficha.name, { actions.onOpen(url) }, Modifier.width(300.dp).focusRequester(requester), { onLongClick(ficha) },
+                WideCard(app.kaizen.tv.ui.components.rememberCovers(ficha.sourceId, ficha.slug, ficha.covers), ficha.name, { actions.onOpen(url) }, Modifier.width(300.dp).focusRequester(requester), { onLongClick(ficha) },
                     label = ficha.sourceName, details = listOfNotNull(detail.takeIf { it.isNotEmpty() }?.let { it to Highlight }))
             }
         }

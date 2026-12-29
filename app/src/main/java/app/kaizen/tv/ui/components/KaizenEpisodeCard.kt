@@ -53,7 +53,7 @@ internal fun WideCard(
     // [height] es el alto de la imagen y el texto; el margen del borde del foco ([CardInset]) va por fuera, como en las tarjetas de serie y de capítulo.
     FocusCard(modifier.height(height + CardInset * 2), onClick, onLongClick, onFicha = onFicha) {
         Row(Modifier.fillMaxSize().clip(CardImageShape).background(White10)) {
-            Cover(covers, Modifier.width(coverWidth).fillMaxHeight())
+            Cover(covers, Modifier.width(coverWidth).fillMaxHeight(), tier = REUSED_COVER)
             Column(
                 Modifier.weight(1f).fillMaxHeight().padding(horizontal = 12.dp, vertical = if (progress != null) 8.dp else 12.dp),
                 verticalArrangement = if (progress != null) Arrangement.SpaceBetween else Arrangement.Center
@@ -70,6 +70,17 @@ internal fun WideCard(
 }
 
 /**
+ * La imagen de un capítulo: su captura sobre la portada de la serie o, si la fuente no da captura, la portada ([images]). Las portadas van como en las tarjetas
+ * (la de AniList primero y la copia WebP guardada); las capturas no son portadas y van por el camino normal.
+ */
+@Composable
+internal fun ChapterImage(chapter: Chapter, images: List<String>, modifier: Modifier, showLabel: Boolean = true) {
+    val under = remember(chapter) { chapter.coverUnderThumbnail }
+    if (under.isEmpty()) Cover(rememberCovers(chapter.source, chapter.slug, images), modifier, showLabel = showLabel, tier = REUSED_COVER)
+    else Cover(images, modifier, showLabel = showLabel, under = rememberCovers(chapter.source, chapter.slug, under), underTier = REUSED_COVER)
+}
+
+/**
  * La tarjeta de un capítulo (imagen ancha con su miniatura): la marca (triángulo azul si está empezado, check verde si acabado) y la barra de lo visto salen de [rememberChapterWatch],
  * igual que en «Recientes», y se actualizan al ver o marcar desde cualquier pantalla. [onClick] dice si el capítulo está empezado, para reanudarlo con el servidor recordado.
  */
@@ -78,7 +89,7 @@ internal fun EpisodeCard(chapter: Chapter, onLongClick: () -> Unit, onClick: (re
     val watch = rememberChapterWatch(chapter.source, chapter.slug, chapter.number, chapter.eid)
     FocusCard(Modifier.width(EpisodeCardWidth), { onClick(watch.state == CardWatch.RESUMING) }, onLongClick) {
         Box(Modifier.fillMaxWidth().height(EpisodeImageHeight).clip(CardImageShape).background(White10)) {
-            Cover(listOf(chapter.thumbnail), Modifier.fillMaxSize(), under = remember(chapter) { chapter.coverUnderThumbnail })
+            ChapterImage(chapter, remember(chapter) { listOf(chapter.thumbnail) }, Modifier.fillMaxSize())
             watch.started?.let { CardProgressBar(it.fraction.toFloat(), Modifier.align(Alignment.BottomStart)) }
             WatchMark(watch.state, Modifier.align(Alignment.BottomEnd))
         }
