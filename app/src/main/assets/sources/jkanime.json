@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": 7,
+  "version": 8,
   "id": "jkanime",
   "name": "jkanime.net",
   "badge": "JK",
@@ -105,7 +105,7 @@
       }
     },
     "genreLinks": {
-      "item": "li:has(> span:matchesOwn(^Generos:)) a[href*=/genero/]",
+      "item": "dt:matchesOwn(^Generos$) + dd a[href*=/genero/]",
       "slug": "/genero/([a-z0-9-]+)/?$"
     },
     "relations": {

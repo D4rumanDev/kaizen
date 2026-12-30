@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": 7,
+  "version": 8,
   "sources": [
     {
       "id": "animeav1",
@@ -29,8 +29,8 @@
     {
       "id": "jkanime",
       "file": "jkanime.json",
-      "version": 7,
-      "sha256": "48fd72f40f1f7d28ac0b16efd5116cc3ac90ce02f556038c1c21a8677edc8b60"
+      "version": 8,
+      "sha256": "6d3df2d222a23677e5b58159498d4e29648760f69085ebfb82e27ed9719f6a2b"
     },
     {
       "id": "monoschinos",
