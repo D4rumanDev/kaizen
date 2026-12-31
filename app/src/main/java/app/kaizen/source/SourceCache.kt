@@ -45,13 +45,14 @@ object SourceCache {
     private val scheduleType: Type = object : TypeToken<Map<Int, List<AiringSeries>>>() {}.type
 
     /**
-     * La clave de una ficha guardada. Lleva la versión de la app (una copia hecha por otra podría no leerse bien: R8 renombra los campos sin @SerializedName) y la de su
-     * fuente: al corregir un selector, las fichas leídas con el anterior se vuelven a pedir.
+     * La clave de una ficha guardada. Lleva la versión de la app (una copia hecha por otra podría no leerse bien: R8 renombra los campos sin @SerializedName) y las de
+     * las fuentes: al corregir un selector, las fichas leídas con el anterior se vuelven a pedir.
      */
     internal fun ficheKey(sourceVersion: Int, url: String, complete: Boolean = false): String =
         "fiche|${BuildConfig.VERSION_CODE}|s$sourceVersion|${if (complete) "completa|" else ""}$url"
 
-    private fun ficheKey(url: String, complete: Boolean = false) = ficheKey(AnimeSources.forUrl(url).version, url, complete)
+    // La suma de las versiones (nunca bajan) y no solo la de la web de [url]: una ficha puede venir de una fuente alternativa o llevar relaciones de las demás.
+    private fun ficheKey(url: String, complete: Boolean = false) = ficheKey(AnimeSources.all.sumOf { it.version }, url, complete)
 
     /** Página de una consulta en una fuente. La clave incluye la consulta y el cursor. */
     suspend fun page(source: AnimeSource, query: SearchQuery, cursor: String?): CatalogPage =

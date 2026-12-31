@@ -27,6 +27,19 @@ class ReviewSessionTest {
     }
 
     @Test
+    fun `esperar las escrituras no termina hasta que la que esta en curso acaba`() = runTest {
+        val session = ReviewSession(backgroundScope) { Result.success(emptyList()) }
+        val gate = CompletableDeferred<Unit>()
+        launch { session.resolveAlone(0) { gate.await() } }
+        runCurrent()
+        val waiting = launch { session.awaitWrites() }
+        runCurrent()
+        assertFalse(waiting.isCompleted)
+        gate.complete(Unit)
+        waiting.join()
+    }
+
+    @Test
     fun `resolver sola con otra escritura en curso no hace nada`() = runTest {
         val session = ReviewSession(backgroundScope) { Result.success(emptyList()) }
         session.claim()

@@ -5394,7 +5394,7 @@ class FicheYearTest {
 
     @Test
     fun jkanimeReadsTheAiredDate() {
-        val html = """<ul><li><span>Duracion:</span> 23 min. por episodio</li> <li><span> Emitido: </span> Jueves, 03 de Octubre de 2002</li> <li><span>Estado:</span> Concluido</li></ul>"""
+        val html = """<dl><dt>Duracion</dt> <dd>23 min. por episodio</dd> <dt> Emitido </dt> <dd> Jueves, 03 de Octubre de 2002</dd> <dt>Estado</dt> <dd>Concluido</dd></dl>"""
         assertEquals(2002, yearOf("jkanime", html))
     }
 

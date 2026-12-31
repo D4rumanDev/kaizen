@@ -86,6 +86,8 @@ import kotlinx.coroutines.flow.update
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -123,6 +125,11 @@ internal class ReviewSession(scope: CoroutineScope, load: suspend () -> Result<L
 
     fun update(change: (ReviewNav) -> ReviewNav) = _nav.update(change)
 
+    private val writing = Mutex()
+
+    /** Espera a que acabe lo que se esté resolviendo solo: al salir, el catálogo se reagrupa con ese enlace ya guardado. */
+    suspend fun awaitWrites() = writing.withLock {}
+
     /** Una pulsación doble, o dos tareas a la vez, no deben decidir (y saltar) dos series: solo una toma el candado (atómico). */
     fun claim(): Boolean {
         while (true) {
@@ -140,7 +147,7 @@ internal class ReviewSession(scope: CoroutineScope, load: suspend () -> Result<L
     suspend fun resolveAlone(index: Int, write: suspend () -> Unit) {
         if (nav.value.index != index || !claim()) return
         withContext(NonCancellable) {
-            try { write() } finally { update { it.resolved() } }
+            try { writing.withLock { write() } } finally { update { it.resolved() } }
         }
     }
 
@@ -172,7 +179,7 @@ internal fun PendingTab(onClose: () -> Unit) {
     val list = loaded?.getOrNull()
     // Los enlaces nuevos pueden unir series de distintas fuentes: al salir, el catálogo se reagrupa con ellos.
     var autoApplied by remember { mutableStateOf(0) }
-    DisposableEffect(Unit) { onDispose { if (session.nav.value.canUndo || autoApplied > 0) AppScope.launch(Dispatchers.IO) { runCatchingCoop { CatalogBuilder.regroup() }.onFailure(::logError) } } }
+    DisposableEffect(Unit) { onDispose { if (session.nav.value.canUndo || autoApplied > 0) AppScope.launch(Dispatchers.IO) { session.awaitWrites(); runCatchingCoop { CatalogBuilder.regroup() }.onFailure(::logError) } } }
 
     // Mientras se mira una serie se piden ya (una a una, con el ritmo de AniList) el candidato y los datos de las dos siguientes: decidir no espera a la red.
     LaunchedEffect(list, nav.index) {

@@ -15,9 +15,8 @@ El 1-dic se limpió esta lista (la réplica a Basic Memory quedó al día: 25 de
 
 ## 6.3.12 (31-dic)
 
-- [ ] Con el mando: una ficha de JKAnime muestra las categorías y «AniList: dudosas» responde y avanza.
-- [ ] JKAnime: año, estado, estudio, episodios y puntuación siguen buscando el formato antiguo de la web (`jkanime.json`).
-- [ ] Subir `kaizen-sources` (commit hecho en `sources-repo/`; el push lo ejecuta el usuario).
+- [ ] Con el mando: «AniList: dudosas» responde y avanza.
+- [ ] Instalar la 6.3.13 en la Shield y ver una ficha de JKAnime completa (estado, estudio, año); subir `kaizen-sources`.
 
 ## Portadas fuera de las tarjetas (29-dic; instalada en la Shield)
 

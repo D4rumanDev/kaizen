@@ -1615,3 +1615,9 @@ Al unificar la documentación, los párrafos fechados de §3.G de `architecture.
 
 - Las fichas guardadas llevan en su clave la versión de la fuente (`SourceCache.ficheKey`): al corregir un selector se vuelven a pedir. Las copias sin géneros de JKAnime seguían sirviéndose tras la corrección (causa deducida del código).
 - «AniList: dudosas»: `resolveAlone` recibe la serie que resuelve, para no saltarse la siguiente.
+
+## 2026-12-31 · 6.3.13: JKAnime, el resto de la ficha
+
+- Con el cambio de la web se habían perdido tipo, estado, episodios, duración, temporada, año, fecha, estudio, nota, calidad, audio y sinopsis completa (`jkanime.json` v9). Sin estado, las series en emisión se daban por terminadas. Probado con tres páginas reales.
+- No recuperable: el id de MyAnimeList (no aparece en esas tres páginas). Una duración en horas se deja vacía.
+- Fichas guardadas: la clave usa la suma de versiones de todas las fuentes. Salir de «dudosas» espera a la escritura antes de reagrupar.
