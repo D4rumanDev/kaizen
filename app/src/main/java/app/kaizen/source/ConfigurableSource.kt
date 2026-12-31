@@ -59,6 +59,7 @@ import kotlin.time.Duration.Companion.minutes
  */
 class ConfigurableSource(private val spec: SourceSpec) : AnimeSource {
     override val id = spec.id
+    override val version = spec.version
     override val name = SourceNames.display(spec.id, spec.name)
     override val badge = spec.badge
     override val host = spec.host

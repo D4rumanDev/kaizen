@@ -16,7 +16,7 @@ import kotlin.time.Duration.Companion.minutes
 
 /**
  * Capa única de caché de datos de todas las fuentes. Cada fuente obtiene sus datos como puede (API, HTML o JS),
- * pero el guardado, los plazos y la purga están aquí. La ficha completa se guarda 60 min (clave «fiche|versión|url», ver
+ * pero el guardado, los plazos y la purga están aquí. La ficha completa se guarda 60 min (clave [ficheKey], ver
  * [cachedFiche]); de ella además se guardan por separado la nota y el número de episodios ([noteFiche]).
  */
 object SourceCache {
@@ -43,6 +43,15 @@ object SourceCache {
 
     private val recentsType: Type = object : TypeToken<List<StoredRecent>>() {}.type
     private val scheduleType: Type = object : TypeToken<Map<Int, List<AiringSeries>>>() {}.type
+
+    /**
+     * La clave de una ficha guardada. Lleva la versión de la app (una copia hecha por otra podría no leerse bien: R8 renombra los campos sin @SerializedName) y la de su
+     * fuente: al corregir un selector, las fichas leídas con el anterior se vuelven a pedir.
+     */
+    internal fun ficheKey(sourceVersion: Int, url: String, complete: Boolean = false): String =
+        "fiche|${BuildConfig.VERSION_CODE}|s$sourceVersion|${if (complete) "completa|" else ""}$url"
+
+    private fun ficheKey(url: String, complete: Boolean = false) = ficheKey(AnimeSources.forUrl(url).version, url, complete)
 
     /** Página de una consulta en una fuente. La clave incluye la consulta y el cursor. */
     suspend fun page(source: AnimeSource, query: SearchQuery, cursor: String?): CatalogPage =
@@ -72,11 +81,10 @@ object SourceCache {
         }
 
     /**
-     * La ficha de [url] guardada hace menos de [FICHE_TTL], con su edad en ms; null si no hay. La clave lleva la versión de la app: una
-     * copia hecha por otra versión podría no leerse bien (R8 renombra los campos que no llevan @SerializedName).
+     * La ficha de [url] guardada hace menos de [FICHE_TTL], con su edad en ms; null si no hay. La clave es [ficheKey].
      */
     suspend fun cachedFiche(url: String): CachedFiche? {
-        val (series, age) = ApiCache.cached<Series>("fiche|${BuildConfig.VERSION_CODE}|$url", Series::class.java)?.takeIf { it.second in 0L until (FichaPolicy.SETTLED_TTL * 3 / 2).inWholeMilliseconds } ?: return null
+        val (series, age) = ApiCache.cached<Series>(ficheKey(url), Series::class.java)?.takeIf { it.second in 0L until (FichaPolicy.SETTLED_TTL * 3 / 2).inWholeMilliseconds } ?: return null
         // Una serie finalizada y completa se sirve de la copia durante semanas y no se renueva; el resto, como siempre.
         val on = KaizenSettings.anilistFicha
         val anilist = AnilistFicha.of(series.source, series.slug)
@@ -88,15 +96,15 @@ object SourceCache {
 
     /** La ficha ya completada con las demás fuentes (relaciones unidas), guardada solo para series finalizadas y completas. */
     suspend fun completeFiche(url: String): Series? =
-        ApiCache.cached<Series>("fiche|${BuildConfig.VERSION_CODE}|completa|$url", Series::class.java)?.takeIf { it.second in 0L until FichaPolicy.COMPLETE_TTL.inWholeMilliseconds }?.first
+        ApiCache.cached<Series>(ficheKey(url, complete = true), Series::class.java)?.takeIf { it.second in 0L until FichaPolicy.COMPLETE_TTL.inWholeMilliseconds }?.first
 
     suspend fun saveCompleteFiche(url: String, series: Series) {
-        runCatchingCoop { ApiCache.put("fiche|${BuildConfig.VERSION_CODE}|completa|$url", series) }.onFailure(::logError)
+        runCatchingCoop { ApiCache.put(ficheKey(url, complete = true), series) }.onFailure(::logError)
     }
 
     /** Guarda la ficha de [url] recién descargada. Guardar de más nunca debe impedir abrirla. */
     suspend fun saveFiche(url: String, series: Series) {
-        runCatchingCoop { ApiCache.put("fiche|${BuildConfig.VERSION_CODE}|$url", series) }.onFailure(::logError)
+        runCatchingCoop { ApiCache.put(ficheKey(url), series) }.onFailure(::logError)
     }
 
     /** Guarda los episodios de una ficha ya descargada para que no se pidan otra vez por separado. */

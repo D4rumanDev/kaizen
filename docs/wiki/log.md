@@ -1600,3 +1600,18 @@ Al unificar la documentación, los párrafos fechados de §3.G de `architecture.
 
 - Coil Compose 3.6.3 (`AsyncImageModelEqualityDelegate`, visto en el bytecode) no compara las transformaciones: si la sensibilidad se sabía después de pintar y la dirección no cambiaba, la portada se quedaba nítida. `Cover` recrea ahora la imagen con `key(blur, blurLevel)`.
 - Queda el destello previo a leer AniList. 1712 pruebas sin fallos y `assembleTv` compila; sin prueba automática de este caso ni comprobación en la TV.
+
+## 2026-12-30 · «AniList: dudosas» dejaba de responder
+
+- En la Shield resolvió sola una serie, no avanzó y ningún botón respondía: el efecto se canceló a media escritura y el candado quedó tomado. `ReviewSession.resolveAlone` ya no se cancela una vez empezado.
+- Disparador probable (sin reproducir): veredicto con una carátula comparada antes de tener la serie del catálogo. Ahora se espera.
+- Pruebas y `assembleTv` correctos. Revisado (auditor-bee) e instalado en la Shield el 30-12 19:30; sin commit ni prueba con el mando. Las series descartadas solas ese día no se han revisado.
+
+## 2026-12-30 · JKAnime sin categorías en la ficha
+
+- JKAnime pasó los géneros a una lista de definiciones (`<dt>Generos</dt><dd>`); `genreLinks` de `jkanime.json` se actualiza (versión 8, índice firmado) con prueba. Comprobado con dos fichas reales.
+
+## 2026-12-31 · 6.3.12
+
+- Las fichas guardadas llevan en su clave la versión de la fuente (`SourceCache.ficheKey`): al corregir un selector se vuelven a pedir. Las copias sin géneros de JKAnime seguían sirviéndose tras la corrección (causa deducida del código).
+- «AniList: dudosas»: `resolveAlone` recibe la serie que resuelve, para no saltarse la siguiente.

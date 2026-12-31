@@ -4,7 +4,7 @@ type: note
 tags:
   - kaizen
   - pendientes
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # Pendientes
@@ -12,6 +12,12 @@ updated: 2026-12-29
 Lo que queda por hacer o decidir; lo hecho va a [log.md](log.md) y se borra de aquí. **Forma:** cada punto, 3 líneas como máximo y una sola acción; el texto largo va al log o a `docs/`. Cada cambio pasa por `node tools/ship.js check`, auditoría del SHA y `publish`; lo que toca datos del usuario lleva copia previa verificada y validación expresa.
 
 El 1-dic se limpió esta lista (la réplica a Basic Memory quedó al día: 25 de 25 documentos, sin error) (ver la entrada de ese día en el log): lo obsoleto del reagrupado antiguo, lo ya hecho de la 6.3.x y lo instalado el 29-nov salieron de aquí. Lo anterior al 27-nov está en `backups/docs-20261127-antes/pendientes.md`.
+
+## 6.3.12 (31-dic)
+
+- [ ] Con el mando: una ficha de JKAnime muestra las categorías y «AniList: dudosas» responde y avanza.
+- [ ] JKAnime: año, estado, estudio, episodios y puntuación siguen buscando el formato antiguo de la web (`jkanime.json`).
+- [ ] Subir `kaizen-sources` (commit hecho en `sources-repo/`; el push lo ejecuta el usuario).
 
 ## Portadas fuera de las tarjetas (29-dic; instalada en la Shield)
 

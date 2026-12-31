@@ -35,6 +35,9 @@ interface AnimeSource {
     /** Identificador estable guardado en ajustes, p. ej. «animeav1». */
     val id: String
 
+    /** Versión de la descripción de la fuente (su fichero); sube al corregirla. */
+    val version: Int get() = 0
+
     /** Nombre visible, p. ej. «animeav1». */
     val name: String
 

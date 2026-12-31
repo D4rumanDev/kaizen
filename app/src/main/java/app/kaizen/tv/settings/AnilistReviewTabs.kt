@@ -85,6 +85,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -128,6 +129,18 @@ internal class ReviewSession(scope: CoroutineScope, load: suspend () -> Result<L
             val current = _nav.value
             val taken = current.claim() ?: return false
             if (_nav.compareAndSet(current, taken)) return true
+        }
+    }
+
+    /**
+     * Resuelve sola la serie [index]: toma el candado, escribe y avanza. Una vez empezado no se cancela: si el efecto que lo pidió se reinicia (cambió el veredicto) o
+     * sale de la pantalla a media escritura, el candado quedaría tomado y ningún botón respondería. No hace nada con otra escritura en curso ni si [index] ya no es la serie a
+     * la vista (dos efectos de la misma serie antes de redibujar la saltarían).
+     */
+    suspend fun resolveAlone(index: Int, write: suspend () -> Unit) {
+        if (nav.value.index != index || !claim()) return
+        withContext(NonCancellable) {
+            try { write() } finally { update { it.resolved() } }
         }
     }
 
@@ -204,15 +217,14 @@ private fun ReviewContent(screen: ReviewScreen, nav: ReviewNav, session: ReviewS
                 claim = session::claim,
                 // Decidir o saltar una serie a la que se ha vuelto lleva de nuevo hasta donde se estaba; lo que se resuelve solo, también.
                 onDone = { before -> session.update { it.done(shown.series, before) } },
-                onDiscard = { session.update { it.resolved() } },
-                onAutoStarted = onAutoStarted,
-                onAuto = { session.update { it.resolved() } })
+                resolveAlone = { write -> session.resolveAlone(shown.index, write) },
+                onAutoStarted = onAutoStarted)
         }
     }
 }
 
 @Composable
-private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: Boolean, onUndo: () -> Unit, onClose: () -> Unit, onPrevious: (() -> Unit)?, claim: () -> Boolean, onDone: (List<AnimeFuente?>?) -> Unit, onDiscard: () -> Unit, onAutoStarted: () -> Unit, onAuto: () -> Unit) {
+private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: Boolean, onUndo: () -> Unit, onClose: () -> Unit, onPrevious: (() -> Unit)?, claim: () -> Boolean, onDone: (List<AnimeFuente?>?) -> Unit, resolveAlone: suspend (suspend () -> Unit) -> Unit, onAutoStarted: () -> Unit) {
     val focus = rememberAutoFocus()
     val scope = rememberCoroutineScope()
     val first = series.fichas.first()
@@ -247,9 +259,10 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
     // La carátula se compara aparte (hay que bajar las imágenes); se guarda con su candidato para no usar la de la serie anterior.
     // Con las carátulas de las fichas ya enlazadas como referencia, además de la de AniList (y se pueden ir viendo con el mando en la de la derecha).
     val anchors = remember(candidate, linkedLoaded) { AnilistAutoReview.coverAnchors(candidate, linkedLoaded.orEmpty()) }
-    val coverFound by produceState<Pair<FichaData, CoverMatch.Result>?>(null, local, candidate, linkedLoaded) {
+    // Solo con los datos definitivos: una comparada antes de mirar el catálogo daría un veredicto provisional, que se aplicaría solo.
+    val coverFound by produceState<Pair<FichaData, CoverMatch.Result>?>(null, localLooked, candidate, linkedLoaded) {
         val anime = candidate ?: return@produceState
-        if (linkedLoaded == null) return@produceState
+        if (localLooked == null || linkedLoaded == null) return@produceState
         value = anime to AnilistAutoReview.measureCover(local, series.fichas, anchors)
     }
     val coverResult = coverFound?.takeIf { it.first === candidate }?.second
@@ -261,9 +274,8 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
     // Un candidato que con el matcher de ahora ya no se parece al título (se guardó con uno anterior) no se pregunta: se descarta y se sigue.
     LaunchedEffect(candidate, local, linkedLoaded) {
         // Con el nombre de la serie ya cargado: antes se compararía con el del slug.
-        if (judgement.discard && linkedLoaded != null && claim()) {
-            withContext(Dispatchers.IO) { runCatchingCoop { AnilistReviewRepository.discard(series) }.onFailure(::logError) }
-            onDiscard()
+        if (judgement.discard && linkedLoaded != null) {
+            resolveAlone { withContext(Dispatchers.IO) { runCatchingCoop { AnilistReviewRepository.discard(series) }.onFailure(::logError) } }
         }
     }
     val compared = judgement.compared
@@ -279,18 +291,18 @@ private fun PendingView(series: PendingSeries, index: Int, total: Int, canUndo: 
         if (verdict == AnilistCompare.Auto.ACCEPT && raw == null) return@LaunchedEffect
         // Con un «no» vigente la guardia degradaría lo aceptado a duda y volvería a salir en cada apertura: se pregunta.
         if (verdict == AnilistCompare.Auto.ACCEPT && !withContext(Dispatchers.IO) { runCatchingCoop { AnilistReviewRepository.canAutoApply(series) }.getOrDefault(true) }) return@LaunchedEffect
-        if (!claim()) return@LaunchedEffect
-        // Antes de escribir: si el diálogo se cierra a medias, el catálogo se reagrupa igualmente.
-        if (verdict == AnilistCompare.Auto.ACCEPT) onAutoStarted()
-        DebugLog.info("AniList", "Dudosa resuelta sola (${verdict.name}): ${series.fichas.first().second} → #${series.anilistId} título ${"%.0f".format((titleScore ?: 0.0) * 100)} % año ${compared.year.name} episodios ${compared.episodes.name}")
-        withContext(Dispatchers.IO) {
-            runCatchingCoop {
-                val at = System.currentTimeMillis()
-                if (verdict == AnilistCompare.Auto.ACCEPT && raw != null) AnilistReviewRepository.accept(series, titleScore ?: 0.0, raw, at)
-                else AnilistReviewRepository.discard(series, at)
-            }.onFailure(::logError)
+        resolveAlone {
+            // Antes de escribir: si el diálogo se cierra a medias, el catálogo se reagrupa igualmente.
+            if (verdict == AnilistCompare.Auto.ACCEPT) onAutoStarted()
+            DebugLog.info("AniList", "Dudosa resuelta sola (${verdict.name}): ${series.fichas.first().second} → #${series.anilistId} título ${"%.0f".format((titleScore ?: 0.0) * 100)} % año ${compared.year.name} episodios ${compared.episodes.name}")
+            withContext(Dispatchers.IO) {
+                runCatchingCoop {
+                    val at = System.currentTimeMillis()
+                    if (verdict == AnilistCompare.Auto.ACCEPT && raw != null) AnilistReviewRepository.accept(series, titleScore ?: 0.0, raw, at)
+                    else AnilistReviewRepository.discard(series, at)
+                }.onFailure(::logError)
+            }
         }
-        if (verdict == AnilistCompare.Auto.ACCEPT) onAuto() else onDiscard()
     }
     val loading = asked == null
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
